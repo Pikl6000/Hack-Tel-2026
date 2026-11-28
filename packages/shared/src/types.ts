@@ -91,3 +91,9 @@ export type AdminEventResponse = { event: EventConfig };
 export type Person = Omit<Attendee, "token">;
 export type PeopleResponse = { people: Person[] };
 export type PersonResponse = { person: Person };
+
+/* ---------- Program editor ---------- */
+
+export type RoomResponse = { room: Room };
+export type TrackResponse = { track: Track };
+export type SpeakerResponse = { speaker: Speaker };

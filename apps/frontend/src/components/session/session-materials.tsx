@@ -2,8 +2,8 @@ import { ArrowUpRight, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const isPdf = (url: string) => /\.pdf($|[?#])/i.test(url);
-/** Same rule as `SessionSchema.slidesUrl`: guards data that was stored before that validation existed. */
-const isSafe = (url: string) => /^(https?:\/\/|\/(?!\/))/i.test(url);
+/** Same rule as the admin input (`HTTP_URL_OR_PATH` in shared/schemas.ts); also guards data stored before that validation. */
+const isSafe = (url: string) => /^(https?:\/\/[^\s]+|\/(?!\/)[^\s]*)$/i.test(url);
 
 /**
  * Link to the speaker's slides (`Session.slidesUrl`), the "event materials" part of the session page.

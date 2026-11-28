@@ -110,6 +110,10 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | GET/PUT | `/api/admin/events/:slug` | admin only · edit settings and branding (slug stays) |
 | GET/POST | `/api/admin/events/:slug/people` | admin only · people in the event · add person with role (or change role of existing e-mail) |
 | PATCH | `/api/admin/events/:slug/people/:id` `{role}` | admin only · attendee / speaker / organizer |
+| POST/PUT/DELETE | `/api/events/:slug/rooms` · `/rooms/:id` | program editor: event organizer or admin · unique name · DELETE blocked while sessions use the room |
+| POST/PUT/DELETE | `/api/events/:slug/tracks` · `/tracks/:id` | program editor · DELETE blocked while sessions use the track |
+| POST/PUT/DELETE | `/api/events/:slug/speakers` · `/speakers/:id` | program editor · DELETE blocked while the speaker has sessions |
+| POST/PUT/DELETE | `/api/events/:slug/sessions` · `/sessions/:id` | program editor · 409 on room clash, seats > room capacity or outside the event · DELETE also drops its registrations, Q&A and feedback |
 | GET | `/health` | |
 
 ## Next: Microsoft 365

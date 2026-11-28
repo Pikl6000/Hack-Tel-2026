@@ -8,6 +8,7 @@ import { events } from "./routes/events";
 import { sessions } from "./routes/sessions";
 import { calendar, demo, photos } from "./routes/misc";
 import { admin } from "./routes/admin";
+import { editor } from "./routes/editor";
 
 export const app = new Hono();
 
@@ -29,6 +30,7 @@ api.route("/auth", auth);
 api.route("/me/registrations", registrations);
 api.route("/me", me);
 api.route("/events", events);
+api.route("/events", editor);
 api.route("/sessions", sessions);
 api.route("/photos", photos);
 api.route("/calendar", calendar);
