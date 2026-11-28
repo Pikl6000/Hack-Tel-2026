@@ -61,7 +61,7 @@ export function PhotoUpload({ slug, sessionId, variant = "inline" }: { slug: str
         aria-haspopup="dialog"
         aria-expanded={open}
         className={variant === "gallery"
-          ? "tf-btn tf-btn--primary fixed right-4 bottom-[calc(96px+env(safe-area-inset-bottom))] z-30 min-h-14 rounded-full shadow-[var(--shadow-fab)] min-[900px]:static min-[900px]:min-h-[52px] min-[900px]:rounded-[var(--radius-md)] min-[900px]:shadow-none"
+          ? "tf-btn tf-btn--primary fixed right-4 bottom-[calc(96px+env(safe-area-inset-bottom))] z-20 min-h-14 rounded-full shadow-[var(--shadow-fab)] min-[900px]:static min-[900px]:z-auto min-[900px]:min-h-[52px] min-[900px]:rounded-[var(--radius-md)] min-[900px]:shadow-none"
           : "tf-btn tf-btn--secondary self-start"}
       >
         <Camera aria-hidden /> Share a photo
