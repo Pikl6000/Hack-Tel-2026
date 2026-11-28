@@ -125,7 +125,7 @@ export type MagicLinkVerifiedResponse = { next: string };
 /* ---------- Realtime feed (SSE) ---------- */
 
 /** What changed on the server; the client only uses it to justify a re-fetch. */
-export type LiveEventType = "announcement" | "sessions" | "photos" | "clock" | "reset";
+export type LiveEventType = "announcement" | "sessions" | "photos" | "event" | "clock" | "reset";
 
 export type LiveEvent = {
   type: LiveEventType;

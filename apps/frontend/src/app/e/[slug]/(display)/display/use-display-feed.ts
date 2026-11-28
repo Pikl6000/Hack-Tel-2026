@@ -4,6 +4,7 @@ import { useEffect, useReducer, useState } from "react";
 import type {
   AnnouncementsResponse,
   ClockResponse,
+  LiveEventType,
   SessionsResponse,
 } from "@hacktel/shared";
 
@@ -74,7 +75,7 @@ export function useDisplayFeed(slug: string, initial: DisplayFeed) {
         attempt = 0;
         setReconnecting(false);
       });
-      for (const type of ["announcement", "sessions", "photos", "clock", "reset"]) {
+      for (const type of ["announcement", "sessions", "photos", "event", "clock", "reset"] satisfies LiveEventType[]) {
         next.addEventListener(type, schedule);
       }
       next.onerror = () => {

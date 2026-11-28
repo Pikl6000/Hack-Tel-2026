@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import type { LiveEventType } from "@hacktel/shared";
 
 /**
  * Keeps the current page fresh over Server-Sent Events instead of polling.
@@ -58,7 +59,7 @@ export function LiveUpdates({ slug }: { slug: string }) {
         // Missed updates while nobody was watching.
         if (stale) refreshNow();
       });
-      for (const type of ["announcement", "sessions", "photos", "clock", "reset"]) {
+      for (const type of ["announcement", "sessions", "photos", "event", "clock", "reset"] satisfies LiveEventType[]) {
         next.addEventListener(type, schedule);
       }
       next.onerror = () => {

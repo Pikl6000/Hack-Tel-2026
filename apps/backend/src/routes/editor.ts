@@ -115,7 +115,9 @@ editor.post("/:slug/tracks", async (c) => {
   const event = await editableEvent(c);
   const input = await parseJson(c, TrackInput);
   await checkTrack(event, input);
-  return c.json({ track: await data.createTrack({ ...input, eventId: event.id }) }, 201);
+  const track = await data.createTrack({ ...input, eventId: event.id });
+  publish(event.id, "sessions");
+  return c.json({ track }, 201);
 });
 
 editor.put("/:slug/tracks/:id", async (c) => {
@@ -124,7 +126,9 @@ editor.put("/:slug/tracks/:id", async (c) => {
   if (!(await data.listTracks(event.id)).some((t) => t.id === trackId)) throw new HttpError(404, "Track not found");
   const input = await parseJson(c, TrackInput);
   await checkTrack(event, input, trackId);
-  return c.json({ track: await data.updateTrack(trackId, input) });
+  const track = await data.updateTrack(trackId, input);
+  publish(event.id, "sessions");
+  return c.json({ track });
 });
 
 editor.delete("/:slug/tracks/:id", async (c) => {
@@ -135,6 +139,7 @@ editor.delete("/:slug/tracks/:id", async (c) => {
   const used = sessionsUsing(await data.listSessions(event.id), (s) => s.trackId === trackId);
   if (used.count) throw new HttpError(409, `${track.name} is used by ${used.names}. Change their track first.`);
   await data.deleteTrack(trackId);
+  publish(event.id, "sessions");
   return c.json({ ok: true });
 });
 
@@ -143,7 +148,9 @@ editor.delete("/:slug/tracks/:id", async (c) => {
 editor.post("/:slug/speakers", async (c) => {
   const event = await editableEvent(c);
   const input = await parseJson(c, SpeakerInput);
-  return c.json({ speaker: await data.createSpeaker({ ...input, eventId: event.id }) }, 201);
+  const speaker = await data.createSpeaker({ ...input, eventId: event.id });
+  publish(event.id, "sessions");
+  return c.json({ speaker }, 201);
 });
 
 editor.put("/:slug/speakers/:id", async (c) => {
@@ -151,7 +158,9 @@ editor.put("/:slug/speakers/:id", async (c) => {
   const speakerId = c.req.param("id");
   if (!(await data.listSpeakers(event.id)).some((s) => s.id === speakerId)) throw new HttpError(404, "Speaker not found");
   const input = await parseJson(c, SpeakerInput);
-  return c.json({ speaker: await data.updateSpeaker(speakerId, input) });
+  const speaker = await data.updateSpeaker(speakerId, input);
+  publish(event.id, "sessions");
+  return c.json({ speaker });
 });
 
 editor.delete("/:slug/speakers/:id", async (c) => {
@@ -162,6 +171,7 @@ editor.delete("/:slug/speakers/:id", async (c) => {
   const used = sessionsUsing(await data.listSessions(event.id), (s) => s.speakerIds.includes(speakerId));
   if (used.count) throw new HttpError(409, `${speaker.name} speaks in ${used.names}. Remove them from those sessions first.`);
   await data.deleteSpeaker(speakerId);
+  publish(event.id, "sessions");
   return c.json({ ok: true });
 });
 

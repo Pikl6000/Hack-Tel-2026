@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Hono } from "hono";
-import { authenticatedCookie } from "./helpers/auth";
+import { authenticatedCookie, adminCookie } from "./helpers/auth";
 import { liveSubscriberCount } from "../src/lib/live";
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hacktel-stream-test-"));
@@ -128,5 +128,42 @@ test("moving the demo clock and resetting the data wake every open stream", asyn
 
   assert.equal((await app.request(`${BASE}/demo/reset`, json("POST", {}, petra))).status, 200);
   assert.match(await until((f) => f.startsWith("event: reset")), /"type":"reset"/);
+  await close();
+});
+
+test("editing the program wakes the stream, and a rejected edit does not", async () => {
+  const petra = await authenticatedCookie("petra@techforward.example");
+  const { until, close } = await openStream();
+  await until((frame) => frame.startsWith("event: ready"));
+
+  const rejected = await app.request(
+    `${BASE}/events/tech-forward/rooms`,
+    json("POST", { name: "Main Stage", capacity: 10, floor: "Ground floor" }, petra),
+  );
+  assert.equal(rejected.status, 409, "a duplicate room name is a conflict");
+
+  const created = await app.request(
+    `${BASE}/events/tech-forward/rooms`,
+    json("POST", { name: "Stream test room", capacity: 12, floor: "Floor 3" }, petra),
+  );
+  assert.equal(created.status, 201);
+  assert.match(await until((f) => f.startsWith("event: sessions")), /"type":"sessions"/);
+  await close();
+});
+
+test("an admin edit of the event config is broadcast too", async () => {
+  const admin = await adminCookie();
+  const { until, close } = await openStream();
+  await until((frame) => frame.startsWith("event: ready"));
+
+  const current = await app.request(`${BASE}/admin/events/tech-forward`, { headers: { cookie: admin } });
+  assert.equal(current.status, 200);
+  const { event } = (await current.json()) as { event: Record<string, unknown> };
+  const { id, slug, ...editable } = event;
+  assert.ok(id && slug);
+
+  const updated = await app.request(`${BASE}/admin/events/tech-forward`, json("PUT", editable, admin));
+  assert.equal(updated.status, 200);
+  assert.match(await until((f) => f.startsWith("event: event")), /"type":"event"/);
   await close();
 });
