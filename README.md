@@ -128,7 +128,7 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | GET | `/api/events` · `/api/events/:slug` | events · detail with rooms, tracks, speakers |
 | GET | `/api/events/:slug/sessions` · `/now` | sessions with occupancy · now & next |
 | GET/POST | `/api/events/:slug/announcements` | POST = organizer only |
-| GET | `/api/events/:slug/stream` | Server-Sent Events feed, public · `ready` handshake, then `announcement`/`sessions`/`photos`/`clock`/`reset` events · heartbeat every 20 s |
+| GET | `/api/events/:slug/stream` | Server-Sent Events feed, public · `ready` handshake, then `announcement`/`sessions`/`photos`/`event`/`clock`/`reset` events · heartbeat every 20 s |
 | GET/POST | `/api/events/:slug/photos` | POST = organizer only, multipart, ≤ 4 MB (client resizes) |
 | GET/DELETE | `/api/photos/:id` | image proxy · DELETE = organizer only |
 | GET | `/api/tiles/:z/:x/:y.png` | venue map tile proxy (OpenStreetMap, cached) · 404 = invalid tile, 503 = tile server down |
