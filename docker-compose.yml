@@ -34,6 +34,13 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       AUTH_MAIL_EMAIL_LIMIT: ${AUTH_MAIL_EMAIL_LIMIT:-20}
       AUTH_MAIL_GLOBAL_LIMIT: ${AUTH_MAIL_GLOBAL_LIMIT:-300}
+      # AI assistant (#23): OpenAI-compatible provider; slide search in pgvector
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-deepseek-v4.1-flash}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-bge-m3}
+      AI_EMBEDDING_DIM: ${AI_EMBEDDING_DIM:-1024}
+      DATABASE_URL: ${DATABASE_URL:-postgres://hacktel:hacktel@postgres:5432/hacktel}
     volumes:
       - ./apps:/app/apps
       - ./packages:/app/packages
@@ -74,10 +81,11 @@ services:
       backend:
         condition: service_healthy
 
-  # PostgreSQL (target database, see db/README.md). The backend still uses DATA_PROVIDER=mock.
+  # PostgreSQL (target database, see db/README.md). The backend still uses DATA_PROVIDER=mock;
+  # only the AI assistant reads it (materials + pgvector table ai_chunks, created at backend startup).
   # On the first start of an empty volume it runs db/init/*.sql: schema, then demo seed.
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_DB: hacktel
       POSTGRES_USER: hacktel
