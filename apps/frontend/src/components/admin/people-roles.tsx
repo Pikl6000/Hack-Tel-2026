@@ -131,7 +131,7 @@ export function PeopleRoles({ slug, people }: { slug: string; people: Person[] }
         ) : (
           <ul className="flex flex-col divide-y divide-tf-line rounded-[16px] border border-tf-line">
             {matches.slice(0, LIMIT).map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+              <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-3">
                 <div className="flex min-w-0 flex-col">
                   <span className="truncate text-[15px] font-semibold">
                     {p.name}
@@ -144,7 +144,7 @@ export function PeopleRoles({ slug, people }: { slug: string; people: Person[] }
                   value={p.role}
                   disabled={saving === p.id}
                   onChange={(e) => changeRole(p, e.target.value as AttendeeRole)}
-                  className="h-11 rounded-[10px] border-[1.5px] border-tf-line-strong bg-tf-surface px-3 text-sm font-semibold text-tf-text focus-visible:border-tf-text"
+                  className="h-11 shrink-0 rounded-[10px] border-[1.5px] border-tf-line-strong bg-tf-surface px-3 text-sm font-semibold text-tf-text focus-visible:border-tf-text"
                 >
                   {ROLES.map((r) => (
                     <option key={r.value} value={r.value}>

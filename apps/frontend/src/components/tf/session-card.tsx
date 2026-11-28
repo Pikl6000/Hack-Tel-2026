@@ -96,9 +96,8 @@ export function SessionCard({
       {conflict && (
         <div className="tf-conflict" role="status">
           <AlertTriangle aria-hidden />
-          <span>
-            <strong>{t("card.overlaps", { title: conflict })}</strong> {t("card.overlapsText")}
-          </span>
+          {/* One line is enough on the card; the add toast and My day explain how to resolve it. */}
+          <strong>{t("card.overlaps", { title: conflict })}</strong>
         </div>
       )}
       {register && !s.plenary && (

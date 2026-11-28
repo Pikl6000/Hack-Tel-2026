@@ -33,7 +33,11 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
     const r = roomById.get(s.roomId);
     return r ? [r.name, r.floor].filter(Boolean).join(" · ") : "";
   };
-  const isMine = (s: SessionWithStats) => statusById.has(s.id);
+  // A waitlist spot is not a seat: it is not "in my agenda", not my next session and not something to rate.
+  const isMine = (s: SessionWithStats) => {
+    const status = statusById.get(s.id);
+    return status !== undefined && status !== "waitlist";
+  };
   const sorted = [...sessions].sort((a, b) => a.start.localeCompare(b.start));
   const talks = sorted.filter((s) => s.type !== "break");
   const myUpcoming = sorted.filter((s) => (isMine(s) || (s.plenary && s.type !== "break")) && Date.parse(s.end) > now.getTime());
@@ -57,7 +61,7 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
             sub: [
               current.length > 0 ? tn("home.liveCount", current.length) : t("home.shortBreak"),
               myNext
-                ? t("home.yourNext", { time: formatTime(myNext.start, event.timezone), room: roomById.get(myNext.roomId)?.name ?? t("home.theVenue") })
+                ? t(me ? "home.yourNext" : "home.nextUp", { time: formatTime(myNext.start, event.timezone), room: roomById.get(myNext.roomId)?.name ?? t("home.theVenue") })
                 : "",
             ]
               .filter(Boolean)

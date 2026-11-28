@@ -29,6 +29,8 @@ export type NewPhoto = {
   sessionId?: string;
   contentType: string;
   data: Buffer;
+  /** Defaults to the real time; routes pass the (demo) clock so new posts sort with seeded ones. */
+  createdAt?: string;
 };
 
 /**
@@ -61,7 +63,7 @@ export interface DataAdapter {
 
   // Live
   listAnnouncements(eventId: string): Promise<Announcement[]>;
-  createAnnouncement(input: Omit<Announcement, "id" | "createdAt">): Promise<Announcement>;
+  createAnnouncement(input: Omit<Announcement, "id" | "createdAt"> & { createdAt?: string }): Promise<Announcement>;
   listQuestions(sessionId: string, attendeeId?: string): Promise<QuestionDto[]>;
   addQuestion(input: Pick<Question, "sessionId" | "text" | "author">): Promise<Question>;
   voteQuestion(sessionId: string, questionId: string, attendeeId: string): Promise<Question | null>;
