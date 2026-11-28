@@ -16,6 +16,34 @@ export function toSections(info: EventConfig["info"] = []): InfoSection[] {
   return info.map((entry) => ({ key: nextKey++, title: entry.title, body: entry.body }));
 }
 
+/** Keeps field errors (`info.<index>.title|body`) attached to the same row across edits and removals. */
+export function remapSectionErrors(
+  prev: InfoSection[],
+  next: InfoSection[],
+  errors: Record<string, string>,
+): Record<string, string> {
+  const hasInfoErrors = Object.keys(errors).some((k) => k === "info" || k.startsWith("info."));
+  if (!hasInfoErrors) return errors;
+  const nextErrors: Record<string, string> = {};
+  for (const [k, v] of Object.entries(errors)) {
+    if (k === "info") {
+      if (next.length > MAX_SECTIONS) nextErrors[k] = v;
+    } else if (!k.startsWith("info.")) {
+      nextErrors[k] = v;
+    }
+  }
+  const nextIndexByKey = new Map(next.map((s, i) => [s.key, i]));
+  prev.forEach((s, oldIndex) => {
+    const newIndex = nextIndexByKey.get(s.key);
+    if (newIndex === undefined) return;
+    const titleError = errors[`info.${oldIndex}.title`];
+    if (titleError && next[newIndex].title === s.title) nextErrors[`info.${newIndex}.title`] = titleError;
+    const bodyError = errors[`info.${oldIndex}.body`];
+    if (bodyError && next[newIndex].body === s.body) nextErrors[`info.${newIndex}.body`] = bodyError;
+  });
+  return nextErrors;
+}
+
 /** Practical info sections shown on the event's Practical info page. */
 export function InfoSectionsEditor({
   sections,

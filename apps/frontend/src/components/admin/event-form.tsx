@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { MapPin, MapPinOff, Plus, Save } from "lucide-react";
 import { type EventConfig, isoToZoned, zonedToIso } from "@hacktel/shared";
 import { Field, fieldErrors, inputClass, textareaClass } from "./fields";
-import { InfoSectionsEditor, toSections } from "./info-sections";
+import { type InfoSection, InfoSectionsEditor, remapSectionErrors, toSections } from "./info-sections";
 
 const DEFAULT_COLOR = "#e20074";
 const DEFAULT_TZ = "Europe/Bratislava";
@@ -112,6 +112,11 @@ export function EventForm({ event }: { event?: EventConfig }) {
     "aria-invalid": err(key) ? true : undefined,
     "aria-describedby": err(key) ? `${id}-error` : `${id}-hint`,
   });
+
+  function updateSections(next: InfoSection[]) {
+    setErrors((prev) => remapSectionErrors(sections, next, prev));
+    setSections(next);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -324,7 +329,7 @@ export function EventForm({ event }: { event?: EventConfig }) {
             <input id="ev-wifi-pass" maxLength={128} autoComplete="off" value={f.wifiPassword} onChange={set("wifiPassword")} className={inputClass} {...aria("wifi.password", "ev-wifi-pass")} />
           </Field>
         </div>
-        <InfoSectionsEditor sections={sections} onChange={setSections} errors={errors} />
+        <InfoSectionsEditor sections={sections} onChange={updateSections} errors={errors} />
       </fieldset>
 
       <fieldset className="flex flex-col gap-4">

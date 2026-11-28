@@ -7,9 +7,7 @@ import { loadEvent } from "@/lib/event-context";
 import { formatDate } from "@hacktel/shared";
 import { getT } from "@/lib/i18n/server";
 import { hasCoordinates } from "@/lib/venue-maps";
-import { floorName, type Translator } from "@/lib/i18n";
-
-const floorLabel = (tr: Translator, floor?: string) => floorName(tr, floor) || "[FLOOR]";
+import { floorName } from "@/lib/i18n";
 
 export default async function InfoPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -17,16 +15,18 @@ export default async function InfoPage({ params }: { params: Promise<{ slug: str
   const tr = await getT();
   const { t, tn, locale } = tr;
   // Sections only show real data: a new event must never display placeholder text.
-  const roomFloor = (floor?: string) => (floor?.trim() ? floorLabel(tr, floor) : "");
+  const roomFloor = (floor?: string) => floorName(tr, floor);
   const floors = [...new Set(rooms.map((room) => roomFloor(room.floor)))];
   const showRooms = rooms.length > 0 || Boolean(event.venue.floorPlanUrl);
   const entries = event.info.filter((entry) => entry.title.trim() && entry.body.trim());
   const travel = entries.filter((entry) => /getting (here|there)|transport|travel/i.test(entry.title));
-  const help = entries.filter((entry) => /help|contact/i.test(entry.title));
+  const help = entries.filter((entry) => !travel.includes(entry) && /help|contact/i.test(entry.title));
   const details = entries.filter((entry) => !travel.includes(entry) && !help.includes(entry));
   const wifi = event.wifi?.ssid.trim() ? event.wifi : undefined;
   const showTravel = travel.length > 0 || hasCoordinates(event.venue);
-  const empty = !showRooms && !wifi && !showTravel && help.length === 0 && details.length === 0;
+  const showMain = showRooms || details.length > 0;
+  const showSide = Boolean(wifi) || showTravel || help.length > 0;
+  const empty = !showMain && !showSide;
   const headingClass = "text-[22px] leading-7 font-extrabold tracking-[-0.02em] min-[900px]:text-[28px] min-[900px]:leading-9";
 
   return (
@@ -50,80 +50,83 @@ export default async function InfoPage({ params }: { params: Promise<{ slug: str
       </section>
 
       <div className="tf-container py-6 min-[900px]:py-10">
-        {empty && <p className="tf-card text-[15px] leading-relaxed text-tf-text-2">{t("info.empty")}</p>}
-        <div className="tf-split flex-col gap-6 min-[900px]:flex-row min-[900px]:gap-8">
-          <div className="tf-split__main contents min-[900px]:block min-[900px]:flex-[999_1_560px] min-[900px]:space-y-10">
-            {showRooms && <section id="rooms" className="order-0 w-full scroll-mt-24 space-y-3" aria-labelledby="rooms-title">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id="rooms-title" className={headingClass}>{t("info.roomsByFloor")}</h2>
-                {event.venue.floorPlanUrl && <a href={event.venue.floorPlanUrl} target="_blank" rel="noreferrer" className="tf-link gap-1 text-sm">{t("info.floorPlan")}<ArrowUpRight className="size-4" aria-hidden /></a>}
-              </div>
-              {floors.length > 0 && (
-                <div className="space-y-3">
-                  {floors.map((floor) => (
-                    <div key={floor || "no-floor"} className="tf-card flex flex-col gap-3 min-[900px]:flex-row min-[900px]:gap-4">
-                      {floor && <h3 className="tf-overline min-[900px]:w-24 min-[900px]:shrink-0 min-[900px]:pt-4">{floor}</h3>}
-                      <ul className="grid flex-1 gap-2 min-[900px]:grid-cols-2">
-                        {rooms.filter((room) => roomFloor(room.floor) === floor).map((room) => (
-                          <li key={room.id} className="rounded-[var(--radius-md)] bg-tf-surface-2 p-3">
-                            <p className="font-bold">{room.name}</p>
-                            <p className="tf-num mt-1 text-sm text-tf-text-2">{tn("info.seats", room.capacity)}</p>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
+        {empty ? (
+          <p className="tf-card max-w-[720px] text-[15px] leading-relaxed text-tf-text-2">{t("info.empty")}</p>
+        ) : (
+          <div className="tf-split flex-col gap-6 min-[900px]:flex-row min-[900px]:gap-8">
+            {showMain && <div className="tf-split__main contents min-[900px]:block min-[900px]:flex-[999_1_560px] min-[900px]:space-y-10">
+              {showRooms && <section id="rooms" className="order-0 w-full scroll-mt-24 space-y-3" aria-labelledby="rooms-title">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 id="rooms-title" className={headingClass}>{t("info.roomsByFloor")}</h2>
+                  {event.venue.floorPlanUrl && <a href={event.venue.floorPlanUrl} target="_blank" rel="noreferrer" className="tf-link gap-1 text-sm">{t("info.floorPlan")}<ArrowUpRight className="size-4" aria-hidden /></a>}
                 </div>
-              )}
-            </section>}
-
-            {details.map((entry, index) => (
-              <section key={`${entry.title}-${index}`} className="order-3 w-full space-y-3" aria-labelledby={`info-${index}`}>
-                <h2 id={`info-${index}`} className={headingClass}>{entry.title}</h2>
-                <div className="tf-card"><p className="max-w-[720px] text-[15px] leading-relaxed whitespace-pre-line text-tf-text-2">{entry.body}</p></div>
-              </section>
-            ))}
-          </div>
-
-          <aside className="tf-split__side contents min-[900px]:block min-[900px]:flex-[1_1_340px] min-[900px]:space-y-8" aria-label={t("info.essentials")}>
-            {wifi && <section className="order-1 w-full space-y-3" aria-labelledby="wifi-title">
-              <h2 id="wifi-title" className={headingClass}>{t("info.wifi")}</h2>
-              <div className="tf-card tf-card--inverse p-0">
-                <div data-theme="dark" className="space-y-4 rounded-[inherit] p-4 text-tf-text min-[900px]:p-5">
-                  <div className="flex items-start gap-3">
-                    <span className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-tf-accent-subtle text-tf-accent-text"><Wifi className="size-[22px]" aria-hidden /></span>
-                    <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-                      <dt className="text-tf-text-3">{t("info.network")}</dt><dd className="font-bold break-words">{wifi.ssid}</dd>
-                      {wifi.password && <><dt className="text-tf-text-3">{t("info.password")}</dt><dd className="tf-num font-bold break-words select-all">{wifi.password}</dd></>}
-                    </dl>
+                {floors.length > 0 && (
+                  <div className="space-y-3">
+                    {floors.map((floor) => (
+                      <div key={floor || "no-floor"} className="tf-card flex flex-col gap-3 min-[900px]:flex-row min-[900px]:gap-4">
+                        {floor && <h3 className="tf-overline min-[900px]:w-24 min-[900px]:shrink-0 min-[900px]:pt-4">{floor}</h3>}
+                        <ul className="grid flex-1 gap-2 min-[900px]:grid-cols-2">
+                          {rooms.filter((room) => roomFloor(room.floor) === floor).map((room) => (
+                            <li key={room.id} className="rounded-[var(--radius-md)] bg-tf-surface-2 p-3">
+                              <p className="font-bold">{room.name}</p>
+                              <p className="tf-num mt-1 text-sm text-tf-text-2">{tn("info.seats", room.capacity)}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
                   </div>
-                  {wifi.password && <CopyWifiButton password={wifi.password} />}
-                </div>
-              </div>
-            </section>}
+                )}
+              </section>}
 
-            {showTravel && <section id="map" className="order-2 w-full scroll-mt-24 space-y-3" aria-labelledby="travel-title">
-              <h2 id="travel-title" className={headingClass}>{t("info.gettingHere")}</h2>
-              <VenueMapCard venue={event.venue} brandColor={event.brandColor} />
-              {travel.length > 0 && <div className="tf-card flex items-start gap-3">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-tf-info-bg text-tf-info-text"><Navigation className="size-[22px]" aria-hidden /></span>
-                <div className="space-y-3 text-[15px] leading-relaxed text-tf-text-2">
-                  {travel.map((entry, index) => <div key={`${entry.title}-${index}`}>{entry.title !== "Getting here" && <h3 className="mb-1 font-bold text-tf-text">{entry.title}</h3>}<p className="whitespace-pre-line">{entry.body}</p></div>)}
-                </div>
-              </div>}
-            </section>}
+              {details.map((entry, index) => (
+                <section key={`${entry.title}-${index}`} className="order-3 w-full space-y-3" aria-labelledby={`info-${index}`}>
+                  <h2 id={`info-${index}`} className={headingClass}>{entry.title}</h2>
+                  <div className="tf-card"><p className="max-w-[720px] text-[15px] leading-relaxed whitespace-pre-line text-tf-text-2">{entry.body}</p></div>
+                </section>
+              ))}
+            </div>}
 
-            {help.length > 0 && <section className="order-4 w-full space-y-3" aria-labelledby="help-title">
-              <h2 id="help-title" className={headingClass}>{t("info.help")}</h2>
-              <div className="tf-card flex items-start gap-3">
-                <CircleHelp className="mt-0.5 size-[22px] shrink-0 text-tf-text-3" aria-hidden />
-                <div className="space-y-2 text-sm leading-relaxed text-tf-text-2">
-                  {help.map((entry, index) => <div key={`${entry.title}-${index}`}><h3 className="font-bold text-tf-text">{entry.title}</h3><p className="whitespace-pre-line">{entry.body}</p></div>)}
+            {showSide && <aside className={`tf-split__side contents min-[900px]:block min-[900px]:flex-[1_1_340px] min-[900px]:space-y-8${showMain ? "" : " min-[900px]:max-w-[720px]"}`} aria-label={t("info.essentials")}>
+              {wifi && <section className="order-1 w-full space-y-3" aria-labelledby="wifi-title">
+                <h2 id="wifi-title" className={headingClass}>{t("info.wifi")}</h2>
+                <div className="tf-card tf-card--inverse p-0">
+                  <div data-theme="dark" className="space-y-4 rounded-[inherit] p-4 text-tf-text min-[900px]:p-5">
+                    <div className="flex items-start gap-3">
+                      <span className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-tf-accent-subtle text-tf-accent-text"><Wifi className="size-[22px]" aria-hidden /></span>
+                      <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+                        <dt className="text-tf-text-3">{t("info.network")}</dt><dd className="font-bold break-words">{wifi.ssid}</dd>
+                        {wifi.password && <><dt className="text-tf-text-3">{t("info.password")}</dt><dd className="tf-num font-bold break-words select-all">{wifi.password}</dd></>}
+                      </dl>
+                    </div>
+                    {wifi.password && <CopyWifiButton password={wifi.password} />}
+                  </div>
                 </div>
-              </div>
-            </section>}
-          </aside>
-        </div>
+              </section>}
+
+              {showTravel && <section id="map" className="order-2 w-full scroll-mt-24 space-y-3" aria-labelledby="travel-title">
+                <h2 id="travel-title" className={headingClass}>{t("info.gettingHere")}</h2>
+                <VenueMapCard venue={event.venue} brandColor={event.brandColor} />
+                {travel.length > 0 && <div className="tf-card flex items-start gap-3">
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-tf-info-bg text-tf-info-text"><Navigation className="size-[22px]" aria-hidden /></span>
+                  <div className="space-y-3 text-[15px] leading-relaxed text-tf-text-2">
+                    {travel.map((entry, index) => <div key={`${entry.title}-${index}`}>{entry.title !== "Getting here" && <h3 className="mb-1 font-bold text-tf-text">{entry.title}</h3>}<p className="whitespace-pre-line">{entry.body}</p></div>)}
+                  </div>
+                </div>}
+              </section>}
+
+              {help.length > 0 && <section className="order-4 w-full space-y-3" aria-labelledby="help-title">
+                <h2 id="help-title" className={headingClass}>{t("info.help")}</h2>
+                <div className="tf-card flex items-start gap-3">
+                  <CircleHelp className="mt-0.5 size-[22px] shrink-0 text-tf-text-3" aria-hidden />
+                  <div className="space-y-2 text-sm leading-relaxed text-tf-text-2">
+                    {help.map((entry, index) => <div key={`${entry.title}-${index}`}><h3 className="font-bold text-tf-text">{entry.title}</h3><p className="whitespace-pre-line">{entry.body}</p></div>)}
+                  </div>
+                </div>
+              </section>}
+            </aside>}
+          </div>
+        )}
       </div>
     </>
   );
