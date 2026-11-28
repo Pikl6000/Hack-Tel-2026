@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -6,7 +7,8 @@ import { cn } from "@/lib/utils";
  * in `data-track="…"` + `style={{ "--accent": "var(--track)" }}` re-tints it.
  */
 export function HeroArt({ size = 380, className, style }: { size?: number; className?: string; style?: React.CSSProperties }) {
-  const id = "tfg";
+  // Unique per instance: Home/Sign in render two HeroArts (phone + desktop) and one is display:none.
+  const id = `tfg${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
     <svg
       aria-hidden="true"
@@ -45,7 +47,7 @@ export function HeroArt({ size = 380, className, style }: { size?: number; class
         <circle cx="230" cy="262" r="5" />
         <circle cx="70" cy="230" r="5" />
       </g>
-      <g fill="#FFFFFF">
+      <g fill="var(--on-accent)">
         <circle cx="86" cy="112" r="2.5" />
         <circle cx="236" cy="92" r="2.5" />
         <circle cx="318" cy="170" r="2.5" />

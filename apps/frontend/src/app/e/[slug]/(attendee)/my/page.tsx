@@ -9,12 +9,12 @@ import { initials, trackKey } from "@/components/tf/track";
 import { Time, TzToggle } from "@/components/tz";
 import { cn } from "@/lib/utils";
 import { loadEvent } from "@/lib/event-context";
-import { formatDate, formatTime } from "@hacktel/shared";
+import { formatDate } from "@hacktel/shared";
 import type { SessionWithStats } from "@hacktel/shared";
 
 const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }) => a.start < b.end && b.start < a.end;
 
-type Badge = { label: string; className: string };
+type Badge = { key: string; label: React.ReactNode; className: string };
 
 export default async function MyDayPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -53,15 +53,24 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
     const status = statusById.get(s.id);
     const live = t >= Date.parse(s.start) && t < Date.parse(s.end);
     const out: Badge[] = [];
-    if (live && s.type !== "break") out.push({ label: "LIVE", className: "bg-tf-accent text-white tracking-[0.08em]" });
-    if (s.plenary && s.type !== "break") out.push({ label: "Everyone", className: "bg-tf-sunken text-tf-text-2" });
-    if (status === "checked_in") out.push({ label: "✓ Checked in", className: "bg-tf-success-bg text-tf-success-text" });
-    if (status === "waitlist") out.push({ label: "On waitlist", className: "bg-tf-warning-bg text-tf-warning-text" });
+    if (live && s.type !== "break") out.push({ key: "live", label: "LIVE", className: "bg-tf-accent text-[var(--on-accent)] tracking-[0.08em]" });
+    if (s.plenary && s.type !== "break") out.push({ key: "everyone", label: "Everyone", className: "bg-tf-sunken text-tf-text-2" });
+    if (status === "checked_in") out.push({ key: "checked", label: "✓ Checked in", className: "bg-tf-success-bg text-tf-success-text" });
+    if (status === "waitlist") out.push({ key: "wait", label: "On waitlist", className: "bg-tf-warning-bg text-tf-warning-text" });
     if (status && !s.plenary) {
       const clash = going.find((m) => m.id !== s.id && !m.plenary && overlaps(m, s));
-      if (clash) out.push({ label: `Overlaps ${formatTime(clash.start, event.timezone)}`, className: "border border-tf-warning-line bg-tf-surface text-tf-warning-text" });
+      if (clash)
+        out.push({
+          key: "overlap",
+          // <Time> follows the event/my-time toggle like the rest of the timeline.
+          label: (
+            <>
+              Overlaps <Time iso={clash.start} />
+            </>
+          ),
+          className: "border border-tf-warning-line bg-tf-surface text-tf-warning-text" });
     }
-    if (s.teamsJoinUrl) out.push({ label: "Also on Teams", className: "bg-tf-teams-bg text-tf-teams-text" });
+    if (s.teamsJoinUrl) out.push({ key: "teams", label: "Also on Teams", className: "bg-tf-teams-bg text-tf-teams-text" });
     return out;
   };
 
@@ -70,7 +79,7 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
       <HeroArt size={260} style={{ right: -90, top: -90 }} />
       <div className="tf-ticket__top">
         <div className="flex items-center gap-2">
-          <span className="flex size-7 items-center justify-center rounded-[8px] bg-tf-accent text-[11px] font-extrabold text-white">{initials(event.name) || "TF"}</span>
+          <span className="flex size-7 items-center justify-center rounded-[8px] bg-tf-accent text-[11px] font-extrabold text-[var(--on-accent)]">{initials(event.name) || "TF"}</span>
           <span className="text-xs font-bold tracking-[0.08em] text-tf-text-2 uppercase">
             {event.name} · {formatDate(event.start, event.timezone).replace(/^\w+\s/, "")}
           </span>
@@ -175,7 +184,7 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
                 const badges = badgesFor(s);
                 return (
                   <li key={s.id} className="contents">
-                    {i === nowIndex && <NowMarker label={`Now ${formatTime(now.toISOString(), event.timezone)}`} />}
+                    {i === nowIndex && <NowMarker at={now.toISOString()} />}
                     <div className="relative flex">
                       <Time iso={s.start} className="w-12 shrink-0 pt-[18px] text-sm font-extrabold min-[900px]:w-[70px] min-[900px]:text-[15px]" />
                       <span
@@ -204,7 +213,7 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
                         {badges.length > 0 && (
                           <span className="flex flex-wrap gap-1.5 min-[900px]:justify-end">
                             {badges.map((b) => (
-                              <span key={b.label} className={cn("rounded-full px-2.5 py-1 text-xs font-bold whitespace-nowrap", b.className)}>
+                              <span key={b.key} className={cn("rounded-full px-2.5 py-1 text-xs font-bold whitespace-nowrap", b.className)}>
                                 {b.label}
                               </span>
                             ))}
@@ -217,7 +226,7 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
               })}
               {nowIndex === -1 && t >= Date.parse(event.start) && t <= Date.parse(event.end) && (
                 <li className="contents">
-                  <NowMarker label={`Now ${formatTime(now.toISOString(), event.timezone)}`} />
+                  <NowMarker at={now.toISOString()} />
                 </li>
               )}
             </ol>
@@ -233,13 +242,16 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
   );
 }
 
-function NowMarker({ label }: { label: string }) {
+/** Accent "Now" line; the time follows the event/my-time toggle. */
+function NowMarker({ at }: { at: string }) {
   return (
     <div className="relative flex min-h-6 items-center" role="note">
-      <span aria-hidden className="absolute left-14 size-3.5 rounded-full bg-tf-accent shadow-[0_0_0_5px_rgba(226,0,116,0.2)] min-[900px]:left-[78px]" />
+      <span aria-hidden className="absolute left-14 size-3.5 rounded-full bg-tf-accent shadow-[0_0_0_5px_color-mix(in_srgb,var(--accent)_20%,transparent)] min-[900px]:left-[78px]" />
       <div className="ml-[82px] flex flex-1 items-center gap-2.5 min-[900px]:ml-[108px]">
         <span className="h-0.5 flex-1 bg-tf-accent" />
-        <span className="text-[13px] font-extrabold text-tf-accent-text tabular-nums">{label}</span>
+        <span className="text-[13px] font-extrabold text-tf-accent-text tabular-nums">
+          Now <Time iso={at} />
+        </span>
       </div>
     </div>
   );

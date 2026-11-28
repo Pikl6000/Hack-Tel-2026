@@ -15,7 +15,9 @@ export function PhotosView({ slug, photos, sessions, isOrganizer }: {
 }) {
   const [filter, setFilter] = useState("all");
   const hasSessionPhotos = photos.some((photo) => photo.sessionId);
-  const visible = photos.filter((photo) => filter === "all" || (filter === "sessions" ? !!photo.sessionId : !photo.sessionId));
+  // If the last session photo is deleted the filter disappears, so fall back to "all".
+  const activeFilter = hasSessionPhotos ? filter : "all";
+  const visible = photos.filter((photo) => activeFilter === "all" || (activeFilter === "sessions" ? !!photo.sessionId : !photo.sessionId));
   const filters = [{ id: "all", label: "All" }, { id: "sessions", label: "Sessions" }, { id: "event", label: "Event moments" }];
 
   return (
@@ -29,7 +31,7 @@ export function PhotosView({ slug, photos, sessions, isOrganizer }: {
           <div className="flex flex-wrap items-center gap-4">
             {hasSessionPhotos && (
               <div className="tf-seg w-full min-[900px]:w-auto" role="group" aria-label="Photo filter">
-                {filters.map(({ id, label }) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)} className="px-2 min-[900px]:px-4">{label}</button>)}
+                {filters.map(({ id, label }) => <button key={id} type="button" aria-pressed={activeFilter === id} onClick={() => setFilter(id)} className="px-2 min-[900px]:px-4">{label}</button>)}
               </div>
             )}
             {isOrganizer && <PhotoUpload slug={slug} variant="gallery" />}
@@ -50,7 +52,7 @@ export function PhotosView({ slug, photos, sessions, isOrganizer }: {
                 <figure key={photo.id} className="relative mb-3 break-inside-avoid overflow-hidden rounded-[var(--radius-md)] border border-tf-line bg-tf-surface min-[900px]:mb-4">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={photo.url} alt={photo.caption || `Photo by ${photo.uploaderName}`} loading="lazy" className="block min-h-56 w-full object-cover" />
-                  <figcaption data-theme="dark" className="absolute inset-x-0 bottom-0 space-y-1 bg-[linear-gradient(transparent,var(--bg))] px-3 pt-10 pb-3 text-tf-text">
+                  <figcaption data-theme="dark" className="absolute inset-x-0 bottom-0 space-y-1 bg-[linear-gradient(transparent,color-mix(in_srgb,var(--bg)_82%,transparent)_45%,var(--bg))] px-3 pt-10 pb-3 text-tf-text">
                     {photo.caption && <p className="line-clamp-2 text-[13px] leading-[18px] font-semibold min-[900px]:text-[15px] min-[900px]:leading-5">{photo.caption}</p>}
                     <p className="text-xs text-tf-text-3">By {photo.uploaderName}</p>
                     {session && <p className="line-clamp-2 text-xs text-tf-text-2">{session.title}</p>}

@@ -3,10 +3,18 @@ export type TrackKey = "ai" | "cloud" | "sec" | "product" | "none";
 
 const KEYS: TrackKey[] = ["ai", "cloud", "sec", "product"];
 
-/** "tr-ai" → "ai". Unknown or missing tracks fall back to "none" (neutral grey). */
+/**
+ * "tr-ai" → "ai". A missing track is "none" (neutral grey). Unknown IDs (another
+ * event, SharePoint IDs …) get a stable colour by hashing the ID onto the four
+ * track palettes, so a future event still shows distinct track colours.
+ */
 export function trackKey(trackId?: string | null): TrackKey {
-  const k = (trackId ?? "").replace(/^tr-/, "") as TrackKey;
-  return KEYS.includes(k) ? k : "none";
+  if (!trackId) return "none";
+  const k = trackId.replace(/^tr-/, "") as TrackKey;
+  if (KEYS.includes(k)) return k;
+  let h = 0;
+  for (const ch of trackId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return KEYS[h % KEYS.length];
 }
 
 /** Initials for avatars: "Jana Nováková" → "JN". */
