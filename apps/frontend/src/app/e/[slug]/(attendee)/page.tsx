@@ -9,7 +9,7 @@ import { trackKey } from "@/components/tf/track";
 import { Time, TimeRange, TzToggle } from "@/components/tz";
 import { cn } from "@/lib/utils";
 import { getT } from "@/lib/i18n/server";
-import type { Translator } from "@/lib/i18n";
+import { floorName, type Translator } from "@/lib/i18n";
 import { loadAnnouncements, loadEvent } from "@/lib/event-context";
 import { eventPhase, formatDate, formatIn, formatTime, getNowNext, minutesBetween } from "@hacktel/shared";
 import type { Announcement, SessionWithStats } from "@hacktel/shared";
@@ -31,7 +31,7 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
   const statusById = new Map(registrations.map((r) => [r.sessionId, r.status]));
   const where = (s: SessionWithStats) => {
     const r = roomById.get(s.roomId);
-    return r ? [r.name, r.floor].filter(Boolean).join(" · ") : "";
+    return r ? [r.name, floorName(tr, r.floor)].filter(Boolean).join(" · ") : "";
   };
   const isMine = (s: SessionWithStats) => statusById.has(s.id);
   const sorted = [...sessions].sort((a, b) => a.start.localeCompare(b.start));

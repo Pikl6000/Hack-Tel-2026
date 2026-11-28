@@ -29,7 +29,8 @@ export function LanguageSwitch({ className, variant = "icon", onSwitched }: { cl
   const [pending, startTransition] = useTransition();
   const target: Locale = locale === "sk" ? "en" : "sk";
   const onClick = () => {
-    document.cookie = `${LOCALE_COOKIE}=${target}; path=/; max-age=31536000; samesite=lax`;
+    const secure = location.protocol === "https:" ? "; secure" : "";
+    document.cookie = `${LOCALE_COOKIE}=${target}; path=/; max-age=31536000; samesite=lax${secure}`;
     onSwitched?.();
     startTransition(() => router.refresh());
   };
