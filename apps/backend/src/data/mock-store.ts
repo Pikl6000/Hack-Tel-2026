@@ -45,7 +45,10 @@ export class MockStore implements DataAdapter {
   private dir: string;
   private file: string;
   private persistable = true;
+  /** Bytes by storageKey. Unbounded, which is fine for a demo gallery; also covers read-only filesystems. */
   private photoBlobs = new Map<string, Buffer>();
+  /** Thumbnails being generated, so parallel first requests share one sharp run. */
+  private thumbJobs = new Map<string, Promise<Buffer | undefined>>();
 
   private authMailWindow?: { count: number; emails: Map<string, number> };
 
@@ -408,17 +411,27 @@ export class MockStore implements DataAdapter {
 
     // Thumbnails are made on first request and kept next to the photo.
     const tKey = thumbKey(key);
-    let thumb = this.readFile(tKey);
-    if (!thumb) {
-      try {
-        thumb = await toWebpThumb(full);
-      } catch {
-        return { photo, data: full, contentType: photo.contentType };
-      }
-      this.photoBlobs.set(tKey, thumb);
-      this.writeFile(tKey, thumb);
-    }
+    const thumb = this.readFile(tKey) ?? (await this.makeThumb(photo.id, tKey, full));
+    if (!thumb) return { photo, data: full, contentType: photo.contentType };
     return { photo, data: thumb, contentType: WEBP };
+  }
+
+  private makeThumb(photoId: string, tKey: string, full: Buffer) {
+    let job = this.thumbJobs.get(tKey);
+    if (!job) {
+      job = toWebpThumb(full)
+        .then((thumb) => {
+          // Deleted while sharp was running: do not leave an orphan thumbnail behind.
+          if (!this.db.photos.some((p) => p.id === photoId)) return undefined;
+          this.photoBlobs.set(tKey, thumb);
+          this.writeFile(tKey, thumb);
+          return thumb;
+        })
+        .catch(() => undefined)
+        .finally(() => this.thumbJobs.delete(tKey));
+      this.thumbJobs.set(tKey, job);
+    }
+    return job;
   }
 
   async deletePhoto(photoId: string, eventId: string) {

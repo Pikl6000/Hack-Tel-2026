@@ -49,6 +49,8 @@ function seedFilesDir(): string | undefined {
 
 /** Bytes of a seeded file by its storageKey, or undefined when the seed files are not available. */
 export function readSeedFile(storageKey: string): Buffer | undefined {
+  // Only plain relative keys like photos/<eventId>/ph-1.jpg; never leave the seed folder.
+  if (path.isAbsolute(storageKey) || storageKey.split(/[\\/]/).includes("..")) return undefined;
   const dir = seedFilesDir();
   if (!dir) return undefined;
   try {

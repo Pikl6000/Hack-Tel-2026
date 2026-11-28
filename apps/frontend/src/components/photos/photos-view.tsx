@@ -57,7 +57,7 @@ export function PhotosView({ slug, photos, sessions, isOrganizer }: {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={photo.thumbUrl} alt={photo.caption || t("photos.alt", { name: photo.uploaderName })} loading="lazy" className="block min-h-56 w-full object-cover" />
                   </a>
-                  <figcaption data-theme="dark" className="absolute inset-x-0 bottom-0 space-y-1 bg-[linear-gradient(transparent,color-mix(in_srgb,var(--bg)_82%,transparent)_45%,var(--bg))] px-3 pt-10 pb-3 text-tf-text">
+                  <figcaption data-theme="dark" className="pointer-events-none absolute inset-x-0 bottom-0 space-y-1 bg-[linear-gradient(transparent,color-mix(in_srgb,var(--bg)_82%,transparent)_45%,var(--bg))] px-3 pt-10 pb-3 text-tf-text">
                     {photo.caption && <p className="line-clamp-2 text-[13px] leading-[18px] font-semibold min-[900px]:text-[15px] min-[900px]:leading-5">{photo.caption}</p>}
                     <p className="text-xs text-tf-text-3">{t("photos.by", { name: photo.uploaderName })}</p>
                     {session && <p className="line-clamp-2 text-xs text-tf-text-2">{session.title}</p>}

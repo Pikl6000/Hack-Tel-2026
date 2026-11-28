@@ -76,10 +76,44 @@ test("upload rejects files that are not images, and attendees", async () => {
   const fake = await upload(petra, new Blob(["not an image"], { type: "image/jpeg" }), "fake.jpg");
   assert.equal(fake.status, 400);
 
+  // A small file can still decode to a huge bitmap: over 50 Mpx is refused before it eats the memory.
+  const huge = await sharp({ create: { width: 8000, height: 8000, channels: 3, background: "#000" } }).png().toBuffer();
+  assert.ok(huge.length < 10 * 1024 * 1024);
+  const tooBig = await upload(petra, new Blob([new Uint8Array(huge)], { type: "image/png" }), "huge.png");
+  assert.equal(tooBig.status, 400);
+
   const jana = await authenticatedCookie("jana@techforward.example");
   const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#000" } }).png().toBuffer();
   const denied = await upload(jana, new Blob([new Uint8Array(png)], { type: "image/png" }), "x.png");
   assert.equal(denied.status, 403);
 
   assert.equal((await app.request("/api/photos/ph-missing")).status, 404);
+});
+
+test("parallel thumbnail requests share one job, and a photo deleted meanwhile leaves no orphan thumbnail", async () => {
+  const { MockStore } = await import("../src/data/mock-store");
+  const storeDir = path.join(dir, "store-thumbs");
+  const store = new MockStore(storeDir);
+  const petra = await store.getAttendeeByEmail("ev-techforward-2027", "petra@techforward.example");
+  assert.ok(petra);
+  const jpg = await sharp({ create: { width: 1200, height: 800, channels: 3, background: "#123456" } }).jpeg().toBuffer();
+  const add = () => store.addPhoto({ eventId: "ev-techforward-2027", uploader: petra, contentType: "image/jpeg", data: jpg });
+
+  const a = await add();
+  const [t1, t2] = await Promise.all([store.getPhotoFile(a.id, "thumb"), store.getPhotoFile(a.id, "thumb")]);
+  assert.equal(t1?.contentType, "image/webp");
+  assert.equal(t1?.data, t2?.data, "both requests get the same generated buffer");
+
+  const b = await add();
+  const pending = store.getPhotoFile(b.id, "thumb");
+  assert.equal(await store.deletePhoto(b.id, "ev-techforward-2027"), true);
+  await pending;
+  assert.equal(fs.existsSync(path.join(storeDir, "files", b.storageKey!.replace(".jpg", ".thumb.webp"))), false);
+});
+
+test("seed files are only read from inside the seed folder", async () => {
+  const { readSeedFile } = await import("../src/data/seed-photos");
+  assert.ok(readSeedFile("photos/ev-techforward-2027/ph-1.jpg"));
+  assert.equal(readSeedFile("../seed/files/photos/ev-techforward-2027/ph-1.jpg"), undefined);
+  assert.equal(readSeedFile("/etc/hosts"), undefined);
 });
