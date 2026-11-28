@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { AnnouncementInput, PhotoMetaInput, getNowNext, type EventFeedbackResponse } from "@hacktel/shared";
 import { data } from "../data";
 import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../lib/http";
+import { publish } from "../lib/live";
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024; // Graph simple upload limit — the client resizes first
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -46,6 +47,7 @@ events.post("/:slug/announcements", async (c) => {
   // Stamp with the (demo) clock so a post at 10:40 on the event day is the newest one and shows as the banner.
   const createdAt = getNow(c).now.toISOString();
   const announcement = await data.createAnnouncement({ eventId: event.id, author: me.name, ...body, createdAt });
+  publish(event.id, "announcement");
   // Phase 3: also post to the Teams channel via a Workflows webhook (TEAMS_WORKFLOW_URL).
   return c.json({ announcement }, 201);
 });
@@ -81,6 +83,7 @@ events.post("/:slug/photos", async (c) => {
     ...meta.data,
     createdAt: getNow(c).now.toISOString(),
   });
+  publish(event.id, "photos");
   return c.json({ photo: { ...photo, url: `/api/photos/${photo.id}` } }, 201);
 });
 

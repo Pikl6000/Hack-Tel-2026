@@ -121,3 +121,20 @@ export type OrganizerCheckInResponse = {
 
 export type MagicLinkSentResponse = { sent: true; expiresInMinutes: number };
 export type MagicLinkVerifiedResponse = { next: string };
+
+/* ---------- Realtime feed (SSE) ---------- */
+
+/** What changed on the server; the client only uses it to justify a re-fetch. */
+export type LiveEventType = "announcement" | "sessions" | "photos" | "clock" | "reset";
+
+export type LiveEvent = {
+  type: LiveEventType;
+  eventId: string;
+  at: string;
+};
+
+/** First frame of the stream, sent as soon as the connection is open. */
+export type LiveStreamReady = {
+  eventId: string;
+  at: string;
+};

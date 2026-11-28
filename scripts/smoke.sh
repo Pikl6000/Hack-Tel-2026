@@ -41,6 +41,14 @@ check "agenda page"                         200 "$BASE/e/tech-forward/agenda"
 check "practical info page"                 200 --body 'Danube Hall' "$BASE/e/tech-forward/info"
 check "API via proxy: events"               200 --body '"slug":"tech-forward"' "$BASE/api/events"
 check "API via proxy: now & next"           200 "$BASE/api/events/tech-forward/now"
+# Live updates: the SSE stream never ends, so curl is cut off after 2 s on purpose.
+# Frames still have to arrive before the cut-off (a buffering proxy would leave the body empty).
+stream="$(curl -s --max-time 2 -o "$BODY" -w '%{http_code} %{content_type}' "$BASE/api/events/tech-forward/stream" || true)"
+if [[ "$stream" == "200 text/event-stream" ]] && grep -qF 'event: ready' "$BODY"; then
+  echo "ok    200  realtime stream (SSE handshake)"
+else
+  echo "FAIL  $stream  realtime stream (SSE handshake)"; fail=1
+fi
 check "not signed in: /api/me is empty"     200 --body '"attendee":null' "$BASE/api/me"
 check "door QR redirects when signed out"   307 "$BASE/e/tech-forward/sessions/s-5?checkin=1"
 check "not signed in: organizer check-in"   401 -H 'content-type: application/json' -d '{"ticket":"TF:tech-forward:a-2"}' "$BASE/api/sessions/s-5/checkin/attendee"

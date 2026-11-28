@@ -1,5 +1,6 @@
 import { AlertTriangle } from "lucide-react";
 import { BottomNav } from "@/components/nav-link";
+import { LiveUpdates } from "@/components/live-updates";
 import { SeatNotifications } from "@/components/seat-notifications";
 import { EventBrandStyle } from "@/components/tf/event-brand";
 import { TopBar } from "@/components/tf/top-bar";
@@ -35,6 +36,7 @@ export default async function EventLayout({ children, params }: { children: Reac
           </div>
         )}
         {me && <SeatNotifications base={base} />}
+        <LiveUpdates slug={slug} />
         <main>{children}</main>
         <BottomNav base={base} />
       </div>

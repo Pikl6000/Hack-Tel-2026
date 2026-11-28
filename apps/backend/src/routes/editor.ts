@@ -13,6 +13,7 @@ import {
 } from "@hacktel/shared";
 import { adminsReady, data } from "../data";
 import { HttpError, eventOr404, parseJson, requireEventEditor } from "../lib/http";
+import { publish } from "../lib/live";
 
 /**
  * Program editor: rooms, tracks, speakers and sessions of one event.
@@ -74,7 +75,9 @@ editor.post("/:slug/rooms", async (c) => {
   const event = await editableEvent(c);
   const input = await parseJson(c, RoomInput);
   await checkRoom(event, input);
-  return c.json({ room: await data.createRoom({ ...input, eventId: event.id }) }, 201);
+  const room = await data.createRoom({ ...input, eventId: event.id });
+  publish(event.id, "sessions");
+  return c.json({ room }, 201);
 });
 
 editor.put("/:slug/rooms/:id", async (c) => {
@@ -83,7 +86,9 @@ editor.put("/:slug/rooms/:id", async (c) => {
   if (!(await data.listRooms(event.id)).some((r) => r.id === roomId)) throw new HttpError(404, "Room not found");
   const input = await parseJson(c, RoomInput);
   await checkRoom(event, input, roomId);
-  return c.json({ room: await data.updateRoom(roomId, input) });
+  const room = await data.updateRoom(roomId, input);
+  publish(event.id, "sessions");
+  return c.json({ room });
 });
 
 editor.delete("/:slug/rooms/:id", async (c) => {
@@ -94,6 +99,7 @@ editor.delete("/:slug/rooms/:id", async (c) => {
   const used = sessionsUsing(await data.listSessions(event.id), (s) => s.roomId === roomId);
   if (used.count) throw new HttpError(409, `${room.name} is used by ${used.names}. Move or delete those sessions first.`);
   await data.deleteRoom(roomId);
+  publish(event.id, "sessions");
   return c.json({ ok: true });
 });
 
@@ -195,7 +201,9 @@ editor.post("/:slug/sessions", async (c) => {
   const event = await editableEvent(c);
   const input = normalizeSession(event, await parseJson(c, SessionInput));
   await checkSession(event, input);
-  return c.json({ session: await data.createSession({ ...input, eventId: event.id }) }, 201);
+  const session = await data.createSession({ ...input, eventId: event.id });
+  publish(event.id, "sessions");
+  return c.json({ session }, 201);
 });
 
 editor.put("/:slug/sessions/:id", async (c) => {
@@ -204,7 +212,9 @@ editor.put("/:slug/sessions/:id", async (c) => {
   if (!existing || existing.eventId !== event.id) throw new HttpError(404, "Session not found");
   const input = normalizeSession(event, await parseJson(c, SessionInput));
   await checkSession(event, input, { id: existing.id, booked: existing.stats.going });
-  return c.json({ session: await data.updateSession(existing.id, input) });
+  const session = await data.updateSession(existing.id, input);
+  publish(event.id, "sessions");
+  return c.json({ session });
 });
 
 editor.delete("/:slug/sessions/:id", async (c) => {
@@ -212,5 +222,6 @@ editor.delete("/:slug/sessions/:id", async (c) => {
   const existing = await data.getSession(c.req.param("id"));
   if (!existing || existing.eventId !== event.id) throw new HttpError(404, "Session not found");
   await data.deleteSession(existing.id);
+  publish(event.id, "sessions");
   return c.json({ ok: true });
 });

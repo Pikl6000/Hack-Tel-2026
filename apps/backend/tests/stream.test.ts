@@ -1,0 +1,132 @@
+import { before, test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { Hono } from "hono";
+import { authenticatedCookie } from "./helpers/auth";
+import { liveSubscriberCount } from "../src/lib/live";
+
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hacktel-stream-test-"));
+
+let app: Hono;
+before(async () => {
+  ({ app } = await import("../src/app"));
+});
+
+const BASE = "http://test/api";
+const EVENT_ID = "ev-techforward-2027";
+const json = (method: string, body: unknown, cookie?: string): RequestInit => ({
+  method,
+  headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+  body: JSON.stringify(body),
+});
+
+/** One open connection, read frame by frame so several assertions can share it. */
+async function openStream(slug = "tech-forward") {
+  const res = await app.request(`${BASE}/events/${slug}/stream`);
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  const seen: string[] = [];
+  let buffer = "";
+  let ended = false;
+
+  async function next(): Promise<string> {
+    for (;;) {
+      const separator = buffer.indexOf("\n\n");
+      if (separator >= 0) {
+        const frame = buffer.slice(0, separator);
+        buffer = buffer.slice(separator + 2);
+        // ": ping" heartbeats are comments, not events.
+        if (frame.trim() && !frame.startsWith(":")) return frame;
+        continue;
+      }
+      assert.equal(ended, false, `stream ended while waiting for a frame. Got:\n${seen.join("\n---\n")}`);
+      const chunk = await Promise.race([
+        reader.read(),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("no frame within 5 s")), 5_000)),
+      ]);
+      if (chunk.done) {
+        ended = true;
+        continue;
+      }
+      buffer += decoder.decode(chunk.value, { stream: true });
+    }
+  }
+
+  /** Reads until one of the frames satisfies the predicate. */
+  async function until(predicate: (frame: string) => boolean): Promise<string> {
+    for (;;) {
+      const frame = await next();
+      seen.push(frame);
+      if (predicate(frame)) return frame;
+    }
+  }
+
+  const close = () => reader.cancel().catch(() => undefined);
+  return { res, until, close };
+}
+
+test("the stream is public but an unknown event is a 404", async () => {
+  const missing = await app.request(`${BASE}/events/no-such-event/stream`);
+  assert.equal(missing.status, 404);
+
+  const { res, until, close } = await openStream();
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") ?? "", /text\/event-stream/);
+  assert.equal(res.headers.get("cache-control"), "no-cache");
+  assert.equal(res.headers.get("x-accel-buffering"), "no", "buffering proxies must not withhold frames");
+
+  // The handshake proves the connection is open, before anything happened.
+  const ready = await until((frame) => frame.startsWith("event: ready"));
+  assert.match(ready, new RegExp(`"eventId":"${EVENT_ID}"`));
+  assert.match(ready, /retry: \d+/);
+  await close();
+});
+
+test("a new announcement reaches an open stream immediately", async () => {
+  const petra = await authenticatedCookie("petra@techforward.example");
+  const { until, close } = await openStream();
+  await until((frame) => frame.startsWith("event: ready"));
+  assert.equal(liveSubscriberCount(EVENT_ID), 1);
+
+  const posted = await app.request(
+    `${BASE}/events/tech-forward/announcements`,
+    json("POST", { message: "Doors close in five minutes", level: "warning" }, petra),
+  );
+  assert.equal(posted.status, 201);
+
+  const frame = await until((f) => f.startsWith("event: announcement"));
+  assert.match(frame, /"type":"announcement"/);
+  assert.match(frame, new RegExp(`"eventId":"${EVENT_ID}"`));
+  await close();
+});
+
+test("closing the connection unsubscribes, and a write nobody listens to is harmless", async () => {
+  const petra = await authenticatedCookie("petra@techforward.example");
+  const { until, close } = await openStream();
+  await until((frame) => frame.startsWith("event: ready"));
+  assert.equal(liveSubscriberCount(EVENT_ID), 1);
+
+  await close();
+  assert.equal(liveSubscriberCount(EVENT_ID), 0);
+
+  const posted = await app.request(
+    `${BASE}/events/tech-forward/announcements`,
+    json("POST", { message: "No listeners around", level: "info" }, petra),
+  );
+  assert.equal(posted.status, 201);
+});
+
+test("moving the demo clock and resetting the data wake every open stream", async () => {
+  const petra = await authenticatedCookie("petra@techforward.example");
+  const { until, close } = await openStream();
+  await until((frame) => frame.startsWith("event: ready"));
+
+  assert.equal((await app.request(`${BASE}/demo/clock`, json("POST", { at: "2027-05-12T10:00:00+02:00" }, petra))).status, 200);
+  assert.match(await until((f) => f.startsWith("event: clock")), /"type":"clock"/);
+
+  assert.equal((await app.request(`${BASE}/demo/reset`, json("POST", {}, petra))).status, 200);
+  assert.match(await until((f) => f.startsWith("event: reset")), /"type":"reset"/);
+  await close();
+});

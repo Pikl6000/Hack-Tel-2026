@@ -127,7 +127,9 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
 
   return (
     <>
-      <AutoRefresh seconds={30} />
+      {/* Data changes arrive instantly over SSE (LiveUpdates in the layout); this only
+          advances "now" / "starts in 5 min" for a page nobody is writing to. */}
+      <AutoRefresh seconds={60} />
 
       {/* HERO */}
       <section className="tf-hero" data-theme="dark">
