@@ -1,33 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Info, Mail } from "lucide-react";
 
-const DEMO = [
-  { email: "jana@techforward.example", label: "Jana · internal attendee", short: "Attendee" },
-  { email: "alex@guest.example", label: "Alex · international guest", short: "Guest" },
-  { email: "petra@techforward.example", label: "Petra · organizer", short: "Organizer" },
-];
-
 export function LoginForm({ next, slug }: { next: string; slug: string }) {
-  const router = useRouter();
+  const [sentTo, setSentTo] = useState<{ email: string; minutes: number } | null>(null);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [needsName, setNeedsName] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // Quick demo accounts pass withName=false: they always exist, and an empty name from the
-  // register step would make the backend reject the login (422).
-  async function submit(addr = email, withName = true) {
+  async function submit() {
     setBusy(true);
     try {
       const trimmed = name.trim();
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: addr, name: withName && needsName && trimmed ? trimmed : undefined, eventSlug: slug }),
+        body: JSON.stringify({ email, name: needsName && trimmed ? trimmed : undefined, eventSlug: slug, next }),
       });
       const body = await res.json();
       if (res.status === 404 && body.details?.needsName) {
@@ -36,15 +27,23 @@ export function LoginForm({ next, slug }: { next: string; slug: string }) {
         return;
       }
       if (!res.ok) throw new Error(body.error);
-      toast.success(`Welcome, ${body.attendee.name.split(" ")[0]}!`);
-      router.push(next);
-      router.refresh();
+      setSentTo({ email: email.trim(), minutes: body.expiresInMinutes });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Sign-in failed");
     } finally {
       setBusy(false);
     }
   }
+
+  if (sentTo) return (
+    <div className="flex flex-col gap-4" role="status">
+      <Mail aria-hidden className="size-8 text-tf-magenta" />
+      <h2 className="text-2xl font-bold">Check your e-mail</h2>
+      <p className="break-words text-tf-text-2">We sent a sign-in link to <strong>{sentTo.email}</strong>. It expires in {sentTo.minutes} minutes and works once.</p>
+      <p className="text-sm text-tf-text-3">Check your spam folder too. Open the link and confirm sign-in to continue.</p>
+      <button type="button" className="tf-btn tf-btn--secondary" onClick={() => setSentTo(null)}>Try again or use another e-mail</button>
+    </div>
+  );
 
   const input =
     "h-[52px] w-full rounded-[12px] border-[1.5px] border-tf-line-strong bg-tf-surface px-3.5 text-base font-medium text-tf-text placeholder:font-normal placeholder:text-tf-text-3 focus-visible:border-tf-text";
@@ -84,32 +83,13 @@ export function LoginForm({ next, slug }: { next: string; slug: string }) {
           </>
         )}
         <button type="submit" className="tf-btn tf-btn--primary tf-btn--lg tf-btn--block" disabled={busy}>
-          <Mail aria-hidden /> {needsName ? "Register and continue" : "Send me a sign-in link"}
+          <Mail aria-hidden /> {busy ? "Sending…" : needsName ? "Register and send link" : "Send me a sign-in link"}
         </button>
         <p className="text-[13px] leading-[18px] text-tf-text-3">
-          No password. In demo mode the e-mail link is skipped and you are signed in right away. Colleagues with a Microsoft 365
-          account will be able to use “Sign in with Microsoft” once the tenant is connected.
+          No password. We’ll e-mail you a private sign-in link. You are signed in only after opening and confirming it.
         </p>
       </form>
 
-      <div className="mt-auto flex flex-col gap-2 border-t border-tf-line pt-3.5">
-        <span className="tf-overline">Quick demo accounts</span>
-        <div className="grid grid-cols-3 gap-2">
-          {DEMO.map((d) => (
-            <button
-              key={d.email}
-              type="button"
-              disabled={busy}
-              onClick={() => submit(d.email, false)}
-              title={d.email}
-              aria-label={`Sign in as ${d.label}`}
-              className="flex min-h-11 items-center justify-center rounded-[12px] bg-tf-sunken px-2 text-[13px] font-bold text-tf-text hover:bg-tf-line disabled:opacity-50"
-            >
-              {d.short}
-            </button>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }

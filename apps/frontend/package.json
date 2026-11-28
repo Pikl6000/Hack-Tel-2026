@@ -16,6 +16,7 @@
     "@hacktel/shared": "*",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.83.0",
     "next": "15.5.29",

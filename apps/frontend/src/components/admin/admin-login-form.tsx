@@ -1,15 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { LogIn } from "lucide-react";
 import { Field, inputClass } from "./fields";
 
-const DEMO_ADMIN = "admin@techforward.example";
-
 export function AdminLoginForm({ next }: { next: string }) {
-  const router = useRouter();
+  const [sentTo, setSentTo] = useState<{ email: string; minutes: number } | null>(null);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -19,19 +16,25 @@ export function AdminLoginForm({ next }: { next: string }) {
       const res = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: addr }),
+        body: JSON.stringify({ email: addr, next }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error);
-      toast.success(`Signed in as ${body.admin.name}`);
-      router.push(next);
-      router.refresh();
+      setSentTo({ email: addr.trim(), minutes: body.expiresInMinutes });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Sign-in failed");
     } finally {
       setBusy(false);
     }
   }
+
+  if (sentTo) return (
+    <div className="flex flex-col gap-4" role="status">
+      <h2 className="text-xl font-bold">Check your e-mail</h2>
+      <p className="break-words text-tf-text-2">We sent a sign-in link to <strong>{sentTo.email}</strong>. It expires in {sentTo.minutes} minutes and works once.</p>
+      <button type="button" className="tf-btn tf-btn--secondary" onClick={() => setSentTo(null)}>Try again or use another e-mail</button>
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -55,25 +58,12 @@ export function AdminLoginForm({ next }: { next: string }) {
           />
         </Field>
         <button type="submit" className="tf-btn tf-btn--primary tf-btn--lg tf-btn--block" disabled={busy}>
-          <LogIn aria-hidden /> {busy ? "Signing in…" : "Sign in"}
+          <LogIn aria-hidden /> {busy ? "Sending…" : "Send me a sign-in link"}
         </button>
         <p className="text-[13px] leading-[18px] text-tf-text-3">
-          Only platform admins can sign in here. The first admin is set with <code>ADMIN_EMAILS</code> on the server, and admins
-          can add more. In demo mode there is no password.
+          Only platform admins can sign in here. We’ll e-mail you a private link to verify your address.
         </p>
       </form>
-      <div className="flex flex-col gap-2 border-t border-tf-line pt-3.5">
-        <span className="tf-overline">Quick demo account</span>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => submit(DEMO_ADMIN)}
-          title={DEMO_ADMIN}
-          className="flex min-h-11 items-center justify-center rounded-[12px] bg-tf-sunken px-2 text-[13px] font-bold text-tf-text hover:bg-tf-line disabled:opacity-50"
-        >
-          Platform admin
-        </button>
-      </div>
     </div>
   );
 }
