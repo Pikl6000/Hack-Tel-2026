@@ -79,6 +79,15 @@ Page: `/admin/events/new` (create, with "Create with AI" as the default when AI 
 
 **Nice to have:** quick-reply chips under an AI question (e.g. "100 / 200 / 500" for the number of people); tapping one sends it as the user's message.
 
+## Contract (#94)
+
+`packages/shared/src/event-draft.ts`:
+- `EventDraftSchema`: `event` (all event fields optional, `EventDraftFields`), `rooms[]`, `tracks[]`, `speakers[]`, `sessions[]`. Every item has a temporary `key`; sessions use `roomKey`, `trackKey`, `speakerKeys` instead of ids.
+- `checkDraft(draft) → DraftIssue[]` (pure, used by the backend and the preview): `missing` for name, slug, start, end, time zone, venue, at least one room and one session; `error` for an event ending before it starts, unknown room / track / speaker keys, duplicate keys, room conflicts (reported once, on the later session), session capacity above the room, sessions outside the event time; `warning` for a session without a speaker (not for breaks and networking).
+- `isDraftReady(issues)`: no `missing` and no `error`.
+- API types: `EventChatInput` (`{ sessionId?, message }`, up to 2000 chars so an agenda can be pasted), `EventChatResponse` (`{ sessionId, text, draft, issues, ready }`), `EventChatCommitResponse` (`{ slug }`).
+- Brand colour and languages are not required in the draft; the backend fills defaults on save.
+
 ## Contract notes for #94 / #95 (editing)
 
 The #94 contract was written for creating only. Editing needs, additively:
