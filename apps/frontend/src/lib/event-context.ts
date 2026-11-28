@@ -13,18 +13,24 @@ import type {
 } from "@hacktel/shared";
 import { BackendError, api } from "@/lib/api";
 
-/** Everything a page needs about the event, fetched from the backend once per request. */
-export const loadEvent = cache(async (slug: string) => {
-  const s = encodeURIComponent(slug);
-  let eventRes: EventResponse;
+const loadEventDetails = cache(async (slug: string) => {
   try {
-    eventRes = await api<EventResponse>(`/api/events/${s}`);
+    return await api<EventResponse>(`/api/events/${encodeURIComponent(slug)}`);
   } catch (e) {
     if (e instanceof BackendError && e.status === 404) notFound();
     throw e;
   }
-  const [{ sessions }, { attendee: me }, clock] = await Promise.all([
-    api<SessionsResponse>(`/api/events/${s}/sessions`),
+});
+
+const loadSessions = cache(async (slug: string) =>
+  (await api<SessionsResponse>(`/api/events/${encodeURIComponent(slug)}/sessions`)).sessions,
+);
+
+/** Everything a page needs about the event, fetched from the backend once per request. */
+export const loadEvent = cache(async (slug: string) => {
+  const eventRes = await loadEventDetails(slug);
+  const [sessions, { attendee: me }, clock] = await Promise.all([
+    loadSessions(slug),
     api<MeResponse>("/api/me"),
     api<ClockResponse>("/api/demo/clock"),
   ]);
@@ -42,6 +48,17 @@ export const loadEvent = cache(async (slug: string) => {
 export const loadAnnouncements = cache(async (slug: string) =>
   (await api<AnnouncementsResponse>(`/api/events/${encodeURIComponent(slug)}/announcements`)).announcements,
 );
+
+/** Public schedule and live updates for the venue display. */
+export const loadDisplayEvent = cache(async (slug: string) => {
+  const details = await loadEventDetails(slug);
+  const [sessions, announcements, clock] = await Promise.all([
+    loadSessions(slug),
+    loadAnnouncements(slug),
+    api<ClockResponse>("/api/demo/clock"),
+  ]);
+  return { ...details, sessions, announcements, clock };
+});
 
 export const loadPhotos = cache(async (slug: string) =>
   (await api<PhotosResponse>(`/api/events/${encodeURIComponent(slug)}/photos`)).photos,
