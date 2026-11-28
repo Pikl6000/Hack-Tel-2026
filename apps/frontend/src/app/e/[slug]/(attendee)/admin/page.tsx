@@ -127,10 +127,10 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
 function Stat({ label, value, sub, highlight }: { label: string; value: ReactNode; sub: string; highlight?: boolean }) {
   return (
     <div
-      className={cn(
-        "flex min-w-[200px] flex-[1_1_220px] flex-col gap-1 rounded-[16px] border p-5 text-tf-text",
-        highlight ? "border-tf-accent-subtle-line bg-tf-accent-subtle" : "border-tf-line bg-tf-surface",
-      )}
+      // Plain template string (no cn): keeps this card independent of the page's other imports.
+      className={`flex min-w-[200px] flex-[1_1_220px] flex-col gap-1 rounded-[16px] border p-5 text-tf-text ${
+        highlight ? "border-tf-accent-subtle-line bg-tf-accent-subtle" : "border-tf-line bg-tf-surface"
+      }`}
     >
       <span className="text-[13px] font-semibold text-tf-text-2">{label}</span>
       <span className="text-[40px] leading-[44px] font-extrabold tracking-[-0.03em] tabular-nums">{value}</span>
