@@ -3,15 +3,17 @@ import { HttpError } from "./http";
 import { MAGIC_LINK_MINUTES } from "./auth-config";
 
 export async function sendSignInMail(to: string, url: string) {
-  const host = process.env.SMTP_HOST;
-  const from = process.env.SMTP_FROM;
+  const host = process.env.SMTP_HOST?.trim();
+  const from = process.env.SMTP_FROM?.trim();
   if (!host || !from) throw new HttpError(503, "E-mail sign-in is not configured. Contact the organizer.");
+  const rawPort = process.env.SMTP_PORT?.trim();
+  const user = process.env.SMTP_USER?.trim();
   const transport = nodemailer.createTransport({
     host,
-    port: Number(process.env.SMTP_PORT ?? 587),
-    secure: process.env.SMTP_SECURE === "true",
-    requireTLS: process.env.SMTP_REQUIRE_TLS !== "false",
-    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD ?? "" } : undefined,
+    port: rawPort ? Number(rawPort) : 587,
+    secure: process.env.SMTP_SECURE?.trim() === "true",
+    requireTLS: process.env.SMTP_REQUIRE_TLS?.trim() !== "false",
+    auth: user ? { user, pass: process.env.SMTP_PASSWORD ?? "" } : undefined,
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
     socketTimeout: 15_000,

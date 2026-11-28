@@ -69,6 +69,8 @@ Mock data lives in the Docker volume `backend-data` and survives restarts. A sin
 
 Configuration for native dev: copy `apps/backend/.env.example` → `apps/backend/.env` and `apps/frontend/.env.example` → `apps/frontend/.env.local`. Start a local SMTP inbox, or configure an SMTP service. Docker reads overrides from the shell or a root `.env` (never commit it).
 
+The backend validates its environment at startup (`apps/backend/src/lib/env.ts`) and exits with code 1 instead of booting half-configured. A malformed value (a non-numeric `API_PORT`, an unknown `DATA_PROVIDER`, an invalid `DEMO_NOW`, a `MAP_TILE_URL` without `{z}`/`{x}`/`{y}`…) or `DATA_PROVIDER=graph` without the `AZURE_*` credentials prints `Invalid environment configuration:` followed by every offending variable by name — also visible in the container output (`docker compose logs backend`). Later-usability settings stay request-time on purpose: without SMTP the API still boots and sign-in returns 503.
+
 ### Demo
 
 - Accounts (enter the e-mail, then open the received link and confirm sign-in): `jana@techforward.example` (attendee), `alex@guest.example` (international guest), `petra@techforward.example` (organizer).

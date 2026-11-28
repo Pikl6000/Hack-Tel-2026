@@ -8,10 +8,10 @@ import { MockStore } from "./mock-store";
  *   graph           → GraphStore, SharePoint via Microsoft Graph (not implemented yet)
  */
 function createAdapter(): DataAdapter {
-  const provider = process.env.DATA_PROVIDER ?? "mock";
+  const provider = process.env.DATA_PROVIDER?.trim() || "mock";
   switch (provider) {
     case "mock":
-      return new MockStore(process.env.DATA_DIR ?? path.join(process.cwd(), ".data"));
+      return new MockStore(process.env.DATA_DIR?.trim() || path.join(process.cwd(), ".data"));
     case "graph":
       throw new Error("GraphStore is not implemented yet — see src/data/graph-store.ts");
     default:
