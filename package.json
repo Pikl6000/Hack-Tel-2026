@@ -10,7 +10,7 @@
     "dev:backend": "npm run dev -w @hacktel/backend",
     "dev:frontend": "npm run dev -w @hacktel/frontend",
     "build": "npm run build -w @hacktel/backend && npm run build -w @hacktel/frontend",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "smoke": "scripts/smoke.sh",
@@ -20,9 +20,13 @@
     "docker:dev:detached": "docker compose up --build -d --wait",
     "docker:prod": "docker compose -f docker-compose.prod.yml up --build -d --wait",
     "docker:down": "docker compose down && docker compose -f docker-compose.prod.yml down",
-    "docker:reset-data": "docker compose down -v && docker compose -f docker-compose.prod.yml down -v"
+    "docker:reset-data": "docker compose down -v && docker compose -f docker-compose.prod.yml down -v",
+    "e2e": "playwright test -c e2e",
+    "e2e:install": "playwright install --with-deps chromium",
+    "e2e:report": "playwright show-report e2e/playwright-report"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "concurrently": "^9.1.2"
   }
 }

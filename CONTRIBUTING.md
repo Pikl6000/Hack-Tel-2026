@@ -46,10 +46,22 @@ Never push straight to `main`. Everything goes through a PR, even a one-line fix
 |---|---|
 | **Lint, typecheck, build** | `npm ci`, `npm run lint`, `npm run typecheck`, `npm test` (does nothing until workspaces get tests, #12), `npm run build` |
 | **Docker images + smoke test** | builds the production images, starts `docker-compose.prod.yml`, runs [`scripts/smoke.sh`](scripts/smoke.sh) (pages, `/api` proxy, demo login, 401/403 checks) |
+| **E2E (Playwright)** | starts a fresh `docker-compose.prod.yml` and clicks through the key flows in [`e2e/tests`](e2e/tests) on a phone and a desktop viewport: sign in → add a session → conflict → check-in → photo upload → feedback. On failure the Playwright report (traces, screenshots) is attached to the run as the `playwright-report` artifact. |
 
 When a job fails, open its log on the PR's **Checks** tab. The Docker job prints container logs on failure.
 
 To run the smoke test against any running instance: `scripts/smoke.sh https://<url>`. Add a line there when you build a key flow that must not break.
+
+To run the E2E tests locally against your running stack (dev or prod):
+
+```bash
+npm run e2e:install          # once: downloads Chromium for Playwright
+npm run e2e                  # against http://localhost:3000
+E2E_BASE_URL=https://<url> npm run e2e
+npm run e2e:report           # open the HTML report of the last run
+```
+
+The tests sign in as the demo accounts and set the demo clock themselves. They clean up after themselves (agenda, photo), so they can be rerun on the same data. When a key flow changes, update its test in `e2e/tests`.
 
 ## Repository settings (admin)
 
