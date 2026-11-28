@@ -11,7 +11,7 @@ const DEMO = [
   { email: "petra@techforward.example", label: "Petra · organizer", short: "Organizer" },
 ];
 
-export function LoginForm({ next }: { next: string }) {
+export function LoginForm({ next, slug }: { next: string; slug: string }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -24,7 +24,7 @@ export function LoginForm({ next }: { next: string }) {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: addr, name: needsName ? name : undefined }),
+        body: JSON.stringify({ email: addr, name: needsName ? name : undefined, eventSlug: slug }),
       });
       const body = await res.json();
       if (res.status === 404 && body.details?.needsName) {

@@ -52,3 +52,57 @@ export function formatIn(minutes: number) {
   const d = Math.round(minutes / 1440);
   return `${d} day${d === 1 ? "" : "s"}`;
 }
+
+/** Offset of a zone at an instant in minutes (e.g. 120 for CEST). */
+function offsetMinutes(timeZone: string, at: Date) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    })
+      .formatToParts(at)
+      .map((p) => [p.type, p.value]),
+  );
+  const asUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+  return Math.round((asUtc - at.getTime()) / 60000);
+}
+
+/**
+ * Wall-clock date + time in a zone → ISO string with that zone's offset,
+ * e.g. ("2027-05-12", "09:00", "Europe/Bratislava") → "2027-05-12T09:00:00+02:00".
+ */
+export function zonedToIso(date: string, time: string, timeZone: string) {
+  const naive = Date.parse(`${date}T${time}:00Z`);
+  // Two passes settle the offset around DST changes.
+  let offset = offsetMinutes(timeZone, new Date(naive));
+  offset = offsetMinutes(timeZone, new Date(naive - offset * 60000));
+  const sign = offset < 0 ? "-" : "+";
+  const abs = Math.abs(offset);
+  const hh = String(Math.floor(abs / 60)).padStart(2, "0");
+  const mm = String(abs % 60).padStart(2, "0");
+  return `${date}T${time}:00${sign}${hh}:${mm}`;
+}
+
+/** ISO instant → wall-clock { date: "YYYY-MM-DD", time: "HH:mm" } in a zone (for form inputs). */
+export function isoToZoned(iso: string, timeZone: string) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+      .formatToParts(new Date(iso))
+      .map((p) => [p.type, p.value]),
+  );
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
+}

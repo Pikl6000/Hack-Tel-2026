@@ -30,8 +30,12 @@ check() {
   fi
 }
 
-check "home redirects to the event"         307 "$BASE/"
+check "home lists the events"               200 --body '/e/tech-forward' "$BASE/"
 check "event page"                          200 "$BASE/e/tech-forward"
+check "PWA manifest"                        200 --body '"display":"standalone"' "$BASE/manifest.webmanifest"
+check "PWA service worker"                  200 --body 'SAVE_PAGE' "$BASE/sw.js"
+check "PWA install icon"                    200 "$BASE/icons/icon-192.png"
+check "PWA offline fallback"                200 --body 'This page isn’t saved yet' "$BASE/offline.html"
 check "agenda page"                         200 "$BASE/e/tech-forward/agenda"
 check "practical info page"                 200 --body 'Danube Hall' "$BASE/e/tech-forward/info"
 check "API via proxy: events"               200 --body '"slug":"tech-forward"' "$BASE/api/events"
@@ -41,5 +45,10 @@ check "not signed in: post announcement"    401 -H 'content-type: application/js
 check "demo login"                          200 -H 'content-type: application/json' -d '{"email":"jana@techforward.example"}' "$BASE/api/auth/login"
 check "signed in: /api/me is Jana"          200 --body 'jana@techforward.example' "$BASE/api/me"
 check "attendee cannot post announcements"  403 -H 'content-type: application/json' -d '{"title":"x","body":"x"}' "$BASE/api/events/tech-forward/announcements"
+check "admin API needs an admin session"    401 "$BASE/api/admin/events"
+check "attendee e-mail is not an admin"     403 -H 'content-type: application/json' -d '{"email":"jana@techforward.example"}' "$BASE/api/admin/login"
+check "demo admin login"                    200 -H 'content-type: application/json' -d '{"email":"admin@techforward.example"}' "$BASE/api/admin/login"
+check "admin: list events"                  200 --body '"slug":"tech-forward"' "$BASE/api/admin/events"
+check "admin page"                          200 "$BASE/admin"
 
 exit "$fail"
