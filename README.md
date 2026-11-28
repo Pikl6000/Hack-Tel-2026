@@ -128,8 +128,8 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | GET | `/api/events` · `/api/events/:slug` | events · detail with rooms, tracks, speakers |
 | GET | `/api/events/:slug/sessions` · `/now` | sessions with occupancy · now & next |
 | GET/POST | `/api/events/:slug/announcements` | POST = organizer only |
-| GET/POST | `/api/events/:slug/photos` | POST = organizer only, multipart, ≤ 4 MB (client resizes) |
-| GET/DELETE | `/api/photos/:id` | image proxy · DELETE = organizer only |
+| GET/POST | `/api/events/:slug/photos` | GET = published photos only · POST = organizer only, multipart, ≤ 4 MB (client resizes); with photo control on, checked for the NO PHOTO sticker (#89) |
+| GET/DELETE | `/api/photos/:id` | image proxy (unpublished photos only for the event's organizer, else 404) · DELETE = organizer only |
 | GET | `/api/tiles/:z/:x/:y.png` | venue map tile proxy (OpenStreetMap, cached) · 404 = invalid tile, 503 = tile server down |
 | GET | `/api/sessions/:id` · `/ics` | detail · add to calendar |
 | POST | `/api/sessions/:id/checkin` | attendee self check-in (e.g. room-door QR) |
@@ -152,6 +152,11 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | POST | `/api/chat` `{sessionId?, message}` | AI assistant (#23): signed-in attendee, own event only · `{sessionId, text, cards}` (docs/AI_CHAT.md) · temporary in-memory chat session, nothing stored in the DB · 503 without AI key, 429 over 20 questions/min |
 | POST | `/api/ai/test` `{topic?}` | organizer only (#21) · end-to-end AI check: talk idea as JSON validated by the shared Zod schema, plus model, time and token usage · 503 without AI key, on timeout or invalid output · 429 over 10/min |
 | GET | `/api/ai/usage` | organizer only · AI calls, tokens and estimated cost per feature since the backend started |
+| GET/PUT | `/api/events/:slug/photo-check` `{enabled}` | organizer · "additional photo control" flag + sticker photos (#89, docs/PHOTO_CHECK.md) |
+| GET/POST | `/api/events/:slug/photo-markers` (multipart `file`, `label?`) · PATCH `/api/photo-markers/:id` `{active?, label?}` · GET `/api/photo-markers/:id/image` | organizer · reference photos of the NO PHOTO sticker |
+| POST/GET | `/api/events/:slug/photo-imports` `{sourceUrl?}` · GET `/api/events/:slug/photo-imports/:id` | organizer · import from a shared Google Drive folder or `local:<folder>`, checked when the control is on · 202 + progress |
+| POST/GET | `/api/events/:slug/photo-checks` · POST `/api/photos/:id/recheck` | organizer · AI sticker check of waiting photos (background) / of one photo |
+| GET | `/api/events/:slug/photos/review` · POST `/api/photos/:id/review` `{decision: keep\|delete}` | organizer · review queue (flagged + unchecked) and decision; delete removes the file, keeps the record |
 | GET | `/health` | |
 
 ## Next: Microsoft 365

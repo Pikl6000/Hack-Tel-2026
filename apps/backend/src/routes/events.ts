@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { AnnouncementInput, PhotoMetaInput, getNowNext, type EventFeedbackResponse } from "@hacktel/shared";
+import { checkPhoto } from "../ai/photo-check";
 import { data } from "../data";
 import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../lib/http";
 
@@ -58,7 +59,8 @@ events.post("/:slug/announcements", async (c) => {
 
 events.get("/:slug/photos", async (c) => {
   const event = await eventOr404(c.req.param("slug"));
-  const photos = await data.listPhotos(event.id);
+  // Only published photos are public; flagged / unchecked ones are in the organizer's review queue (#89).
+  const photos = (await data.listPhotos(event.id)).filter((p) => !p.status || p.status === "published");
   return c.json({ photos: photos.map((p) => ({ ...p, url: `/api/photos/${p.id}` })) });
 });
 
@@ -86,8 +88,13 @@ events.post("/:slug/photos", async (c) => {
     data: Buffer.from(await file.arrayBuffer()),
     ...meta.data,
     createdAt: getNow(c).now.toISOString(),
+    // With the event's photo control on, nothing is public before the sticker check (#89).
+    ...(event.photoCheckEnabled && { status: "pending_check" as const, source: "upload" as const }),
   });
-  return c.json({ photo: { ...photo, url: `/api/photos/${photo.id}` } }, 201);
+  if (!event.photoCheckEnabled) return c.json({ photo: { ...photo, url: `/api/photos/${photo.id}` } }, 201);
+  const outcome = await checkPhoto(photo);
+  const checked = (await data.listPhotos(event.id)).find((p) => p.id === photo.id) ?? photo;
+  return c.json({ photo: { ...checked, url: `/api/photos/${photo.id}` }, check: outcome }, 201);
 });
 
 /** Organizer-only aggregated feedback summary for all sessions in an event. */

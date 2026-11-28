@@ -18,6 +18,8 @@ ENV NODE_ENV=production \
 WORKDIR /app
 # tsup bundles all dependencies into dist/, so no node_modules are needed.
 COPY --from=build /app/apps/backend/dist ./dist
+# Demo photos for the local photo import (local:ev-techforward-2027, #89)
+COPY db/seed/files/photos ./db/seed/files/photos
 RUN mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 4000

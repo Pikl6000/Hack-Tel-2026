@@ -43,6 +43,8 @@ export const EventConfigSchema = z.object({
   /** Event this one was duplicated from (O-10). */
   sourceEventId: z.string().optional(),
   isTemplate: z.boolean().optional(),
+  /** "Additional photo control" (#89): photos are checked for the NO PHOTO sticker before they are published. */
+  photoCheckEnabled: z.boolean().optional(),
 });
 export type EventConfig = z.infer<typeof EventConfigSchema>;
 
@@ -436,6 +438,8 @@ export const PhotoImportSchema = z.object({
   startedBy: z.string(),
   startedAt: z.string(),
   finishedAt: z.string().optional(),
+  /** Photos of this import the sticker check has finished (#89). */
+  photosChecked: z.number().int().nonnegative().optional(),
 });
 export type PhotoImport = z.infer<typeof PhotoImportSchema>;
 

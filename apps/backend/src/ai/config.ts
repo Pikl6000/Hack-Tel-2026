@@ -9,6 +9,8 @@ export const aiConfig = {
   baseUrl: process.env.AI_BASE_URL ?? "",
   apiKey: process.env.AI_API_KEY ?? "",
   chatModel: process.env.AI_CHAT_MODEL ?? "deepseek-v4.1-flash",
+  /** Model that reads images (NO PHOTO sticker check, #89). gpt-oss-120b cannot see images. */
+  visionModel: process.env.AI_VISION_MODEL ?? "glm-5.3-flash",
   embeddingModel: process.env.AI_EMBEDDING_MODEL ?? "bge-m3",
   /** Must match the embedding model (bge-m3 = 1024). Changing it needs a fresh ai_chunks table. */
   embeddingDim: Number(process.env.AI_EMBEDDING_DIM ?? 1024),
@@ -45,4 +47,5 @@ function getProvider() {
 }
 
 export const chatModel = () => getProvider().chatModel(aiConfig.chatModel);
+export const visionModel = () => getProvider().chatModel(aiConfig.visionModel);
 export const embeddingModel = () => getProvider().embeddingModel(aiConfig.embeddingModel);
