@@ -13,6 +13,9 @@ export const aiConfig = {
   /** Must match the embedding model (bge-m3 = 1024). Changing it needs a fresh ai_chunks table. */
   embeddingDim: Number(process.env.AI_EMBEDDING_DIM ?? 1024),
   databaseUrl: process.env.DATABASE_URL ?? "",
+  /** Optional prices in USD per 1M tokens, only for the cost estimate in the usage log. */
+  priceInputPer1M: Number(process.env.AI_PRICE_INPUT_PER_1M ?? 0),
+  priceOutputPer1M: Number(process.env.AI_PRICE_OUTPUT_PER_1M ?? 0),
 };
 
 /** The model is reachable (chat and embeddings). */
@@ -32,6 +35,11 @@ function getProvider() {
     name: "ai",
     baseURL: aiConfig.baseUrl,
     apiKey: aiConfig.apiKey,
+    // JSON-schema structured output (response_format) for generateStructured; without it the
+    // provider ignores the schema (tested 2026-11-28 with deepseek-v4.1-flash and gpt-oss-120b).
+    supportsStructuredOutputs: true,
+    // Token usage in every response, for usage/cost logging (usage.ts).
+    includeUsage: true,
   });
   return provider;
 }

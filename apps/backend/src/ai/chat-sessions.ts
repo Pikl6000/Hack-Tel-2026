@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { generateText } from "ai";
 import type { ChatTurn } from "@hacktel/shared";
-import { chatModel } from "./config";
+import { aiConfig, chatModel } from "./config";
+import { recordUsage } from "./usage";
 
 /**
  * Temporary chat sessions in the backend's memory (decision 2026-11-28, docs/AI_CHAT.md).
@@ -80,8 +81,9 @@ export function recordExchange(s: ChatSession, question: string, answer: string)
 async function compact(s: ChatSession) {
   const old = s.turns.slice(0, s.turns.length - KEEP_TURNS);
   const transcript = old.map((t) => `${t.role === "user" ? "User" : "Assistant"}: ${t.content}`).join("\n\n");
+  const started = Date.now();
   try {
-    const { text } = await generateText({
+    const { text, totalUsage } = await generateText({
       model: chatModel(),
       instructions:
         "You keep the memory of a conversation between an event participant and the event assistant. " +
@@ -94,6 +96,7 @@ async function compact(s: ChatSession) {
       maxOutputTokens: 2000,
       timeout: 30_000,
     });
+    recordUsage("chat-summary", aiConfig.chatModel, totalUsage, Date.now() - started, Boolean(text.trim()));
     if (!text.trim()) throw new Error("empty summary");
     s.summary = text.trim().slice(0, SUMMARY_MAX_CHARS);
     if (process.env.AI_DEBUG) console.log(`[ai] session ${s.id} summary:
