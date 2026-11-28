@@ -55,7 +55,7 @@ node scripts/mailpit-token.mjs jana@techforward.example "$AUTH_MAIL_SINCE" > "$V
 check "consume e-mailed link"                200 -H 'content-type: application/json' --data-binary "@$VERIFY" "$BASE/api/auth/verify"
 check "link works only once"                 401 -H 'content-type: application/json' --data-binary "@$VERIFY" "$BASE/api/auth/verify"
 check "signed in: /api/me is Jana"          200 --body 'jana@techforward.example' "$BASE/api/me"
-check "demo clock on event day keeps Jana in"200 --body '"at":"2027-05-12T10:40:00+02:00"' -H 'content-type: application/json' -d '{"at":"2027-05-12T10:40:00+02:00"}' "$BASE/api/demo/clock"
+check "set demo clock to event day"         200 --body '"at":"2027-05-12T10:40:00+02:00"' -H 'content-type: application/json' -d '{"at":"2027-05-12T10:40:00+02:00"}' "$BASE/api/demo/clock"
 check "…still signed in at the demo time"   200 --body 'jana@techforward.example' "$BASE/api/me"
 check "back to real time"                   200 -H 'content-type: application/json' -d '{"at":null}' "$BASE/api/demo/clock"
 check "attendee self check-in (door QR)"    200 --body '"status":"checked_in"' -X POST "$BASE/api/sessions/s-2/checkin"
