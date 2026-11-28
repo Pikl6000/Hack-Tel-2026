@@ -1,0 +1,266 @@
+import fs from "node:fs";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+import type { DataAdapter, NewPhoto, RegisterResult, SessionWithStats } from "./adapter";
+import { createSeed, type DbState } from "./seed";
+import type { Attendee, Registration, Session } from "@hacktel/shared";
+
+const id = (prefix: string) => `${prefix}-${randomBytes(6).toString("hex")}`;
+const overlaps = (a: Session, b: Session) => a.start < b.end && b.start < a.end;
+
+/**
+ * In-memory store seeded with demo data and persisted to a JSON file so data
+ * survives dev-server restarts. Photos are stored as files next to it.
+ *
+ * On Vercel the filesystem is read-only except /tmp and each serverless
+ * instance has its own memory, so data there is best-effort — fine for a demo,
+ * GraphStore (SharePoint) is the real persistence.
+ */
+export class MockStore implements DataAdapter {
+  private db: DbState;
+  private dir: string;
+  private file: string;
+  private persistable = true;
+
+  constructor(dataDir: string) {
+    this.dir = dataDir;
+    this.file = path.join(dataDir, "db.json");
+    this.db = this.load();
+  }
+
+  private load(): DbState {
+    try {
+      if (fs.existsSync(this.file)) {
+        return JSON.parse(fs.readFileSync(this.file, "utf8")) as DbState;
+      }
+    } catch (e) {
+      console.warn("[MockStore] could not read db.json, reseeding", e);
+    }
+    const seed = createSeed();
+    this.db = seed;
+    this.save();
+    return seed;
+  }
+
+  private save() {
+    if (!this.persistable) return;
+    try {
+      fs.mkdirSync(path.join(this.dir, "photos"), { recursive: true });
+      fs.writeFileSync(this.file, JSON.stringify(this.db));
+    } catch (e) {
+      this.persistable = false;
+      console.warn("[MockStore] persistence disabled (read-only filesystem?)", e);
+    }
+  }
+
+  /** Dev helper: wipe everything back to the seed. */
+  reset() {
+    this.db = createSeed();
+    this.save();
+  }
+
+  /* ---------- helpers ---------- */
+
+  private roomOrder(roomId: string) {
+    return this.db.rooms.findIndex((r) => r.id === roomId);
+  }
+
+  private withStats(session: Session): SessionWithStats {
+    const regs = this.db.registrations.filter((r) => r.sessionId === session.id);
+    const room = this.db.rooms.find((r) => r.id === session.roomId);
+    return {
+      ...session,
+      stats: {
+        going: regs.filter((r) => r.status === "going" || r.status === "checked_in").length,
+        waitlist: regs.filter((r) => r.status === "waitlist").length,
+        checkedIn: regs.filter((r) => r.status === "checked_in").length,
+        capacity: session.capacity ?? room?.capacity ?? 0,
+      },
+    };
+  }
+
+  /* ---------- Event structure ---------- */
+
+  async getEvent(slug: string) {
+    return this.db.events.find((e) => e.slug === slug) ?? null;
+  }
+  async listEvents() {
+    return this.db.events;
+  }
+  async listRooms(eventId: string) {
+    return this.db.rooms.filter((r) => r.eventId === eventId);
+  }
+  async listTracks(eventId: string) {
+    return this.db.tracks.filter((t) => t.eventId === eventId);
+  }
+  async listSpeakers(eventId: string) {
+    return this.db.speakers.filter((s) => s.eventId === eventId);
+  }
+  async listSessions(eventId: string) {
+    return this.db.sessions
+      .filter((s) => s.eventId === eventId)
+      .sort((a, b) => a.start.localeCompare(b.start) || this.roomOrder(a.roomId) - this.roomOrder(b.roomId))
+      .map((s) => this.withStats(s));
+  }
+  async getSession(sessionId: string) {
+    const s = this.db.sessions.find((x) => x.id === sessionId);
+    return s ? this.withStats(s) : null;
+  }
+
+  /* ---------- Attendees ---------- */
+
+  async getAttendeeById(attendeeId: string) {
+    return this.db.attendees.find((a) => a.id === attendeeId) ?? null;
+  }
+  async getAttendeeByEmail(eventId: string, email: string) {
+    const e = email.toLowerCase();
+    return this.db.attendees.find((a) => a.eventId === eventId && a.email.toLowerCase() === e) ?? null;
+  }
+  async getAttendeeByToken(token: string) {
+    return this.db.attendees.find((a) => a.token === token) ?? null;
+  }
+  async createAttendee(input: Omit<Attendee, "id" | "token">) {
+    const attendee: Attendee = { ...input, id: id("a"), token: randomBytes(16).toString("hex") };
+    this.db.attendees.push(attendee);
+    this.save();
+    return attendee;
+  }
+
+  /* ---------- Personal agenda ---------- */
+
+  async listRegistrations(attendeeId: string) {
+    return this.db.registrations.filter((r) => r.attendeeId === attendeeId);
+  }
+
+  async register(attendeeId: string, sessionId: string): Promise<RegisterResult> {
+    const session = this.db.sessions.find((s) => s.id === sessionId);
+    if (!session) return { ok: false, reason: "not_found" };
+    if (session.plenary) return { ok: false, reason: "plenary" };
+
+    const mine = this.db.registrations.filter((r) => r.attendeeId === attendeeId);
+    const conflicts = mine
+      .filter((r) => r.sessionId !== sessionId)
+      .map((r) => this.db.sessions.find((s) => s.id === r.sessionId)!)
+      .filter((s) => s && overlaps(s, session));
+
+    const existing = mine.find((r) => r.sessionId === sessionId);
+    if (existing) return { ok: true, registration: existing, conflicts };
+
+    const { stats } = this.withStats(session);
+    const registration: Registration = {
+      id: id("reg"),
+      attendeeId,
+      sessionId,
+      status: stats.going < stats.capacity ? "going" : "waitlist",
+      createdAt: new Date().toISOString(),
+    };
+    this.db.registrations.push(registration);
+    this.save();
+    return { ok: true, registration, conflicts };
+  }
+
+  async unregister(attendeeId: string, sessionId: string) {
+    const before = this.db.registrations.length;
+    const removed = this.db.registrations.find((r) => r.attendeeId === attendeeId && r.sessionId === sessionId);
+    this.db.registrations = this.db.registrations.filter((r) => r !== removed);
+    // Free seat → promote the first person on the waitlist (FIFO)
+    if (removed && removed.status !== "waitlist") {
+      const next = this.db.registrations
+        .filter((r) => r.sessionId === sessionId && r.status === "waitlist")
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+      if (next) next.status = "going";
+    }
+    if (this.db.registrations.length !== before) this.save();
+  }
+
+  async checkIn(attendeeId: string, sessionId: string) {
+    const session = this.db.sessions.find((s) => s.id === sessionId);
+    if (!session) return null;
+    let reg = this.db.registrations.find((r) => r.attendeeId === attendeeId && r.sessionId === sessionId);
+    if (!reg) {
+      // Walk-in (or plenary session): record attendance anyway
+      reg = { id: id("reg"), attendeeId, sessionId, status: "checked_in", createdAt: new Date().toISOString() };
+      this.db.registrations.push(reg);
+    } else {
+      reg.status = "checked_in";
+    }
+    this.save();
+    return reg;
+  }
+
+  /* ---------- Live ---------- */
+
+  async listAnnouncements(eventId: string) {
+    return this.db.announcements
+      .filter((a) => a.eventId === eventId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  async createAnnouncement(input: Parameters<DataAdapter["createAnnouncement"]>[0]) {
+    const a = { ...input, id: id("an"), createdAt: new Date().toISOString() };
+    this.db.announcements.push(a);
+    this.save();
+    return a;
+  }
+
+  /* ---------- After ---------- */
+
+  async listPhotos(eventId: string) {
+    return this.db.photos
+      .filter((p) => p.eventId === eventId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async addPhoto(input: NewPhoto) {
+    const photo = {
+      id: id("ph"),
+      eventId: input.eventId,
+      sessionId: input.sessionId,
+      uploaderId: input.uploader.id,
+      uploaderName: input.uploader.name,
+      caption: input.caption,
+      contentType: input.contentType,
+      createdAt: new Date().toISOString(),
+    };
+    this.photoBlobs.set(photo.id, input.data);
+    try {
+      fs.mkdirSync(path.join(this.dir, "photos"), { recursive: true });
+      fs.writeFileSync(path.join(this.dir, "photos", photo.id), input.data);
+    } catch {
+      /* in-memory only */
+    }
+    this.db.photos.push(photo);
+    this.save();
+    return photo;
+  }
+
+  private photoBlobs = new Map<string, Buffer>();
+
+  async getPhotoFile(photoId: string) {
+    const photo = this.db.photos.find((p) => p.id === photoId);
+    if (!photo) return null;
+    let data = this.photoBlobs.get(photoId);
+    if (!data) {
+      try {
+        data = fs.readFileSync(path.join(this.dir, "photos", photoId));
+      } catch {
+        return null;
+      }
+    }
+    return { photo, data };
+  }
+
+  async addFeedback(input: Parameters<DataAdapter["addFeedback"]>[0]) {
+    // One feedback per attendee per session: replace previous
+    this.db.feedback = this.db.feedback.filter(
+      (f) => !(f.sessionId === input.sessionId && f.attendeeId === input.attendeeId),
+    );
+    const f = { ...input, id: id("fb"), createdAt: new Date().toISOString() };
+    this.db.feedback.push(f);
+    this.save();
+    return f;
+  }
+
+  async listFeedback(sessionId: string) {
+    return this.db.feedback.filter((f) => f.sessionId === sessionId);
+  }
+}

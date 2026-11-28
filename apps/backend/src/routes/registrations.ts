@@ -1,0 +1,38 @@
+import { Hono } from "hono";
+import { RegisterInput } from "@hacktel/shared";
+import { data } from "../data";
+import { HttpError, parseJson, requireAttendee } from "../lib/http";
+
+/** Personal agenda of the signed-in attendee: /api/me/registrations */
+export const registrations = new Hono();
+
+registrations.get("/", async (c) => {
+  const me = await requireAttendee(c);
+  return c.json({ registrations: await data.listRegistrations(me.id) });
+});
+
+registrations.post("/", async (c) => {
+  const me = await requireAttendee(c);
+  const { sessionId } = await parseJson(c, RegisterInput);
+  const result = await data.register(me.id, sessionId);
+  if (!result.ok) {
+    throw result.reason === "not_found"
+      ? new HttpError(404, "Session not found")
+      : new HttpError(409, "Plenary sessions are open to everyone — no registration needed");
+  }
+  return c.json(
+    {
+      registration: result.registration,
+      conflicts: result.conflicts.map(({ id, title, start, end }) => ({ id, title, start, end })),
+    },
+    201,
+  );
+});
+
+registrations.delete("/", async (c) => {
+  const me = await requireAttendee(c);
+  const sessionId = c.req.query("sessionId");
+  if (!sessionId) throw new HttpError(400, "sessionId query parameter is required");
+  await data.unregister(me.id, sessionId);
+  return c.json({ ok: true });
+});

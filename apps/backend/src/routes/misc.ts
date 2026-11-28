@@ -1,0 +1,71 @@
+import { Hono } from "hono";
+import { deleteCookie, setCookie } from "hono/cookie";
+import { z } from "zod";
+import { data } from "../data";
+import { CLOCK_COOKIE, HttpError, getNow, parseJson, publicBaseUrl } from "../lib/http";
+import { buildIcs, icsResponse } from "../lib/ics";
+import type { MockStore } from "../data/mock-store";
+
+/**
+ * Image proxy. With SharePoint the browser can't load library URLs directly
+ * (they need auth), so the server fetches via Graph and streams the bytes.
+ */
+export const photos = new Hono();
+
+photos.get("/:id", async (c) => {
+  const file = await data.getPhotoFile(c.req.param("id"));
+  if (!file) throw new HttpError(404, "Photo not found");
+  return c.body(new Uint8Array(file.data), 200, {
+    "Content-Type": file.photo.contentType,
+    "Cache-Control": "public, max-age=31536000, immutable",
+  });
+});
+
+/**
+ * Personal calendar feed: /api/calendar/<token>.ics
+ * Subscribe once (webcal://) in Outlook / Google / Apple and the agenda
+ * stays in sync — plenary sessions + everything the attendee picked.
+ */
+export const calendar = new Hono();
+
+calendar.get("/:token", async (c) => {
+  const me = await data.getAttendeeByToken(c.req.param("token").replace(/\.ics$/, ""));
+  if (!me) throw new HttpError(404, "Unknown calendar");
+  const event = (await data.listEvents()).find((e) => e.id === me.eventId)!;
+  const [all, regs, rooms] = await Promise.all([
+    data.listSessions(event.id),
+    data.listRegistrations(me.id),
+    data.listRooms(event.id),
+  ]);
+  const mine = new Set(regs.map((r) => r.sessionId));
+  const selected = all.filter((s) => (s.plenary && s.type !== "break") || mine.has(s.id));
+  const body = buildIcs({
+    calendarName: `${event.name} · my agenda`,
+    event,
+    sessions: selected,
+    rooms,
+    baseUrl: publicBaseUrl(c),
+  });
+  return icsResponse(body, `${event.slug}.ics`);
+});
+
+/** Demo helpers: app clock (time travel) and data reset. */
+export const demo = new Hono();
+
+demo.get("/clock", (c) => {
+  const { now, overridden } = getNow(c);
+  return c.json({ now: now.toISOString(), overridden });
+});
+
+demo.post("/clock", async (c) => {
+  const { at } = await parseJson(c, z.object({ at: z.string().datetime({ offset: true }).nullable() }));
+  if (at) setCookie(c, CLOCK_COOKIE, at, { path: "/", sameSite: "Lax" });
+  else deleteCookie(c, CLOCK_COOKIE, { path: "/" });
+  return c.json({ at });
+});
+
+demo.post("/reset", (c) => {
+  if ((process.env.DATA_PROVIDER ?? "mock") !== "mock") throw new HttpError(400, "Only for mock data");
+  (data as MockStore).reset();
+  return c.json({ ok: true });
+});

@@ -1,0 +1,42 @@
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { logger } from "hono/logger";
+import { HttpError } from "./lib/http";
+import { auth, me } from "./routes/auth";
+import { registrations } from "./routes/registrations";
+import { events } from "./routes/events";
+import { sessions } from "./routes/sessions";
+import { calendar, demo, photos } from "./routes/misc";
+
+export const app = new Hono();
+
+app.use("*", logger());
+// The frontend normally proxies /api/* (same origin), CORS is for direct calls
+// e.g. from a Teams tab or a separately hosted frontend.
+app.use(
+  "/api/*",
+  cors({
+    origin: (process.env.FRONTEND_URL ?? "http://localhost:3000").split(","),
+    credentials: true,
+  }),
+);
+
+app.get("/health", (c) => c.json({ ok: true }));
+
+const api = new Hono();
+api.route("/auth", auth);
+api.route("/me/registrations", registrations);
+api.route("/me", me);
+api.route("/events", events);
+api.route("/sessions", sessions);
+api.route("/photos", photos);
+api.route("/calendar", calendar);
+api.route("/demo", demo);
+app.route("/api", api);
+
+app.notFound((c) => c.json({ error: "Not found" }, 404));
+app.onError((err, c) => {
+  if (err instanceof HttpError) return c.json({ error: err.message, details: err.details }, err.status);
+  console.error(err);
+  return c.json({ error: "Internal server error" }, 500);
+});

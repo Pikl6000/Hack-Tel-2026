@@ -1,0 +1,85 @@
+import type { Context } from "hono";
+import { getCookie } from "hono/cookie";
+import type { z } from "zod";
+import type { Attendee } from "@hacktel/shared";
+import { data } from "../data";
+
+export const SESSION_COOKIE = "ba_session";
+export const CLOCK_COOKIE = "ba_now";
+
+/** Thrown from handlers, turned into a JSON error by app.onError. */
+export class HttpError extends Error {
+  constructor(
+    public status: 400 | 401 | 403 | 404 | 409 | 413 | 422,
+    message: string,
+    public details?: unknown,
+  ) {
+    super(message);
+  }
+}
+
+export async function parseJson<S extends z.ZodType>(c: Context, schema: S): Promise<z.infer<S>> {
+  let raw: unknown;
+  try {
+    raw = await c.req.json();
+  } catch {
+    throw new HttpError(400, "Invalid JSON body");
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) throw new HttpError(422, "Validation failed", parsed.error.issues);
+  return parsed.data;
+}
+
+/**
+ * Mock auth: cookie with the attendee's secret token (simulated magic link).
+ * Later: Auth.js / Entra ID for staff — guests keep the magic link.
+ */
+export async function currentAttendee(c: Context): Promise<Attendee | null> {
+  const token = getCookie(c, SESSION_COOKIE);
+  return token ? data.getAttendeeByToken(token) : null;
+}
+
+export async function requireAttendee(c: Context) {
+  const me = await currentAttendee(c);
+  if (!me) throw new HttpError(401, "Not signed in");
+  return me;
+}
+
+export async function requireOrganizer(c: Context) {
+  const me = await requireAttendee(c);
+  if (me.role !== "organizer") throw new HttpError(403, "Organizers only");
+  return me;
+}
+
+/**
+ * "Now" for the app. The event is in May 2027, so for demos the clock can be
+ * overridden with a cookie (demo clock widget) or the DEMO_NOW env variable.
+ */
+export function getNow(c: Context) {
+  const override = getCookie(c, CLOCK_COOKIE) ?? process.env.DEMO_NOW;
+  if (override) {
+    const d = new Date(override);
+    if (!Number.isNaN(d.getTime())) return { now: d, overridden: true };
+  }
+  return { now: new Date(), overridden: false };
+}
+
+/** Public URL of the frontend, used for links inside .ics files. */
+export function publicBaseUrl(c: Context) {
+  if (process.env.FRONTEND_URL) return process.env.FRONTEND_URL.replace(/\/$/, "");
+  const proto = c.req.header("x-forwarded-proto") ?? new URL(c.req.url).protocol.replace(":", "");
+  const host = c.req.header("x-forwarded-host") ?? c.req.header("host");
+  return `${proto}://${host}`;
+}
+
+export async function eventOr404(slug: string) {
+  const event = await data.getEvent(slug);
+  if (!event) throw new HttpError(404, "Event not found");
+  return event;
+}
+
+export function toMe(a: Attendee) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { token, ...rest } = a;
+  return { ...rest, calendarPath: `/api/calendar/${token}.ics` };
+}

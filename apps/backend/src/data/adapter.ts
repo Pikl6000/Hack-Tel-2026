@@ -1,0 +1,68 @@
+import type {
+  Announcement,
+  Attendee,
+  EventConfig,
+  Feedback,
+  Photo,
+  Registration,
+  Room,
+  Session,
+  Speaker,
+  Track,
+} from "@hacktel/shared";
+
+import type { SessionStats, SessionWithStats } from "@hacktel/shared";
+export type { SessionStats, SessionWithStats };
+
+export type RegisterResult =
+  | { ok: true; registration: Registration; conflicts: Session[] }
+  | { ok: false; reason: "not_found" | "plenary" };
+
+export type NewPhoto = {
+  eventId: string;
+  uploader: Attendee;
+  caption?: string;
+  sessionId?: string;
+  contentType: string;
+  data: Buffer;
+};
+
+/**
+ * The single seam between the app and storage.
+ * MockStore implements it today; GraphStore (SharePoint lists + document
+ * library via Microsoft Graph) implements the same interface later.
+ * UI and API routes must only ever talk to this interface.
+ */
+export interface DataAdapter {
+  // Event structure
+  getEvent(slug: string): Promise<EventConfig | null>;
+  listEvents(): Promise<EventConfig[]>;
+  listRooms(eventId: string): Promise<Room[]>;
+  listTracks(eventId: string): Promise<Track[]>;
+  listSpeakers(eventId: string): Promise<Speaker[]>;
+  listSessions(eventId: string): Promise<SessionWithStats[]>;
+  getSession(sessionId: string): Promise<SessionWithStats | null>;
+
+  // Attendees
+  getAttendeeById(id: string): Promise<Attendee | null>;
+  getAttendeeByEmail(eventId: string, email: string): Promise<Attendee | null>;
+  getAttendeeByToken(token: string): Promise<Attendee | null>;
+  createAttendee(input: Omit<Attendee, "id" | "token">): Promise<Attendee>;
+
+  // Personal agenda
+  listRegistrations(attendeeId: string): Promise<Registration[]>;
+  register(attendeeId: string, sessionId: string): Promise<RegisterResult>;
+  unregister(attendeeId: string, sessionId: string): Promise<void>;
+  checkIn(attendeeId: string, sessionId: string): Promise<Registration | null>;
+
+  // Live
+  listAnnouncements(eventId: string): Promise<Announcement[]>;
+  createAnnouncement(input: Omit<Announcement, "id" | "createdAt">): Promise<Announcement>;
+
+  // After
+  listPhotos(eventId: string): Promise<Photo[]>;
+  addPhoto(input: NewPhoto): Promise<Photo>;
+  getPhotoFile(photoId: string): Promise<{ photo: Photo; data: Buffer } | null>;
+  addFeedback(input: Omit<Feedback, "id" | "createdAt">): Promise<Feedback>;
+  listFeedback(sessionId: string): Promise<Feedback[]>;
+}

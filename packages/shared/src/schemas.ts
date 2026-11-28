@@ -1,0 +1,176 @@
+import { z } from "zod";
+
+/**
+ * Domain model. These shapes map 1:1 to SharePoint lists later
+ * (see apps/backend/src/data/graph-store.ts).
+ */
+
+export const EventConfigSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  tagline: z.string(),
+  description: z.string(),
+  start: z.string(), // ISO with offset
+  end: z.string(),
+  timezone: z.string(), // IANA, e.g. Europe/Bratislava
+  venue: z.object({
+    name: z.string(),
+    address: z.string(),
+    mapUrl: z.string().optional(),
+    floorPlanUrl: z.string().optional(),
+  }),
+  wifi: z.object({ ssid: z.string(), password: z.string() }).optional(),
+  info: z.array(z.object({ title: z.string(), body: z.string() })),
+  brandColor: z.string(),
+  languages: z.array(z.string()),
+});
+export type EventConfig = z.infer<typeof EventConfigSchema>;
+
+export const RoomSchema = z.object({
+  id: z.string(),
+  eventId: z.string(),
+  name: z.string(),
+  capacity: z.number().int().positive(),
+  floor: z.string().optional(),
+});
+export type Room = z.infer<typeof RoomSchema>;
+
+export const TrackSchema = z.object({
+  id: z.string(),
+  eventId: z.string(),
+  name: z.string(),
+  color: z.string(),
+});
+export type Track = z.infer<typeof TrackSchema>;
+
+export const SpeakerSchema = z.object({
+  id: z.string(),
+  eventId: z.string(),
+  name: z.string(),
+  title: z.string(),
+  company: z.string(),
+  country: z.string(),
+  bio: z.string(),
+  photoUrl: z.string().optional(),
+});
+export type Speaker = z.infer<typeof SpeakerSchema>;
+
+export const SessionTypeSchema = z.enum([
+  "keynote",
+  "talk",
+  "workshop",
+  "panel",
+  "break",
+  "networking",
+]);
+export type SessionType = z.infer<typeof SessionTypeSchema>;
+
+export const SessionSchema = z.object({
+  id: z.string(),
+  eventId: z.string(),
+  title: z.string(),
+  description: z.string(),
+  type: SessionTypeSchema,
+  start: z.string(),
+  end: z.string(),
+  roomId: z.string(),
+  trackId: z.string().optional(),
+  speakerIds: z.array(z.string()),
+  /** Overrides room capacity (e.g. workshops with limited seats). */
+  capacity: z.number().int().positive().optional(),
+  language: z.string().default("EN"),
+  /** Plenary sessions are for everyone: no registration needed. */
+  plenary: z.boolean().default(false),
+  teamsJoinUrl: z.string().optional(),
+  slidesUrl: z.string().optional(),
+  recordingUrl: z.string().optional(),
+});
+export type Session = z.infer<typeof SessionSchema>;
+
+export const AttendeeRoleSchema = z.enum(["attendee", "speaker", "organizer"]);
+
+export const AttendeeSchema = z.object({
+  id: z.string(),
+  eventId: z.string(),
+  email: z.string().email(),
+  name: z.string(),
+  company: z.string().optional(),
+  country: z.string(),
+  /** External guest = no account in the Microsoft 365 tenant. */
+  isExternal: z.boolean(),
+  role: AttendeeRoleSchema,
+  timezone: z.string().optional(),
+  /** Secret used for magic link, QR ticket and calendar feed. */
+  token: z.string(),
+});
+export type Attendee = z.infer<typeof AttendeeSchema>;
+
+export const RegistrationStatusSchema = z.enum(["going", "waitlist", "checked_in"]);
+export type RegistrationStatus = z.infer<typeof RegistrationStatusSchema>;
+
+export const RegistrationSchema = z.object({
+  id: z.string(),
+  attendeeId: z.string(),
+  sessionId: z.string(),
+  status: RegistrationStatusSchema,
+  createdAt: z.string(),
+});
+export type Registration = z.infer<typeof RegistrationSchema>;
+
+export const AnnouncementSchema = z.object({
+  id: z.string(),
+  eventId: z.string(),
+  message: z.string(),
+  level: z.enum(["info", "warning"]),
+  createdAt: z.string(),
+  author: z.string(),
+});
+export type Announcement = z.infer<typeof AnnouncementSchema>;
+
+export const PhotoSchema = z.object({
+  id: z.string(),
+  eventId: z.string(),
+  sessionId: z.string().optional(),
+  uploaderId: z.string(),
+  uploaderName: z.string(),
+  caption: z.string().optional(),
+  contentType: z.string(),
+  createdAt: z.string(),
+});
+export type Photo = z.infer<typeof PhotoSchema>;
+
+export const FeedbackSchema = z.object({
+  id: z.string(),
+  sessionId: z.string(),
+  attendeeId: z.string(),
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().optional(),
+  createdAt: z.string(),
+});
+export type Feedback = z.infer<typeof FeedbackSchema>;
+
+/* ---------- API input schemas ---------- */
+
+export const LoginInput = z.object({
+  email: z.string().trim().toLowerCase().email(),
+  name: z.string().trim().min(1).max(100).optional(),
+  country: z.string().trim().min(2).max(60).optional(),
+});
+
+export const RegisterInput = z.object({ sessionId: z.string().min(1) });
+
+export const AnnouncementInput = z.object({
+  message: z.string().trim().min(1).max(500),
+  level: z.enum(["info", "warning"]).default("info"),
+});
+
+export const FeedbackInput = z.object({
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().trim().max(1000).optional(),
+});
+
+export const PhotoMetaInput = z.object({
+  caption: z.string().trim().max(200).optional(),
+  sessionId: z.string().optional(),
+});
