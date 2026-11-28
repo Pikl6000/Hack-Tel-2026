@@ -266,6 +266,34 @@ export const en = {
   // offline
   "offline.saved": "Saved for offline reading on this device.",
   "offline.banner": "You’re offline. Saved pages are read-only; bookings and live updates need a connection.",
+
+  // demo clock (presenter tool)
+  "demo.clock": "Demo clock",
+  "demo.weekBefore": "A week before",
+  "demo.dayAfter": "Day after",
+  "demo.realTime": "Real time",
+  "demo.reset": "Reset demo",
+  "demo.resetDone": "Demo data and clock reset",
+  "demo.clockFailed": "Could not set the demo clock.",
+  "demo.resetFailed": "Could not reset the demo.",
+
+  // speakers
+  "speakers.title": "Speakers",
+  "speakers.count_one": "{n} speaker",
+  "speakers.count_few": "{n} speakers",
+  "speakers.count_other": "{n} speakers",
+  "speakers.search": "Search speakers",
+  "speakers.clear": "Clear search",
+  "speakers.filter": "Filter by track",
+  "speakers.none": "No speakers match",
+  "speakers.clearFilters": "Clear filters",
+  "speakers.noneText": "Try another name, company or track.",
+
+  // session card
+  "card.everyone": "Everyone",
+  "card.onWaitlist": "On waitlist",
+  "card.overlaps": "Overlaps with ‘{title}’.",
+  "card.overlapsText": "Adding this keeps both — pick one later in My day.",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -521,4 +549,29 @@ export const sk: Record<MessageKey, string> = {
 
   "offline.saved": "Uložené na čítanie offline v tomto zariadení.",
   "offline.banner": "Ste offline. Uložené stránky sa dajú len čítať; registrácie a živé novinky potrebujú pripojenie.",
+
+  "demo.clock": "Demo čas",
+  "demo.weekBefore": "Týždeň pred",
+  "demo.dayAfter": "Deň po",
+  "demo.realTime": "Skutočný čas",
+  "demo.reset": "Resetovať demo",
+  "demo.resetDone": "Demo dáta a čas sú resetované",
+  "demo.clockFailed": "Demo čas sa nepodarilo nastaviť.",
+  "demo.resetFailed": "Demo sa nepodarilo resetovať.",
+
+  "speakers.title": "Speakri",
+  "speakers.count_one": "{n} speaker",
+  "speakers.count_few": "{n} speakri",
+  "speakers.count_other": "{n} speakrov",
+  "speakers.search": "Hľadať speakrov",
+  "speakers.clear": "Vymazať hľadanie",
+  "speakers.filter": "Filtrovať podľa tracku",
+  "speakers.none": "Žiadny speaker nezodpovedá",
+  "speakers.clearFilters": "Zrušiť filtre",
+  "speakers.noneText": "Skúste iné meno, firmu alebo track.",
+
+  "card.everyone": "Všetci",
+  "card.onWaitlist": "Na čakačke",
+  "card.overlaps": "Prekrýva sa s ‘{title}’.",
+  "card.overlapsText": "Ak to pridáte, ostanú obe — jednu si vyberiete neskôr v Mojom dni.",
 };
