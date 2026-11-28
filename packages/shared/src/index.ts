@@ -7,3 +7,4 @@ export * from "./ticket";
 export * from "./chat";
 export * from "./ai";
 export * from "./photo-check";
+export * from "./event-draft";

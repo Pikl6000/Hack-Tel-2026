@@ -578,3 +578,8 @@ export const OrganizerCheckInInput = z
 export const MagicLinkVerifyInput = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) });
 export const MagicLinkLoginInput = LoginInput.extend({ next: z.string().max(1000).optional() });
 export const AdminMagicLinkLoginInput = AdminLoginInput.extend({ next: z.string().max(1000).optional() });
+
+/* ---------- Event builder chat (#94, docs/EVENT_CHAT.md) ---------- */
+
+/** Event fields of a draft that is filled in step by step: every field optional, start < end checked by `checkDraft`. */
+export const EventDraftFields = EventFields.partial();
