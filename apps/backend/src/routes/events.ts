@@ -149,7 +149,7 @@ events.post("/:slug/photos", async (c) => {
     createdAt: getNow(c).now.toISOString(),
   });
   publish(event.id, "photos");
-  return c.json({ photo: { ...photo, url: `/api/photos/${photo.id}` } }, 201);
+  return c.json({ photo: photoDto(photo) }, 201);
 });
 
 /** Organizer-only aggregated feedback summary for all sessions in an event. */
