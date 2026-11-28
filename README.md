@@ -101,6 +101,10 @@ The prototype deliberately keeps the existing `404 needsName` registration flow 
 
 `MockStore` provides atomic consumption inside one API process and persists across restarts. Multi-instance deployments still require a shared adapter with atomic token consumption (the planned GraphStore is not implemented).
 
+### Venue map pin
+
+Admins enter only the venue address. When an event is saved, the API looks the address up with OpenStreetMap Nominatim (no API key) and stores `venue.lat`/`venue.lng`, so the attendee map works without anyone typing coordinates. Coordinates typed under "Adjust the map pin" always win. An address that is not found, or a geocoder that is down, never blocks saving: the event is stored without a pin and the admin is told. Lookups run only on save, one per second at most, and are cached in memory. `GEOCODER_URL=off` disables them (offline demo); set `GEOCODER_USER_AGENT` to your app name and contact for production use, as the Nominatim usage policy asks.
+
 ## Who works where
 
 Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CONTRIBUTING.md). Rules for AI coding agents: [AGENTS.md](AGENTS.md).

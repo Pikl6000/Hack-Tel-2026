@@ -34,6 +34,8 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       AUTH_MAIL_EMAIL_LIMIT: ${AUTH_MAIL_EMAIL_LIMIT:-20}
       AUTH_MAIL_GLOBAL_LIMIT: ${AUTH_MAIL_GLOBAL_LIMIT:-300}
+      GEOCODER_URL: ${GEOCODER_URL:-}
+      GEOCODER_USER_AGENT: ${GEOCODER_USER_AGENT:-}
     volumes:
       - ./apps:/app/apps
       - ./packages:/app/packages
