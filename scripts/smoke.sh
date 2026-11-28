@@ -53,6 +53,7 @@ check "not signed in: /api/me is empty"     200 --body '"attendee":null' "$BASE/
 check "door QR redirects when signed out"   307 "$BASE/e/tech-forward/sessions/s-5?checkin=1"
 check "not signed in: organizer check-in"   401 -H 'content-type: application/json' -d '{"ticket":"TF:tech-forward:a-2"}' "$BASE/api/sessions/s-5/checkin/attendee"
 check "not signed in: self check-in"        401 -X POST "$BASE/api/sessions/s-2/checkin"
+check "not signed in: AI assistant"        401 -H 'content-type: application/json' -d '{"message":"What is on now?"}' "$BASE/api/chat"
 check "not signed in: post announcement"    401 -H 'content-type: application/json' -d '{"title":"x","body":"x"}' "$BASE/api/events/tech-forward/announcements"
 check "not signed in: demo reset"           401 -X POST "$BASE/api/demo/reset"
 AUTH_MAIL_SINCE="$(node -p 'Date.now()')"

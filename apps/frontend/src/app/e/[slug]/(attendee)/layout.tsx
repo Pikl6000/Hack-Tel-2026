@@ -1,4 +1,5 @@
 import { AlertTriangle } from "lucide-react";
+import { AssistantLauncher } from "@/components/assistant/assistant-launcher";
 import { BottomNav } from "@/components/nav-link";
 import { LiveUpdates } from "@/components/live-updates";
 import { SeatNotifications } from "@/components/seat-notifications";
@@ -39,6 +40,7 @@ export default async function EventLayout({ children, params }: { children: Reac
         <LiveUpdates slug={slug} />
         <main>{children}</main>
         <BottomNav base={base} />
+        <AssistantLauncher slug={slug} eventName={event.name} userKey={me?.id ?? null} />
       </div>
     </TzProvider>
   );

@@ -202,4 +202,27 @@ npm run ai:ask -w @hacktel/backend -- "What's on now?" "And what's next in Room 
 
 The script runs the real `POST /api/chat` in-process as `jana@techforward.example` at the demo time 12 May 2027 10:40 (`ASK_AT`, `ASK_EMAIL` change that) on a throwaway copy of the demo data. On the first run it embeds the slides and sessions (a few seconds).
 
-In the full Docker stack (`npm run docker:dev:detached`) the endpoint is `POST /api/chat` with the session cookie from signing in; the chat widget in the frontend is the next step.
+In the full Docker stack (`npm run docker:dev:detached`) the endpoint is `POST /api/chat` with the session cookie from signing in.
+
+## Frontend
+
+The attendee sees an **Ask** button on every event page (above the bottom nav on phones, bottom right on desktop). It opens the assistant in a sheet: full screen on phones, a side panel on desktop. Signed-out visitors get a sign-in button instead of the composer.
+
+| File | What it is |
+|---|---|
+| `apps/frontend/src/components/chat/use-chat.ts` | **Reusable** hook for any endpoint with the `{ sessionId?, message } → { sessionId, text, … }` shape: keeps `sessionId` and the messages in `sessionStorage`, maps 401 / 422 / 429 / 503 to error states, offers `retry()` and `reset()`. `toExtra` keeps extra data with each answer; `onResponse` gets the full response. |
+| `apps/frontend/src/components/chat/chat-panel.tsx` | **Reusable** chat UI: message log, "Thinking…", errors with retry, starter questions, composer (Enter sends, Shift+Enter adds a line). `renderExtra` draws anything under an answer; `footer` replaces the composer. It fills its container. |
+| `apps/frontend/src/components/chat/markdown.tsx` | Safe Markdown for AI answers (paragraphs, lists, bold, italic, code, links to app paths or http(s) only). Builds React elements, no HTML strings. |
+| `apps/frontend/src/components/assistant/*` | The attendee assistant: launcher + sheet, and the answer cards (one component per card type). |
+
+**Reusing it for the event-creation chat (#22):**
+
+```tsx
+const chat = useChat<EventChatResponse>({
+  endpoint: "/api/admin/ai/event-chat",
+  storageKey: "ba_event_chat",
+  onResponse: (r) => setDraft(r.draft), // live draft preview next to the chat
+});
+<ChatPanel {...chat} onSend={chat.send} onRetry={chat.retry} suggestions={[…]} />
+```
+
