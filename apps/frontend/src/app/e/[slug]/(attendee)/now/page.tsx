@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MapPin } from "lucide-react";
+import { MapPin, Monitor } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { CapacityBar } from "@/components/capacity-bar";
 import { DemoClock } from "@/components/demo-clock";
@@ -45,7 +45,15 @@ export default async function NowPage({ params }: { params: Promise<{ slug: stri
           <p className="text-sm font-medium uppercase tracking-widest text-primary">{formatTime(now.toISOString(), event.timezone)} · event time</p>
           <h1 className="text-3xl font-bold tracking-tight">Now &amp; next</h1>
         </div>
-        <DemoClock day={event.start.slice(0, 10)} current={now.toISOString()} overridden={overridden} />
+        <div className="flex flex-wrap items-end gap-3">
+          <DemoClock day={event.start.slice(0, 10)} current={now.toISOString()} overridden={overridden} timeZone={event.timezone} />
+          <Link
+            href={`/e/${slug}/display`}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#3A3A48] bg-[#0A0A0F] px-4 text-sm font-semibold text-[#F5F5F7] hover:bg-[#15151C]"
+          >
+            <Monitor aria-hidden="true" className="size-[18px]" /> Open TV view
+          </Link>
+        </div>
       </div>
 
       {phase === "before" && (

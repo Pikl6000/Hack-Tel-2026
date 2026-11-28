@@ -1,24 +1,41 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Presenter tool: jump the app clock to moments of the event day. */
-export function DemoClock({ day, current, overridden }: { day: string; current: string; overridden: boolean }) {
+export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratislava", onChange }: {
+  day: string;
+  current: string;
+  overridden: boolean;
+  timeZone?: string;
+  onChange?: () => void;
+}) {
   const router = useRouter();
-  const presets = [
-    { label: "A week before", at: shift(day, "08:00", -7) },
-    { label: "08:30", at: `${day}T08:30:00+02:00` },
-    { label: "10:40", at: `${day}T10:40:00+02:00` },
-    { label: "13:20", at: `${day}T13:20:00+02:00` },
-    { label: "15:40", at: `${day}T15:40:00+02:00` },
-    { label: "Day after", at: shift(day, "10:00", 1) },
-  ];
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const presets = useMemo(() => clockPresets(day, timeZone), [day, timeZone]);
 
   async function set(at: string | null) {
-    await fetch("/api/demo/clock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ at }) });
-    router.refresh();
+    setPending(true);
+    setFailed(false);
+    try {
+      const response = await fetch("/api/demo/clock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ at }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) throw new Error("Could not set the demo clock");
+      if (onChange) onChange();
+      else router.refresh();
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -30,6 +47,7 @@ export function DemoClock({ day, current, overridden }: { day: string; current: 
         <button
           key={p.label}
           type="button"
+          disabled={pending}
           onClick={() => set(p.at)}
           className={cn(
             "rounded-md px-2 py-1 hover:bg-muted",
@@ -39,15 +57,31 @@ export function DemoClock({ day, current, overridden }: { day: string; current: 
           {p.label}
         </button>
       ))}
-      <button type="button" onClick={() => set(null)} className={cn("rounded-md px-2 py-1 hover:bg-muted", !overridden && "bg-muted font-medium")}>
+      <button type="button" disabled={pending} onClick={() => set(null)} className={cn("rounded-md px-2 py-1 hover:bg-muted", !overridden && "bg-muted font-medium")}>
         Real time
       </button>
+      {failed && <span role="status">Could not set the demo clock.</span>}
     </div>
   );
 }
 
-function shift(day: string, hhmm: string, days: number) {
-  const d = new Date(`${day}T${hhmm}:00+02:00`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString();
+function clockPresets(day: string, timeZone: string) {
+  const formatter = new Intl.DateTimeFormat("en-GB", { timeZone, timeZoneName: "longOffset" });
+  const offsetAt = (at: Date) =>
+    formatter.formatToParts(at).find((part) => part.type === "timeZoneName")?.value.slice(3) || "Z";
+
+  function atTime(time: string, shiftDays = 0) {
+    const wallClock = new Date(`${day}T${time}:00Z`);
+    wallClock.setUTCDate(wallClock.getUTCDate() + shiftDays);
+    const local = wallClock.toISOString().slice(0, 19);
+    // Resolve the offset at the resulting instant, including across DST changes.
+    const estimate = new Date(local + offsetAt(wallClock));
+    return local + offsetAt(estimate);
+  }
+
+  return [
+    { label: "A week before", at: atTime("08:00", -7) },
+    ...["08:30", "10:40", "13:20", "15:40"].map((time) => ({ label: time, at: atTime(time) })),
+    { label: "Day after", at: atTime("10:00", 1) },
+  ];
 }
