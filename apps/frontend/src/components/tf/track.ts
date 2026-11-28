@@ -34,5 +34,3 @@ export function capacityLevel(going: number, capacity: number): "ok" | "busy" | 
   return pct >= 0.9 ? "full" : pct >= 0.7 ? "busy" : "ok";
 }
 
-export const capacityLabel = (going: number, capacity: number) =>
-  going >= capacity ? "Full" : { ok: "Seats available", busy: "Filling up", full: "Almost full" }[capacityLevel(going, capacity)];

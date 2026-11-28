@@ -12,6 +12,7 @@ import { eventPhase, formatIn, formatTime, getNowNext, minutesBetween, tzLabel }
 import type { SessionWithStats } from "@hacktel/shared";
 import { cn } from "@/lib/utils";
 import { getT } from "@/lib/i18n/server";
+import { floorName } from "@/lib/i18n";
 
 export default async function NowPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -21,7 +22,8 @@ export default async function NowPage({ params }: { params: Promise<{ slug: stri
   const roomById = new Map(rooms.map((r) => [r.id, r]));
   const trackById = new Map(tracks.map((t) => [t.id, t]));
   const mine = new Map(registrations.map((r) => [r.sessionId, r.status]));
-  const { t, locale, intl } = await getT();
+  const tr = await getT();
+  const { t, locale, intl } = tr;
 
   const card = (s: SessionWithStats, live: boolean) => {
     const room = roomById.get(s.roomId);
@@ -32,12 +34,12 @@ export default async function NowPage({ params }: { params: Promise<{ slug: stri
     return (
       <article key={s.id} className={cn("tf-session", live && "tf-session--live", live && own && "tf-session--mine")} data-track={trackKey(s.trackId)}>
         <header className="flex items-center justify-between gap-2">
-          <div><h3 className="tf-overline">{room?.name ?? "[ROOM]"}</h3>{room?.floor && <p className="mt-1 text-xs text-tf-text-3">{room.floor}</p>}</div>
+          <div><h3 className="tf-overline">{room?.name ?? "[ROOM]"}</h3>{room?.floor && <p className="mt-1 text-xs text-tf-text-3">{floorName(tr, room.floor)}</p>}</div>
           {live ? <LivePill /> : <span className="tf-badge tf-badge--outline">{t("now.upNext")}</span>}
         </header>
         <div className="tf-session__badges"><TypeBadge type={s.type} />{track && <TrackBadge trackId={track.id} name={track.name} />}</div>
         <Link href={`/e/${slug}/sessions/${s.id}`} className="tf-session__title hover:underline">{s.title}</Link>
-        <div className="tf-session__meta"><span><Clock aria-hidden /><TimeRange start={s.start} end={s.end} /></span><span><MapPin aria-hidden />{room?.name}{room?.floor && ` · ${room.floor}`}</span></div>
+        <div className="tf-session__meta"><span><Clock aria-hidden /><TimeRange start={s.start} end={s.end} /></span><span><MapPin aria-hidden />{room?.name}{room?.floor && ` · ${floorName(tr, room.floor)}`}</span></div>
         {own && <span className={cn("tf-badge self-start", status === "checked_in" ? "tf-badge--checked" : "tf-badge--mine")}>★ {status === "checked_in" ? t("now.youreHere") : t("now.inMyAgenda")}</span>}
         {status === "waitlist" && <span className="tf-badge tf-badge--wait self-start">{t("now.onWaitlist")}</span>}
         {!s.plenary ? <CapacityBar stats={s.stats} /> : <p className="text-sm text-tf-text-2">{t("common.everyone")}</p>}
