@@ -7,7 +7,8 @@ export function isTheme(value: unknown): value is Theme {
 }
 
 /**
- * Runs in <head> before first paint: with no saved choice, follow the OS
- * (prefers-color-scheme), so a dark-mode phone never flashes a white page.
+ * Runs in <head> before first paint. The saved choice (cookie) wins, also over a
+ * data-theme baked into a page the service worker saved earlier; with no choice,
+ * follow the OS (prefers-color-scheme), so a dark-mode phone never flashes white.
  */
-export const THEME_BOOT_SCRIPT = `(function(){try{var d=document.documentElement;if(d.dataset.theme!=="light"&&d.dataset.theme!=="dark"){d.dataset.theme=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}}catch(e){}})();`;
+export const THEME_BOOT_SCRIPT = `(function(){try{var d=document.documentElement;var m=document.cookie.match(/(?:^|; )${THEME_COOKIE}=(light|dark)(?:;|$)/);if(m){d.dataset.theme=m[1]}else if(d.dataset.theme!=="light"&&d.dataset.theme!=="dark"){d.dataset.theme=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}}catch(e){}})();`;

@@ -35,7 +35,11 @@ events.get("/:slug/now", async (c) => {
 
 events.get("/:slug/announcements", async (c) => {
   const event = await eventOr404(c.req.param("slug"));
-  return c.json({ announcements: await data.listAnnouncements(event.id) });
+  // Posts are stamped with the poster's (demo) clock. Show the feed as of the viewer's "now",
+  // so a post made at "Day after" does not pin the banner when the clock is back at 10:40.
+  const now = getNow(c).now.getTime();
+  const announcements = (await data.listAnnouncements(event.id)).filter((a) => Date.parse(a.createdAt) <= now);
+  return c.json({ announcements });
 });
 
 events.post("/:slug/announcements", async (c) => {

@@ -104,7 +104,7 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
             title: me ? t("home.rateYours") : t("home.revisit"),
             link: me ? t("home.myDay") : t("home.fullAgenda"),
             href: me ? `${base}/my` : `${base}/agenda`,
-            rows: (me && registrations.length ? talks.filter(isMine) : talks.filter((s) => !s.plenary).slice(-5)).map((s) => ({
+            rows: (me && talks.some(isMine) ? talks.filter(isMine) : talks.filter((s) => !s.plenary).slice(-5)).map((s) => ({
               s,
               sub: `${where(s)} · ${me ? t("home.tapToRate") : t("home.seeSession")}`,
             })),

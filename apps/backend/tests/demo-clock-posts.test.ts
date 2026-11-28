@@ -28,9 +28,28 @@ test("an announcement posted under the demo clock is stamped with it and listed 
   const { announcement } = (await res.json()) as { announcement: { id: string; createdAt: string } };
   assert.equal(Date.parse(announcement.createdAt), Date.parse(AT));
 
-  const list = (await (await app.request("/api/events/tech-forward/announcements")).json()) as {
-    announcements: { id: string; level: string }[];
-  };
-  assert.equal(list.announcements[0].id, announcement.id, "the new post must be the latest one");
-  assert.equal(list.announcements[0].level, "warning");
+  const list = await feed(AT);
+  assert.equal(list[0].id, announcement.id, "the new post must be the latest one");
+  assert.equal(list[0].level, "warning");
 });
+
+test("a post made later on the demo clock stays hidden until the viewer's clock reaches it", async () => {
+  const DAY_AFTER = "2027-05-13T10:00:00+02:00";
+  const petra = await authenticatedCookie("petra@techforward.example", DAY_AFTER);
+  const res = await app.request("/api/events/tech-forward/announcements", {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: `${petra}; ba_now=${encodeURIComponent(DAY_AFTER)}` },
+    body: JSON.stringify({ message: "Slides are online.", level: "warning" }),
+  });
+  assert.equal(res.status, 201);
+  const { announcement } = (await res.json()) as { announcement: { id: string } };
+
+  const atLive = await feed(AT);
+  assert.ok(!atLive.some((a) => a.id === announcement.id), "not visible at 10:40 on the event day");
+  assert.equal((await feed(DAY_AFTER))[0].id, announcement.id, "newest once the clock reaches it");
+});
+
+async function feed(at: string) {
+  const res = await app.request("/api/events/tech-forward/announcements", { headers: { cookie: `ba_now=${encodeURIComponent(at)}` } });
+  return ((await res.json()) as { announcements: { id: string; level: string }[] }).announcements;
+}
