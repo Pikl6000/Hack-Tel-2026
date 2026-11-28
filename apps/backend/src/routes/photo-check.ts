@@ -13,6 +13,7 @@ import {
 import { data } from "../data";
 import { checkPhoto, checkRunStatus, runChecks } from "../ai/photo-check";
 import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../lib/http";
+import { publish } from "../lib/live";
 import { startImport } from "../lib/photo-import";
 
 /**
@@ -127,7 +128,7 @@ photoCheck.get("/events/:slug/photo-imports/:id", async (c) => {
 photoCheck.post("/events/:slug/photo-checks", async (c) => {
   const { event } = await organizerOf(c);
   const pending = (await data.listPhotos(event.id)).filter((p) => p.status === "pending_check");
-  if (!checkRunStatus(event.id).running) void runChecks(event.id, pending);
+  if (!checkRunStatus(event.id).running) void runChecks(event.id, pending).then(() => publish(event.id, "photos"));
   return c.json(checkRunStatus(event.id) satisfies PhotoCheckRun, 202);
 });
 
@@ -140,6 +141,7 @@ photoCheck.post("/photos/:id/recheck", async (c) => {
   const { photo } = await organizerOfPhoto(c);
   if (photo.status === "discarded" || photo.status === "expired") throw new HttpError(409, "The photo file was deleted");
   const outcome = await checkPhoto(photo);
+  if (outcome.status === "published") publish(photo.eventId, "photos");
   const updated = (await data.listPhotos(photo.eventId)).find((p) => p.id === photo.id)!;
   return c.json({ photo: { ...updated, url: `/api/photos/${photo.id}` }, error: outcome.error });
 });
@@ -167,5 +169,6 @@ photoCheck.post("/photos/:id/review", async (c) => {
     reviewedAt,
     ...(decision === "delete" && { fileDeletedAt: reviewedAt }),
   });
+  publish(photo.eventId, "photos");
   return c.json({ photo: { ...updated!, url: `/api/photos/${photo.id}` } });
 });

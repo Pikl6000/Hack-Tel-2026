@@ -2,6 +2,7 @@ import type { Attendee, EventConfig, Photo, PhotoImport } from "@hacktel/shared"
 import { data } from "../data";
 import { runChecks } from "../ai/photo-check";
 import { HttpError } from "./http";
+import { publish } from "./live";
 import { WEBP, toWebpPhoto } from "./images";
 import { IMPORT_TYPES, MAX_IMPORT_BYTES, openPhotoSource } from "./photo-sources";
 
@@ -72,6 +73,7 @@ export async function startImport(event: EventConfig, organizer: Attendee, sourc
           );
         }
         await data.updatePhotoImport(imp.id, { status: "done", finishedAt: new Date().toISOString() });
+        if (imported.length) publish(event.id, "photos"); // gallery clients refetch (SSE)
       } catch (err) {
         console.error("[photos] import failed:", err);
         await data.updatePhotoImport(imp.id, {

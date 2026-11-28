@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { RegisterInput } from "@hacktel/shared";
 import { data } from "../data";
 import { HttpError, parseJson, requireAttendee } from "../lib/http";
+import { publish } from "../lib/live";
 
 /** Personal agenda of the signed-in attendee: /api/me/registrations */
 export const registrations = new Hono();
@@ -23,6 +24,8 @@ registrations.post("/", async (c) => {
       ? new HttpError(404, "Session not found")
       : new HttpError(409, "Plenary sessions are open to everyone — no registration needed");
   }
+  // Seat counts and waitlists moved: every open agenda/now page should re-fetch.
+  publish(me.eventId, "sessions");
   return c.json(
     {
       registration: result.registration,
@@ -37,5 +40,6 @@ registrations.delete("/", async (c) => {
   const sessionId = c.req.query("sessionId");
   if (!sessionId) throw new HttpError(400, "sessionId query parameter is required");
   await data.unregister(me.id, sessionId);
+  publish(me.eventId, "sessions");
   return c.json({ ok: true });
 });
