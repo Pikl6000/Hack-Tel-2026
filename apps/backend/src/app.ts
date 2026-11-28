@@ -9,6 +9,7 @@ import { sessions } from "./routes/sessions";
 import { calendar, demo, photos } from "./routes/misc";
 import { admin } from "./routes/admin";
 import { editor } from "./routes/editor";
+import { tiles } from "./routes/tiles";
 
 export const app = new Hono();
 
@@ -36,6 +37,7 @@ api.route("/photos", photos);
 api.route("/calendar", calendar);
 api.route("/demo", demo);
 api.route("/admin", admin);
+api.route("/tiles", tiles);
 app.route("/api", api);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

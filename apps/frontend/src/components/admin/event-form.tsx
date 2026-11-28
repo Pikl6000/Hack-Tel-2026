@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Save } from "lucide-react";
+import { MapPin, MapPinOff, Plus, Save } from "lucide-react";
 import { type EventConfig, isoToZoned, zonedToIso } from "@hacktel/shared";
 import { Field, fieldErrors, inputClass, textareaClass } from "./fields";
 
@@ -42,6 +42,32 @@ function initialState(event?: EventConfig) {
     logoUrl: event?.logoUrl ?? "",
     languages: (event?.languages ?? ["EN"]).join(", "),
   };
+}
+
+/** Where the saved event's map pin is, so the admin can check it without leaving the form. */
+function PinStatus({ lat, lng, hasAddress }: { lat?: number; lng?: number; hasAddress: boolean }) {
+  if (lat === undefined || lng === undefined) {
+    return (
+      <p className="text-[13px] text-tf-text-2" role="status">
+        <MapPinOff className="mr-1 inline size-4 align-[-3px]" aria-hidden />
+        {hasAddress ? "No map pin yet: the address was not found." : "No map pin yet. Add an address and save."}
+      </p>
+    );
+  }
+  return (
+    <p className="text-[13px] text-tf-text-2" role="status">
+      <MapPin className="mr-1 inline size-4 align-[-3px]" aria-hidden />
+      Map pin at {lat.toFixed(5)}, {lng.toFixed(5)}.{" "}
+      <a
+        className="tf-link"
+        href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Check it on the map
+      </a>
+    </p>
+  );
 }
 
 /** Create (no `event`) or edit an event's core settings and branding. */
@@ -159,11 +185,19 @@ export function EventForm({ event }: { event?: EventConfig }) {
         toast.error(res.status === 422 ? "Check the highlighted fields" : body.error);
         return;
       }
+      const saved = body.event as EventConfig;
+      const pinMissing = Boolean(saved.venue.address) && saved.venue.lat === undefined;
+      // The server only changes coordinates when it looked them up from the address.
+      const pinFromAddress = saved.venue.lat !== undefined && (saved.venue.lat !== lat || saved.venue.lng !== lng);
+      const savedLabel = editing ? "Event saved" : `${saved.name} created`;
+      if (pinMissing) toast.warning(`${savedLabel}, but the address was not found on the map. Check it, or set the pin under “Adjust the map pin”.`);
       if (editing) {
-        toast.success("Event saved");
+        // Show what the server stored, e.g. coordinates looked up from the address.
+        setF(initialState(saved));
+        if (!pinMissing) toast.success(pinFromAddress ? "Event saved. Map pin placed from the address." : "Event saved");
         router.refresh();
       } else {
-        toast.success(`${body.event.name} created. Next: add rooms and sessions.`);
+        if (!pinMissing) toast.success(`${saved.name} created. Next: add rooms and sessions.`);
         router.push(`/admin/events/${body.event.slug}`);
         router.refresh();
       }
@@ -243,17 +277,26 @@ export function EventForm({ event }: { event?: EventConfig }) {
         <Field id="ev-venue" label="Venue name" error={err("venue.name")}>
           <input id="ev-venue" required maxLength={120} value={f.venueName} onChange={set("venueName")} className={inputClass} {...aria("venue.name", "ev-venue")} />
         </Field>
-        <Field id="ev-address" label="Address" error={err("venue.address")}>
-          <input id="ev-address" maxLength={300} value={f.venueAddress} onChange={set("venueAddress")} className={inputClass} />
+        <Field id="ev-address" label="Address" error={err("venue.address")} hint="Street, city and country. The map pin is placed from it when you save.">
+          <input id="ev-address" maxLength={300} value={f.venueAddress} onChange={set("venueAddress")} className={inputClass} {...aria("venue.address", "ev-address")} />
         </Field>
-        <div className="grid gap-4 min-[640px]:grid-cols-2">
-          <Field id="ev-lat" label="Latitude" error={err("venue.lat")} hint="Optional, e.g. 48.1419 for the venue map pin.">
-            <input id="ev-lat" type="number" step="any" min={-90} max={90} value={f.venueLat} onChange={set("venueLat")} className={inputClass} {...aria("venue.lat", "ev-lat")} />
-          </Field>
-          <Field id="ev-lng" label="Longitude" error={err("venue.lng")} hint="Optional, e.g. 17.0906 for the venue map pin.">
-            <input id="ev-lng" type="number" step="any" min={-180} max={180} value={f.venueLng} onChange={set("venueLng")} className={inputClass} {...aria("venue.lng", "ev-lng")} />
-          </Field>
-        </div>
+        {event && <PinStatus lat={event.venue.lat} lng={event.venue.lng} hasAddress={Boolean(event.venue.address)} />}
+        <details className="group rounded-[12px] border border-tf-line px-3.5 py-2" open={Boolean(err("venue.lat") || err("venue.lng"))}>
+          <summary className="flex min-h-10 cursor-pointer items-center text-sm font-bold">Adjust the map pin</summary>
+          <div className="flex flex-col gap-4 pt-2 pb-2">
+            <p className="text-[13px] text-tf-text-2">
+              Only needed when the address is not found or the pin lands in the wrong place. Clear both fields to place the pin from the address again.
+            </p>
+            <div className="grid gap-4 min-[640px]:grid-cols-2">
+              <Field id="ev-lat" label="Latitude" error={err("venue.lat")} hint="e.g. 48.1419">
+                <input id="ev-lat" type="number" step="any" min={-90} max={90} value={f.venueLat} onChange={set("venueLat")} className={inputClass} {...aria("venue.lat", "ev-lat")} />
+              </Field>
+              <Field id="ev-lng" label="Longitude" error={err("venue.lng")} hint="e.g. 17.0906">
+                <input id="ev-lng" type="number" step="any" min={-180} max={180} value={f.venueLng} onChange={set("venueLng")} className={inputClass} {...aria("venue.lng", "ev-lng")} />
+              </Field>
+            </div>
+          </div>
+        </details>
         <Field id="ev-map" label="Map link" error={err("venue.mapUrl")} hint="Optional custom override link.">
           <input id="ev-map" type="url" maxLength={500} value={f.mapUrl} onChange={set("mapUrl")} className={inputClass} {...aria("venue.mapUrl", "ev-map")} />
         </Field>
