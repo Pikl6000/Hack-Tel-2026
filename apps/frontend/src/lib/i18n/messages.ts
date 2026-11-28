@@ -5,6 +5,8 @@
 export const en = {
   // language switch: names the language you switch TO
   "lang.switchTo": "Slovenčina",
+  "theme.dark": "Dark mode",
+  "theme.light": "Light mode",
 
   // navigation + top bar
   "nav.main": "Main",
@@ -24,6 +26,7 @@ export const en = {
   "top.speakers": "Speakers",
   "top.info": "Practical info",
   "top.signOut": "Sign out",
+  "top.allEvents": "All events",
 
   // shared bits
   "common.live": "LIVE",
@@ -194,12 +197,13 @@ export const en = {
   "info.password": "Password",
   "info.gettingHere": "Getting here",
   "info.help": "Need help?",
+  "info.empty": "The organizers have not added venue details yet. Check back closer to the event.",
   "info.copy": "Copy password",
   "info.copied": "Password copied",
   "info.copiedToast": "Wi-Fi password copied",
   "info.copyFailed": "Could not copy the password. Select it to copy manually.",
   "map.openIn": "Open in {app}",
-  "map.openInMenu": "Open in…",
+  "map.openInMenu": "Other map apps",
   "map.loading": "Loading map",
   "map.interactive": "Interactive map showing {name}",
   "map.center": "Center map on {name}",
@@ -424,6 +428,8 @@ export type MessageKey = keyof typeof en;
 
 export const sk: Record<MessageKey, string> = {
   "lang.switchTo": "English",
+  "theme.dark": "Tmavý režim",
+  "theme.light": "Svetlý režim",
 
   "nav.main": "Hlavná navigácia",
   "nav.home": "Domov",
@@ -442,6 +448,7 @@ export const sk: Record<MessageKey, string> = {
   "top.speakers": "Speakri",
   "top.info": "Praktické info",
   "top.signOut": "Odhlásiť sa",
+  "top.allEvents": "Všetky eventy",
 
   "common.live": "NAŽIVO",
   "common.inMyAgenda": "★ V mojom programe",
@@ -604,12 +611,13 @@ export const sk: Record<MessageKey, string> = {
   "info.password": "Heslo",
   "info.gettingHere": "Ako sa sem dostať",
   "info.help": "Potrebujete pomoc?",
+  "info.empty": "Organizátori zatiaľ nepridali praktické informácie. Pozrite sa sem bližšie k termínu eventu.",
   "info.copy": "Kopírovať heslo",
   "info.copied": "Heslo skopírované",
   "info.copiedToast": "Heslo k Wi-Fi je skopírované",
   "info.copyFailed": "Heslo sa nepodarilo skopírovať. Označte ho a skopírujte ručne.",
   "map.openIn": "Otvoriť v {app}",
-  "map.openInMenu": "Otvoriť v…",
+  "map.openInMenu": "Iné mapové aplikácie",
   "map.loading": "Načítava sa mapa",
   "map.interactive": "Interaktívna mapa: {name}",
   "map.center": "Vycentrovať mapu na {name}",
