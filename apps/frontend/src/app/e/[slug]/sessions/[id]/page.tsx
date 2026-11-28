@@ -5,6 +5,7 @@ import { CapacityBar } from "@/components/capacity-bar";
 import { PhotoUpload } from "@/components/photo-upload";
 import { RegisterButton } from "@/components/register-button";
 import { AddToCalendarButton, CheckInButton, FeedbackForm } from "@/components/session-actions";
+import { SessionClockRefresh } from "@/components/session-clock-refresh";
 import { SessionQuestions } from "@/components/session-questions";
 import { TimeRange } from "@/components/tz";
 import { Badge } from "@/components/ui/badge";
@@ -22,12 +23,16 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
   const track = tracks.find((t) => t.id === s.trackId);
   const people = speakers.filter((p) => s.speakerIds.includes(p.id));
   const status = registrations.find((r) => r.sessionId === s.id)?.status;
-  const started = now >= new Date(s.start);
-  const ended = now >= new Date(s.end);
+  const startsAt = Date.parse(s.start);
+  const endsAt = Date.parse(s.end);
+  const renderedAt = now.getTime();
+  const started = renderedAt >= startsAt;
+  const ended = renderedAt >= endsAt;
   const photos = (await loadPhotos(slug)).filter((p) => p.sessionId === s.id);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      <SessionClockRefresh startsAt={startsAt} endsAt={endsAt} renderedAt={renderedAt} />
       <Link href={`/e/${slug}/agenda`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> Agenda
       </Link>
