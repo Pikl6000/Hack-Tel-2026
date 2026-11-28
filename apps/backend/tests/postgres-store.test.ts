@@ -35,7 +35,7 @@ describe(
       if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
     });
 
-    it("loads seeded event, rooms, tracks, speakers, sessions, and filters public gallery photos", async () => {
+    it("loads seeded event, rooms, tracks, speakers, sessions, and photos of every status", async () => {
       const event = await store.getEvent("tech-forward");
       assert.ok(event);
       assert.equal(event.id, EVENT_ID);
@@ -53,8 +53,9 @@ describe(
       assert.ok(tracks.length >= 3);
       assert.equal(speakers.length, 12);
       assert.equal(sessions.length, 23);
-      assert.equal(photos.length, 10, "public gallery excludes the 4 flagged seed photos");
-      assert.ok(photos.every((p) => p.status === "published"));
+      // Like MockStore, listPhotos returns every status; routes filter (gallery = published, review queue = flagged).
+      assert.equal(photos.filter((p) => p.status === "published").length, 10);
+      assert.equal(photos.filter((p) => p.status === "flagged").length, 4, "4 flagged seed photos for the review queue");
     });
 
     it("enforces capacity, waitlist, FIFO promotion, notifications, and room/session capacity growth", async () => {
@@ -153,6 +154,60 @@ describe(
           }),
         (err: unknown) => err instanceof HttpError && err.status === 409,
       );
+    });
+
+    it("stores NO PHOTO markers, photo check results and imports (#89)", async () => {
+      const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: "#000000" } }).png().toBuffer();
+      const marker = await store.addPhotoMarker({ eventId: EVENT_ID, label: "NO PHOTO sticker", contentType: "image/png", uploadedBy: "a-petra", data: png });
+      assert.equal(marker.active, true);
+      assert.equal(marker.sizeBytes, png.length);
+      assert.ok((await store.listPhotoMarkers(EVENT_ID)).some((m) => m.id === marker.id));
+      assert.equal((await store.getPhotoMarkerFile(marker.id))?.data.length, png.length);
+      assert.equal((await store.updatePhotoMarker(marker.id, EVENT_ID, { active: false }))?.active, false);
+      assert.equal(await store.updatePhotoMarker(marker.id, "ev-other", { active: true }), null);
+
+      const event = await store.updateEvent(EVENT_ID, { photoCheckEnabled: true });
+      assert.equal(event?.photoCheckEnabled, true);
+
+      const imp = await store.createPhotoImport({
+        eventId: EVENT_ID,
+        provider: "local",
+        sourceUrl: "local:demo",
+        status: "running",
+        photosFound: 2,
+        photosImported: 0,
+        photosFlagged: 0,
+        startedBy: "a-petra",
+        startedAt: new Date().toISOString(),
+      });
+      const petra = (await store.getAttendeeByEmail(EVENT_ID, "petra@techforward.example"))!;
+      const photo = await store.addPhoto({
+        eventId: EVENT_ID,
+        uploader: petra,
+        contentType: "image/png",
+        data: png,
+        status: "pending_check",
+        source: "local",
+        importId: imp.id,
+        externalId: "local:demo/1.png",
+      });
+      assert.equal(photo.status, "pending_check");
+      assert.equal(photo.importId, imp.id);
+
+      const flagged = await store.updatePhoto(photo.id, { status: "flagged", markerDetected: true, markerConfidence: 0.91, markerId: marker.id });
+      assert.equal(flagged?.status, "flagged");
+      assert.equal(flagged?.markerConfidence, 0.91);
+      const discarded = await store.updatePhoto(photo.id, { status: "discarded", fileDeletedAt: new Date().toISOString(), markerId: undefined });
+      assert.equal(discarded?.markerId, undefined);
+      await store.deletePhotoFile(photo.id);
+      assert.equal(await store.getPhotoFile(photo.id), null);
+      assert.ok((await store.listPhotos(EVENT_ID)).some((p) => p.id === photo.id && p.status === "discarded"), "record stays");
+
+      const done = await store.updatePhotoImport(imp.id, { status: "done", photosImported: 1, photosChecked: 1, photosFlagged: 1, finishedAt: new Date().toISOString() });
+      assert.equal(done?.status, "done");
+      assert.equal(done?.photosChecked, 1);
+      assert.equal((await store.getPhotoImport(imp.id))?.photosFlagged, 1);
+      assert.equal((await store.listPhotoImports(EVENT_ID))[0]?.id, imp.id, "newest import first");
     });
 
     it("persists announcements, Q&A, check-in, feedback upsert, photos, event edits, and atomic auth", async () => {

@@ -395,6 +395,7 @@ Table photo_imports {        // [new] one photo import run from an external fold
   photosFound int [not null, default: 0]
   photosImported int [not null, default: 0]
   photosFlagged int [not null, default: 0]
+  photosChecked int [note: 'photos of this import the sticker check has finished (#89)']
   error varchar
   startedBy varchar [not null, note: 'organizer/admin id']
   startedAt timestamptz [not null]

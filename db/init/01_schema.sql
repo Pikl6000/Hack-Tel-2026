@@ -64,6 +64,7 @@ CREATE TABLE events (
   "photoSourceUrl"     varchar,
   "sourceEventId"      varchar REFERENCES events("id") ON DELETE SET NULL,
   "isTemplate"         boolean NOT NULL DEFAULT false,
+  "photoCheckEnabled"  boolean NOT NULL DEFAULT false,   -- NO PHOTO sticker check before publishing (#89)
   CHECK ("end" > "start")
 );
 
@@ -232,6 +233,7 @@ CREATE TABLE photo_imports (
   "photosFound"    int NOT NULL DEFAULT 0,
   "photosImported" int NOT NULL DEFAULT 0,
   "photosFlagged"  int NOT NULL DEFAULT 0,
+  "photosChecked"  int CHECK ("photosChecked" >= 0),   -- photos the sticker check has finished (#89)
   "error"          varchar,
   "startedBy"      varchar NOT NULL,
   "startedAt"      timestamptz NOT NULL DEFAULT now(),

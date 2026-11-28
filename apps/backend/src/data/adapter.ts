@@ -18,6 +18,7 @@ import type {
 import type { SessionStats, SessionWithStats } from "@hacktel/shared";
 export type { SessionStats, SessionWithStats };
 import type { NotificationDto } from "@hacktel/shared";
+import type { PhotoImport, PhotoMarker } from "@hacktel/shared";
 
 export type RegisterResult =
   | { ok: true; registration: Registration; conflicts: Session[] }
@@ -32,6 +33,11 @@ export type NewPhoto = {
   data: Buffer;
   /** Defaults to the real time; routes pass the (demo) clock so new posts sort with seeded ones. */
   createdAt?: string;
+  /** Sticker check / import (#89). Missing status = published. */
+  status?: Photo["status"];
+  source?: Photo["source"];
+  importId?: string;
+  externalId?: string;
 };
 
 export type PhotoVariant = "full" | "thumb";
@@ -135,7 +141,38 @@ export interface DataAdapter {
 
   /** Optional demo helper: wipes mutable state and restores seed data (preserving mail admission windows). */
   reset?(): Promise<void> | void;
+
+  // "NO PHOTO" sticker check (#89, docs/PHOTO_CHECK.md)
+  listPhotoMarkers(eventId: string): Promise<PhotoMarker[]>;
+  addPhotoMarker(input: Omit<PhotoMarker, "id" | "createdAt" | "sizeBytes" | "active" | "storageKey"> & { data: Buffer }): Promise<PhotoMarker>;
+  /** Only `active` and `label` change; null = not found in that event. */
+  updatePhotoMarker(markerId: string, eventId: string, patch: Partial<Pick<PhotoMarker, "active" | "label">>): Promise<PhotoMarker | null>;
+  getPhotoMarkerFile(markerId: string): Promise<{ marker: PhotoMarker; data: Buffer } | null>;
+  /** Status, check result, import origin and review fields of a photo; null = not found. */
+  updatePhoto(photoId: string, patch: PhotoPatch): Promise<Photo | null>;
+  /** Removes the image file but keeps the record (status `discarded`, `fileDeletedAt`). */
+  deletePhotoFile(photoId: string): Promise<void>;
+  createPhotoImport(input: Omit<PhotoImport, "id">): Promise<PhotoImport>;
+  updatePhotoImport(importId: string, patch: Partial<Omit<PhotoImport, "id" | "eventId">>): Promise<PhotoImport | null>;
+  getPhotoImport(importId: string): Promise<PhotoImport | null>;
+  listPhotoImports(eventId: string): Promise<PhotoImport[]>;
 }
+
+export type PhotoPatch = Partial<
+  Pick<
+    Photo,
+    | "status"
+    | "markerDetected"
+    | "markerConfidence"
+    | "markerId"
+    | "reviewedBy"
+    | "reviewedAt"
+    | "fileDeletedAt"
+    | "source"
+    | "importId"
+    | "externalId"
+  >
+>;
 
 /** Authentication credentials are independent of QR/calendar tokens. Only hashes are stored. */
 export type AuthIdentity = { kind: "attendee" | "admin"; id: string };

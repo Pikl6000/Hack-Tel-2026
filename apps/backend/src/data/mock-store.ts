@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import type { DataAdapter, NewPhoto, PhotoVariant, RegisterResult, SessionWithStats, StoredMagicLink, StoredAuthSession, AuthMailLimits } from "./adapter";
+import type { DataAdapter, NewPhoto, PhotoPatch, PhotoVariant, RegisterResult, SessionWithStats, StoredMagicLink, StoredAuthSession, AuthMailLimits } from "./adapter";
 import { createSeed, type DbState, type StoredQuestion } from "./seed";
 import { readSeedFile } from "./seed-photos";
 import { WEBP, toWebpThumb } from "../lib/images";
@@ -18,6 +18,7 @@ import type {
   Track,
 } from "@hacktel/shared";
 import type { NotificationDto } from "@hacktel/shared";
+import type { Photo, PhotoImport, PhotoMarker } from "@hacktel/shared";
 
 const id = (prefix: string) => `${prefix}-${randomBytes(6).toString("hex")}`;
 const overlaps = (a: Session, b: Session) => a.start < b.end && b.start < a.end;
@@ -41,7 +42,13 @@ function toQuestion({ voterIds, ...question }: StoredQuestion) {
  * GraphStore (SharePoint) is the real persistence.
  */
 export class MockStore implements DataAdapter {
-  private db: DbState & { magicLinks?: StoredMagicLink[]; authSessions?: StoredAuthSession[] };
+  private db: DbState & {
+    magicLinks?: StoredMagicLink[];
+    authSessions?: StoredAuthSession[];
+    /* #89, optional so older db.json files stay valid */
+    photoMarkers?: PhotoMarker[];
+    photoImports?: PhotoImport[];
+  };
   private dir: string;
   private file: string;
   private persistable = true;
@@ -392,6 +399,10 @@ export class MockStore implements DataAdapter {
       contentType: input.contentType,
       createdAt: input.createdAt ?? new Date().toISOString(),
       storageKey,
+      ...(input.status && { status: input.status }),
+      ...(input.source && { source: input.source }),
+      ...(input.importId && { importId: input.importId }),
+      ...(input.externalId && { externalId: input.externalId }),
     };
     this.photoBlobs.set(storageKey, input.data);
     this.writeFile(storageKey, input.data);
@@ -716,4 +727,84 @@ export class MockStore implements DataAdapter {
     this.save();
   }
 
+  /* ---------- "NO PHOTO" sticker check (#89) ---------- */
+
+  async listPhotoMarkers(eventId: string) {
+    return (this.db.photoMarkers ?? []).filter((m) => m.eventId === eventId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  async addPhotoMarker(input: Omit<PhotoMarker, "id" | "createdAt" | "sizeBytes" | "active" | "storageKey"> & { data: Buffer }) {
+    const { data, ...meta } = input;
+    const markerId = id("pm");
+    const marker: PhotoMarker = {
+      ...meta,
+      id: markerId,
+      storageKey: `photo-markers/${meta.eventId}/${markerId}.${EXTENSIONS[meta.contentType] ?? "bin"}`,
+      sizeBytes: data.length,
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+    this.photoBlobs.set(marker.storageKey, data);
+    this.writeFile(marker.storageKey, data);
+    this.db.photoMarkers = [...(this.db.photoMarkers ?? []), marker];
+    this.save();
+    return marker;
+  }
+  async updatePhotoMarker(markerId: string, eventId: string, patch: Partial<Pick<PhotoMarker, "active" | "label">>) {
+    const m = this.db.photoMarkers?.find((x) => x.id === markerId && x.eventId === eventId);
+    if (!m) return null;
+    if (patch.active !== undefined) m.active = patch.active;
+    if (patch.label !== undefined) m.label = patch.label;
+    this.save();
+    return m;
+  }
+  async getPhotoMarkerFile(markerId: string) {
+    const marker = this.db.photoMarkers?.find((m) => m.id === markerId);
+    if (!marker) return null;
+    const data = this.readFile(marker.storageKey);
+    if (!data) return null;
+    return { marker, data };
+  }
+  async updatePhoto(photoId: string, patch: PhotoPatch) {
+    const photo = this.db.photos.find((p) => p.id === photoId);
+    if (!photo) return null;
+    for (const [k, v] of Object.entries(patch) as [keyof PhotoPatch, unknown][]) {
+      if (v === undefined) delete (photo as Partial<Photo>)[k];
+      else (photo as Record<string, unknown>)[k] = v;
+    }
+    this.save();
+    return photo;
+  }
+  async deletePhotoFile(photoId: string) {
+    const photo = this.db.photos.find((p) => p.id === photoId);
+    if (!photo) return;
+    const key = photo.storageKey ?? `../photos/${photo.id}`;
+    for (const k of [key, thumbKey(key)]) {
+      this.photoBlobs.delete(k);
+      try {
+        fs.unlinkSync(this.filePath(k));
+      } catch {
+        /* already gone, in-memory only or never written */
+      }
+    }
+  }
+  async createPhotoImport(input: Omit<PhotoImport, "id">) {
+    const imp: PhotoImport = { ...input, id: id("imp") };
+    this.db.photoImports = [...(this.db.photoImports ?? []), imp];
+    this.save();
+    return { ...imp };
+  }
+  async updatePhotoImport(importId: string, patch: Partial<Omit<PhotoImport, "id" | "eventId">>) {
+    const imp = this.db.photoImports?.find((i) => i.id === importId);
+    if (!imp) return null;
+    Object.assign(imp, patch);
+    this.save();
+    return { ...imp };
+  }
+  async getPhotoImport(importId: string) {
+    const imp = this.db.photoImports?.find((i) => i.id === importId);
+    return imp ? { ...imp } : null;
+  }
+  async listPhotoImports(eventId: string) {
+    return (this.db.photoImports ?? []).filter((i) => i.eventId === eventId).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  }
 }

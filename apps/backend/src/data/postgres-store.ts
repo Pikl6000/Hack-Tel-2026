@@ -12,6 +12,8 @@ import type {
   Feedback,
   NotificationDto,
   Photo,
+  PhotoImport,
+  PhotoMarker,
   Question,
   QuestionDto,
   Registration,
@@ -25,6 +27,7 @@ import type {
   AuthMailLimits,
   DataAdapter,
   NewPhoto,
+  PhotoPatch,
   PhotoVariant,
   RegisterResult,
   SessionWithStats,
@@ -106,6 +109,10 @@ CREATE TABLE IF NOT EXISTS auth_mail_admissions (
 );
 CREATE INDEX IF NOT EXISTS auth_mail_admissions_created_idx ON auth_mail_admissions ("createdAt");
 CREATE INDEX IF NOT EXISTS auth_mail_admissions_email_idx ON auth_mail_admissions ("emailHash", "createdAt");
+
+-- NO PHOTO sticker check (#89), columns added after the first schema version.
+ALTER TABLE events ADD COLUMN IF NOT EXISTS "photoCheckEnabled" boolean NOT NULL DEFAULT false;
+ALTER TABLE photo_imports ADD COLUMN IF NOT EXISTS "photosChecked" int CHECK ("photosChecked" >= 0);
 `;
 
 type Queryable = Pick<pg.Pool, "query"> | Pick<pg.PoolClient, "query">;
@@ -137,6 +144,7 @@ function mapEvent(r: Record<string, any>): EventConfig {
     ...(opt(r.photoSourceUrl) !== undefined ? { photoSourceUrl: r.photoSourceUrl } : {}),
     ...(opt(r.sourceEventId) !== undefined ? { sourceEventId: r.sourceEventId } : {}),
     ...(opt(r.isTemplate) !== undefined ? { isTemplate: Boolean(r.isTemplate) } : {}),
+    ...(r.photoCheckEnabled ? { photoCheckEnabled: true } : {}),
   };
 }
 
@@ -274,6 +282,67 @@ function mapPhoto(r: Record<string, any>): Photo {
     ...(optIso(r.reviewedAt) !== undefined ? { reviewedAt: optIso(r.reviewedAt) } : {}),
   };
 }
+
+function mapPhotoMarker(r: Record<string, any>): PhotoMarker {
+  return {
+    id: r.id,
+    eventId: r.eventId,
+    label: r.label,
+    storageKey: r.storageKey,
+    contentType: r.contentType,
+    sizeBytes: Number(r.sizeBytes),
+    active: Boolean(r.active),
+    uploadedBy: r.uploadedBy,
+    createdAt: iso(r.createdAt),
+  };
+}
+
+function mapPhotoImport(r: Record<string, any>): PhotoImport {
+  return {
+    id: r.id,
+    eventId: r.eventId,
+    provider: r.provider,
+    sourceUrl: r.sourceUrl,
+    status: r.status,
+    photosFound: Number(r.photosFound),
+    photosImported: Number(r.photosImported),
+    photosFlagged: Number(r.photosFlagged),
+    ...(opt(r.error) !== undefined ? { error: r.error } : {}),
+    startedBy: r.startedBy,
+    startedAt: iso(r.startedAt),
+    ...(optIso(r.finishedAt) !== undefined ? { finishedAt: optIso(r.finishedAt) } : {}),
+    ...(opt(r.photosChecked) !== undefined ? { photosChecked: Number(r.photosChecked) } : {}),
+  };
+}
+
+/** Photo columns `updatePhoto` may change; `undefined` clears the field (NOT NULL columns fall back to their default). */
+const PHOTO_PATCH_COLUMNS: Record<keyof PhotoPatch, { cast?: string; fallback?: unknown }> = {
+  status: { fallback: "published" },
+  markerDetected: {},
+  markerConfidence: {},
+  markerId: {},
+  reviewedBy: {},
+  reviewedAt: { cast: "::timestamptz" },
+  fileDeletedAt: { cast: "::timestamptz" },
+  source: { fallback: "upload" },
+  importId: {},
+  externalId: {},
+};
+
+/** Import columns `updatePhotoImport` may change; `undefined` clears nullable ones and skips NOT NULL ones. */
+const IMPORT_PATCH_COLUMNS: Record<string, { cast?: string; required?: boolean }> = {
+  provider: { required: true },
+  sourceUrl: { required: true },
+  status: { required: true },
+  photosFound: { required: true },
+  photosImported: { required: true },
+  photosFlagged: { required: true },
+  error: {},
+  startedBy: { required: true },
+  startedAt: { cast: "::timestamptz", required: true },
+  finishedAt: { cast: "::timestamptz" },
+  photosChecked: {},
+};
 
 function mapFeedback(r: Record<string, any>): Feedback {
   return {
@@ -871,9 +940,9 @@ export class PostgresStore implements DataAdapter {
   /* ---------- After (photos + feedback) ---------- */
 
   async listPhotos(eventId: string): Promise<Photo[]> {
-    // Public gallery shows published photos only (flagged / discarded / expired stay hidden).
+    // All statuses, like MockStore: routes filter (gallery = published, review queue = flagged / pending_check, #89).
     const { rows } = await this.query(
-      `SELECT * FROM photos WHERE "eventId" = $1 AND "status" = 'published' ORDER BY "createdAt" DESC`,
+      `SELECT * FROM photos WHERE "eventId" = $1 ORDER BY "createdAt" DESC`,
       [eventId],
     );
     return rows.map(mapPhoto);
@@ -888,9 +957,10 @@ export class PostgresStore implements DataAdapter {
       const { rows } = await this.query(
         `INSERT INTO photos (
            "id", "eventId", "sessionId", "uploaderId", "uploaderName",
-           "caption", "contentType", "createdAt", "source", "storageKey", "status"
+           "caption", "contentType", "createdAt", "source", "storageKey", "status",
+           "importId", "externalId"
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::timestamptz, now()), 'upload', $9, 'published')
+         VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::timestamptz, now()), $10, $9, $11, $12, $13)
          RETURNING *`,
         [
           photoId,
@@ -902,6 +972,10 @@ export class PostgresStore implements DataAdapter {
           input.contentType,
           input.createdAt ?? null,
           storageKey,
+          input.source ?? "upload",
+          input.status ?? "published",
+          input.importId ?? null,
+          input.externalId ?? null,
         ],
       );
       return mapPhoto(rows[0]);
@@ -1048,13 +1122,15 @@ export class PostgresStore implements DataAdapter {
          "id", "slug", "name", "tagline", "description", "start", "end", "timezone",
          "venue", "wifi", "info", "brandColor", "languages", "logoUrl",
          "status", "secondaryColor", "coverImageUrl", "checkInEnabled",
-         "photoRetentionDays", "photoSourceUrl", "sourceEventId", "isTemplate"
+         "photoRetentionDays", "photoSourceUrl", "sourceEventId", "isTemplate",
+         "photoCheckEnabled"
        )
        VALUES (
          $1, $2, $3, $4, $5, $6::timestamptz, $7::timestamptz, $8,
          $9::jsonb, $10::jsonb, $11::jsonb, $12, $13::jsonb, $14,
          $15, $16, $17, $18,
-         $19, $20, $21, $22
+         $19, $20, $21, $22,
+         $23
        )
        RETURNING *`,
       [
@@ -1080,6 +1156,7 @@ export class PostgresStore implements DataAdapter {
         input.photoSourceUrl ?? null,
         input.sourceEventId ?? null,
         input.isTemplate ?? false,
+        input.photoCheckEnabled ?? false,
       ],
     );
     return mapEvent(rows[0]);
@@ -1116,7 +1193,8 @@ export class PostgresStore implements DataAdapter {
                 "photoRetentionDays" = $17,
                 "photoSourceUrl" = $18,
                 "sourceEventId" = $19,
-                "isTemplate" = $20
+                "isTemplate" = $20,
+                "photoCheckEnabled" = $22
           WHERE "id" = $21
          RETURNING *`,
         [
@@ -1141,6 +1219,7 @@ export class PostgresStore implements DataAdapter {
           merged.sourceEventId ?? null,
           merged.isTemplate ?? false,
           eventId,
+          merged.photoCheckEnabled ?? false,
         ],
       );
       return rows[0] ? mapEvent(rows[0]) : null;
@@ -1505,6 +1584,152 @@ export class PostgresStore implements DataAdapter {
   /* ---------- Demo reset ---------- */
 
   /** Wipes mutable tables (keeping mail admission limits) and restores the demo seed + files. */
+  /* ---------- "NO PHOTO" sticker check (#89, docs/PHOTO_CHECK.md) ---------- */
+
+  async listPhotoMarkers(eventId: string): Promise<PhotoMarker[]> {
+    const { rows } = await this.query(`SELECT * FROM photo_markers WHERE "eventId" = $1 ORDER BY "createdAt"`, [eventId]);
+    return rows.map(mapPhotoMarker);
+  }
+
+  async addPhotoMarker(
+    input: Omit<PhotoMarker, "id" | "createdAt" | "sizeBytes" | "active" | "storageKey"> & { data: Buffer },
+  ): Promise<PhotoMarker> {
+    const { data, ...meta } = input;
+    const markerId = id("pm");
+    const storageKey = `photo-markers/${meta.eventId}/${markerId}.${EXTENSIONS[meta.contentType] ?? "bin"}`;
+    this.photoBlobs.set(storageKey, data);
+    this.writeFile(storageKey, data);
+    try {
+      const { rows } = await this.query(
+        `INSERT INTO photo_markers ("id", "eventId", "label", "storageKey", "contentType", "sizeBytes", "active", "uploadedBy")
+         VALUES ($1, $2, $3, $4, $5, $6, true, $7)
+         RETURNING *`,
+        [markerId, meta.eventId, meta.label, storageKey, meta.contentType, data.length, meta.uploadedBy],
+      );
+      return mapPhotoMarker(rows[0]);
+    } catch (err) {
+      this.photoBlobs.delete(storageKey);
+      try {
+        fs.unlinkSync(this.filePath(storageKey));
+      } catch {
+        /* ignore cleanup errors */
+      }
+      throw err;
+    }
+  }
+
+  async updatePhotoMarker(
+    markerId: string,
+    eventId: string,
+    patch: Partial<Pick<PhotoMarker, "active" | "label">>,
+  ): Promise<PhotoMarker | null> {
+    const { rows } = await this.query(
+      `UPDATE photo_markers
+          SET "active" = COALESCE($3, "active"),
+              "label" = COALESCE($4, "label")
+        WHERE "id" = $1 AND "eventId" = $2
+       RETURNING *`,
+      [markerId, eventId, patch.active ?? null, patch.label ?? null],
+    );
+    return rows[0] ? mapPhotoMarker(rows[0]) : null;
+  }
+
+  async getPhotoMarkerFile(markerId: string): Promise<{ marker: PhotoMarker; data: Buffer } | null> {
+    const { rows } = await this.query(`SELECT * FROM photo_markers WHERE "id" = $1`, [markerId]);
+    if (!rows[0]) return null;
+    const marker = mapPhotoMarker(rows[0]);
+    const data = this.readFile(marker.storageKey);
+    return data ? { marker, data } : null;
+  }
+
+  async updatePhoto(photoId: string, patch: PhotoPatch): Promise<Photo | null> {
+    const sets: string[] = [];
+    const params: unknown[] = [photoId];
+    for (const [key, value] of Object.entries(patch) as [keyof PhotoPatch, unknown][]) {
+      const column = PHOTO_PATCH_COLUMNS[key];
+      if (!column) continue;
+      params.push(value === undefined ? (column.fallback ?? null) : value);
+      sets.push(`"${key}" = $${params.length}${column.cast ?? ""}`);
+    }
+    const { rows } = sets.length
+      ? await this.query(`UPDATE photos SET ${sets.join(", ")} WHERE "id" = $1 RETURNING *`, params)
+      : await this.query(`SELECT * FROM photos WHERE "id" = $1`, [photoId]);
+    return rows[0] ? mapPhoto(rows[0]) : null;
+  }
+
+  async deletePhotoFile(photoId: string): Promise<void> {
+    // Only the file goes; the record stays (the caller sets status / fileDeletedAt via updatePhoto).
+    const { rows } = await this.query(`SELECT "storageKey" FROM photos WHERE "id" = $1`, [photoId]);
+    const storageKey: string | null | undefined = rows[0]?.storageKey;
+    if (!storageKey) return;
+    for (const k of [storageKey, thumbKey(storageKey)]) {
+      this.photoBlobs.delete(k);
+      try {
+        fs.unlinkSync(this.filePath(k));
+      } catch {
+        /* already gone, in-memory only or never written */
+      }
+    }
+  }
+
+  async createPhotoImport(input: Omit<PhotoImport, "id">): Promise<PhotoImport> {
+    const { rows } = await this.query(
+      `INSERT INTO photo_imports (
+         "id", "eventId", "provider", "sourceUrl", "status", "photosFound", "photosImported",
+         "photosFlagged", "error", "startedBy", "startedAt", "finishedAt", "photosChecked"
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13)
+       RETURNING *`,
+      [
+        id("imp"),
+        input.eventId,
+        input.provider,
+        input.sourceUrl,
+        input.status,
+        input.photosFound,
+        input.photosImported,
+        input.photosFlagged,
+        input.error ?? null,
+        input.startedBy,
+        input.startedAt,
+        input.finishedAt ?? null,
+        input.photosChecked ?? null,
+      ],
+    );
+    return mapPhotoImport(rows[0]);
+  }
+
+  async updatePhotoImport(
+    importId: string,
+    patch: Partial<Omit<PhotoImport, "id" | "eventId">>,
+  ): Promise<PhotoImport | null> {
+    const sets: string[] = [];
+    const params: unknown[] = [importId];
+    for (const [key, value] of Object.entries(patch)) {
+      const column = IMPORT_PATCH_COLUMNS[key];
+      if (!column || (value === undefined && column.required)) continue;
+      params.push(value ?? null);
+      sets.push(`"${key}" = $${params.length}${column.cast ?? ""}`);
+    }
+    const { rows } = sets.length
+      ? await this.query(`UPDATE photo_imports SET ${sets.join(", ")} WHERE "id" = $1 RETURNING *`, params)
+      : await this.query(`SELECT * FROM photo_imports WHERE "id" = $1`, [importId]);
+    return rows[0] ? mapPhotoImport(rows[0]) : null;
+  }
+
+  async getPhotoImport(importId: string): Promise<PhotoImport | null> {
+    const { rows } = await this.query(`SELECT * FROM photo_imports WHERE "id" = $1`, [importId]);
+    return rows[0] ? mapPhotoImport(rows[0]) : null;
+  }
+
+  async listPhotoImports(eventId: string): Promise<PhotoImport[]> {
+    const { rows } = await this.query(
+      `SELECT * FROM photo_imports WHERE "eventId" = $1 ORDER BY "startedAt" DESC`,
+      [eventId],
+    );
+    return rows.map(mapPhotoImport);
+  }
+
   async reset(): Promise<void> {
     this.photoBlobs.clear();
     for (const dir of [FILES_DIR, "photos"]) {

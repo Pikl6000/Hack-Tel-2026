@@ -30,7 +30,8 @@ WORKDIR /app
 # tsup bundles everything into dist/ except sharp, which comes from node_modules.
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/apps/backend/dist ./dist
-# Demo gallery photos and SQL seed for demo reset (db/README.md).
+# Demo gallery photos, copied into the data volume on first start (db/README.md);
+# also the source of local:<folder> photo imports (#89). SQL seed is used by demo reset.
 COPY db/seed/files/photos ./seed-files/photos
 COPY db/init/02_seed.sql ./db/init/02_seed.sql
 RUN mkdir -p /data && chown node:node /data

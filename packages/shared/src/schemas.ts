@@ -43,6 +43,8 @@ export const EventConfigSchema = z.object({
   /** Event this one was duplicated from (O-10). */
   sourceEventId: z.string().optional(),
   isTemplate: z.boolean().optional(),
+  /** "Additional photo control" (#89): photos are checked for the NO PHOTO sticker before they are published. */
+  photoCheckEnabled: z.boolean().optional(),
 });
 export type EventConfig = z.infer<typeof EventConfigSchema>;
 
@@ -472,6 +474,8 @@ export const PhotoImportSchema = z.object({
   startedBy: z.string(),
   startedAt: z.string(),
   finishedAt: z.string().optional(),
+  /** Photos of this import the sticker check has finished (#89). */
+  photosChecked: z.number().int().nonnegative().optional(),
 });
 export type PhotoImport = z.infer<typeof PhotoImportSchema>;
 
@@ -574,3 +578,8 @@ export const OrganizerCheckInInput = z
 export const MagicLinkVerifyInput = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) });
 export const MagicLinkLoginInput = LoginInput.extend({ next: z.string().max(1000).optional() });
 export const AdminMagicLinkLoginInput = AdminLoginInput.extend({ next: z.string().max(1000).optional() });
+
+/* ---------- Event builder chat (#94, docs/EVENT_CHAT.md) ---------- */
+
+/** Event fields of a draft that is filled in step by step: every field optional, start < end checked by `checkDraft`. */
+export const EventDraftFields = EventFields.partial();

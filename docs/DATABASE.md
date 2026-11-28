@@ -110,6 +110,7 @@ One event (e.g. TECH FORWARD 2027). Its public URL is `/e/{slug}`.
 | **checkInEnabled** (N) | boolean | default false | event-level check-in on/off (P-24, O-21) |
 | **photoRetentionDays** (N) | int | default 14, ≥ 0 | days after `end` before photo files are deleted (about two weeks); null = keep (O-22c, P-26b) |
 | **photoSourceUrl** (N) | string | optional | photo folder link the admin pasted (Google Drive for the demo, SharePoint later) (O-23) |
+| **photoCheckEnabled** (N) | boolean | optional, default false | "additional photo control" (#89, decided 2026-11-28): every imported or uploaded photo is checked for the NO PHOTO sticker before it is published (docs/PHOTO_CHECK.md) |
 | **sourceEventId** (N) | FK → events | optional | event this one was duplicated from (O-10) |
 | **isTemplate** (N) | boolean | default false | templates are not listed publicly (O-10) |
 
@@ -239,6 +240,7 @@ One run of "import photos from a folder link" (O-23). The admin pastes a folder 
 | sourceUrl | string | folder link (or local path) |
 | status | `import_status` | running, done, failed |
 | photosFound, photosImported, photosFlagged | int | progress counters for the admin UI |
+| **photosChecked** (N) | int | optional | photos of this import the sticker check has finished (#89) |
 | error | string, optional | |
 | startedBy | string | organizer / admin id |
 | startedAt, finishedAt | timestamp | |
@@ -391,3 +393,4 @@ _No open questions right now (2026-11-28)._ New ones go here, at the top.
 | 2026-11-28 | v6: AI summaries are no longer stored (removed `sessions.summary`, `materials.summary`, `materials.summaryStatus`, enum `summary_status`); the AI writes them in the chat reply, `extractedText` stays as a cache (R14). |
 | 2026-11-28 | v7 (demo data): real floor plans (NTK Prague, floors 1-4) replace the placeholders, rooms and POIs traced in pixels; photo gallery with 10 CC0 conference photos (published) and 4 team photos with the "NO PHOTO" sticker (flagged, in the review queue); marker described as a magenta "NO PHOTO" sticker. New table `photo_markers` + `photos.markerId`: the organizer uploads the marker's reference photo from the frontend (O-22d). Q26 resolved the same day: the seeded venue stays "Danube Hall, Bratislava"; the NTK plans are illustrative only. |
 | 2026-11-28 | Review of PR #73: docs aligned with the hand-written SQL and dev-only compose service; notes for PostgresStore (status default, numeric/Date types, event-scoped FKs). |
+| 2026-11-28 | #89 NO PHOTO sticker check: `events.photoCheckEnabled` (one flag per event) and `photo_imports.photosChecked`; flow, endpoints and decisions in docs/PHOTO_CHECK.md. Implemented in `MockStore` and `PostgresStore` with the same field names. |

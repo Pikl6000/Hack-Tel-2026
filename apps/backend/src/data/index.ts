@@ -11,8 +11,8 @@ import { PostgresStore } from "./postgres-store";
  *   graph           → GraphStore, SharePoint via Microsoft Graph (not implemented yet)
  */
 function createAdapter(): DataAdapter {
-  const provider = process.env.DATA_PROVIDER ?? "mock";
-  const dataDir = process.env.DATA_DIR ?? path.join(process.cwd(), ".data");
+  const provider = process.env.DATA_PROVIDER?.trim() || "mock";
+  const dataDir = process.env.DATA_DIR?.trim() || path.join(process.cwd(), ".data");
   switch (provider) {
     case "mock":
       return new MockStore(dataDir);
