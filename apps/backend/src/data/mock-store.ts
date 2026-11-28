@@ -6,6 +6,7 @@ import { createSeed, type DbState, type StoredQuestion } from "./seed";
 import { getSeedPhotoBuffer } from "./seed-photos";
 import type {
   Admin,
+  Announcement,
   Attendee,
   AttendeeRole,
   EventConfig,
@@ -246,7 +247,17 @@ export class MockStore implements DataAdapter {
 
   /* ---------- Live ---------- */
 
-  async listAnnouncements(eventId: string) {
+  async listAnnouncements(eventId: string, nowIso?: string) {
+    const now = Date.parse(nowIso ?? new Date().toISOString());
+    return this.db.announcements
+      .filter((a) => a.eventId === eventId)
+      // Drafts and not-yet-due scheduled ones stay hidden from attendees.
+      .filter((a) => (a.status ?? "published") !== "draft" && (!a.publishAt || Date.parse(a.publishAt) <= now))
+      .sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || b.createdAt.localeCompare(a.createdAt));
+  }
+
+  /** Organizer view: drafts and future announcements included. */
+  async listAllAnnouncements(eventId: string) {
     return this.db.announcements
       .filter((a) => a.eventId === eventId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -256,6 +267,23 @@ export class MockStore implements DataAdapter {
     this.db.announcements.push(a);
     this.save();
     return a;
+  }
+
+  async updateAnnouncement(announcementId: string, eventId: string, patch: Partial<Omit<Announcement, "id" | "eventId" | "createdAt" | "author">>) {
+    const a = this.db.announcements.find((x) => x.id === announcementId && x.eventId === eventId);
+    if (!a) return null;
+    Object.assign(a, patch);
+    if (a.status === "published") a.publishAt = undefined;
+    this.save();
+    return a;
+  }
+
+  async deleteAnnouncement(announcementId: string, eventId: string) {
+    const before = this.db.announcements.length;
+    this.db.announcements = this.db.announcements.filter((x) => !(x.id === announcementId && x.eventId === eventId));
+    if (this.db.announcements.length === before) return false;
+    this.save();
+    return true;
   }
 
   async listQuestions(sessionId: string, attendeeId?: string) {

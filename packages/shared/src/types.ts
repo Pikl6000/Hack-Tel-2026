@@ -40,6 +40,7 @@ export type RegisterResponse = {
   conflicts: Pick<Session, "id" | "title" | "start" | "end">[];
 };
 export type AnnouncementsResponse = { announcements: Announcement[] };
+export type AnnouncementResponse = { announcement: Announcement };
 export type PhotosResponse = { photos: PhotoDto[] };
 export type ClockResponse = { now: string; overridden: boolean };
 export type NowNextResponse = { now: string; current: SessionWithStats[]; next: SessionWithStats[] };

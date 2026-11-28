@@ -57,6 +57,8 @@ check "link works only once"                 401 -H 'content-type: application/j
 check "signed in: /api/me is Jana"          200 --body 'jana@techforward.example' "$BASE/api/me"
 check "attendee self check-in (door QR)"    200 --body '"status":"checked_in"' -X POST "$BASE/api/sessions/s-2/checkin"
 check "attendee cannot post announcements"  403 -H 'content-type: application/json' -d '{"title":"x","body":"x"}' "$BASE/api/events/tech-forward/announcements"
+check "attendee reads announcements"       200 --body '"announcements":' "$BASE/api/events/tech-forward/announcements"
+check "attendee cannot list drafts"        403 "$BASE/api/events/tech-forward/announcements/all"
 check "attendee cannot reset the demo"      403 -X POST "$BASE/api/demo/reset"
 check "event includes speaker photoUrl"     200 --body '"photoUrl":"/images/speakers/sp-1.svg"' "$BASE/api/events/tech-forward"
 check "speaker avatar asset loads"          200 --body '<svg' "$BASE/images/speakers/sp-1.svg"
@@ -88,5 +90,6 @@ check "organizer door QR page"              200 --body '?checkin=1' "$BASE/e/tec
 check "organizer ticket scanner page"       200 --body 'Ticket scanner' "$BASE/e/tech-forward/admin/scan"
 check "organizer check-in scans ticket"     200 --body '"status":"checked_in"' -H 'content-type: application/json' -d '{"ticket":"TF:tech-forward:a-2"}' "$BASE/api/sessions/s-5/checkin/attendee"
 check "sessions stats reflect check-in"     200 --body '"checkedIn":1' "$BASE/api/events/tech-forward/sessions"
+check "organizer lists drafts"              200 --body '"an-1"' "$BASE/api/events/tech-forward/announcements/all"
 
 exit "$fail"

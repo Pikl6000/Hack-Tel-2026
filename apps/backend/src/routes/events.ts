@@ -1,10 +1,23 @@
 import { Hono } from "hono";
-import { AnnouncementInput, PhotoMetaInput, getNowNext, type EventFeedbackResponse } from "@hacktel/shared";
+import {
+  AnnouncementInput,
+  AnnouncementUpdateInput,
+  PhotoMetaInput,
+  getNowNext,
+  type EventFeedbackResponse,
+} from "@hacktel/shared";
 import { data } from "../data";
 import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../lib/http";
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024; // Graph simple upload limit — the client resizes first
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+/** A scheduled announcement without a valid ISO time would never show up. */
+function assertPublishAt(status: string, publishAt: string | undefined) {
+  if (status !== "scheduled") return;
+  if (!publishAt) throw new HttpError(422, "Scheduled announcements need publishAt");
+  if (Number.isNaN(Date.parse(publishAt))) throw new HttpError(422, "publishAt must be an ISO date-time");
+}
 
 export const events = new Hono();
 
@@ -35,7 +48,17 @@ events.get("/:slug/now", async (c) => {
 
 events.get("/:slug/announcements", async (c) => {
   const event = await eventOr404(c.req.param("slug"));
-  return c.json({ announcements: await data.listAnnouncements(event.id) });
+  // Attendees only see published ones whose time has come (demo clock aware).
+  const { now } = getNow(c);
+  return c.json({ announcements: await data.listAnnouncements(event.id, now.toISOString()) });
+});
+
+/** Organizer view: drafts, scheduled and pinned ones included. */
+events.get("/:slug/announcements/all", async (c) => {
+  const me = await requireOrganizer(c);
+  const event = await eventOr404(c.req.param("slug"));
+  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  return c.json({ announcements: await data.listAllAnnouncements(event.id) });
 });
 
 events.post("/:slug/announcements", async (c) => {
@@ -43,9 +66,31 @@ events.post("/:slug/announcements", async (c) => {
   const event = await eventOr404(c.req.param("slug"));
   if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
   const body = await parseJson(c, AnnouncementInput);
+  assertPublishAt(body.status, body.publishAt);
   const announcement = await data.createAnnouncement({ eventId: event.id, author: me.name, ...body });
   // Phase 3: also post to the Teams channel via a Workflows webhook (TEAMS_WORKFLOW_URL).
   return c.json({ announcement }, 201);
+});
+
+events.put("/:slug/announcements/:id", async (c) => {
+  const me = await requireOrganizer(c);
+  const event = await eventOr404(c.req.param("slug"));
+  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  const body = await parseJson(c, AnnouncementUpdateInput);
+  const existing = (await data.listAllAnnouncements(event.id)).find((a) => a.id === c.req.param("id"));
+  if (!existing) throw new HttpError(404, "Announcement not found");
+  assertPublishAt(body.status ?? existing.status, body.publishAt ?? existing.publishAt);
+  const announcement = await data.updateAnnouncement(existing.id, event.id, body);
+  if (!announcement) throw new HttpError(404, "Announcement not found");
+  return c.json({ announcement });
+});
+
+events.delete("/:slug/announcements/:id", async (c) => {
+  const me = await requireOrganizer(c);
+  const event = await eventOr404(c.req.param("slug"));
+  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  if (!(await data.deleteAnnouncement(c.req.param("id"), event.id))) throw new HttpError(404, "Announcement not found");
+  return c.json({ ok: true });
 });
 
 events.get("/:slug/photos", async (c) => {

@@ -130,6 +130,12 @@ export const AnnouncementSchema = z.object({
   level: z.enum(["info", "warning"]),
   createdAt: z.string(),
   author: z.string(),
+  /** Draft announcements are invisible to attendees until published or scheduled time arrives. */
+  status: z.enum(["published", "draft", "scheduled"]).default("published"),
+  /** For scheduled announcements: when it becomes visible (ISO string). */
+  publishAt: z.string().optional(),
+  /** Pinned announcements always show on top of the feed. */
+  pinned: z.boolean().default(false),
 });
 export type Announcement = z.infer<typeof AnnouncementSchema>;
 
@@ -178,10 +184,34 @@ export const LoginInput = z.object({
 
 export const RegisterInput = z.object({ sessionId: z.string().min(1) });
 
-export const AnnouncementInput = z.object({
-  message: z.string().trim().min(1).max(500),
-  level: z.enum(["info", "warning"]).default("info"),
-});
+export const AnnouncementInput = z
+  .object({
+    message: z.string().trim().min(1).max(500),
+    level: z.enum(["info", "warning"]).default("info"),
+    /** Omit = publish now. "draft" saves it unpublished, "scheduled" waits for publishAt. */
+    status: z.enum(["published", "draft", "scheduled"]).default("published"),
+    /** Required when status is "scheduled": when the announcement becomes visible (ISO string). */
+    publishAt: z.string().optional(),
+    /** Pinned announcements always show on top of the feed. */
+    pinned: z.boolean().default(false),
+  })
+  .refine((v) => v.status !== "scheduled" || Boolean(v.publishAt), {
+    message: "Scheduled announcements need publishAt",
+    path: ["publishAt"],
+  });
+
+export const AnnouncementUpdateInput = z
+  .object({
+    message: z.string().trim().min(1).max(500).optional(),
+    level: z.enum(["info", "warning"]).optional(),
+    status: z.enum(["published", "draft", "scheduled"]).optional(),
+    publishAt: z.string().optional(),
+    pinned: z.boolean().optional(),
+  })
+  .refine((v) => v.status !== "scheduled" || Boolean(v.publishAt), {
+    message: "Scheduled announcements need publishAt",
+    path: ["publishAt"],
+  });
 
 export const FeedbackInput = z.object({
   rating: z.number().int().min(1).max(5),
