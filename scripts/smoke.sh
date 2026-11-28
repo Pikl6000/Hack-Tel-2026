@@ -62,5 +62,6 @@ check "admin: list events"                  200 --body '"slug":"tech-forward"' "
 check "admin page"                          200 "$BASE/admin"
 check "program editor page"                 200 --body 'Add session' "$BASE/admin/events/tech-forward/program"
 check "room clash cannot be saved"          409 --body 'already booked' -H 'content-type: application/json' -d '{"title":"Clash","type":"talk","start":"2027-05-12T10:45:00+02:00","end":"2027-05-12T11:30:00+02:00","roomId":"r-alpha"}' "$BASE/api/events/tech-forward/sessions"
+check "demo slides (event materials)"       200 --body "%PDF" "$BASE/slides/llm-prototype-to-production.pdf"
 
 exit "$fail"
