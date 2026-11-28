@@ -1,5 +1,7 @@
-import { ArrowUpRight, CircleHelp, MapPin, Navigation, Wifi } from "lucide-react";
+import { ArrowUpRight, CircleHelp, Navigation, Wifi } from "lucide-react";
 import { CopyWifiButton } from "@/components/info/copy-wifi-button";
+import { VenueMapCard } from "@/components/info/venue-map";
+import { VenueNavActions } from "@/components/info/venue-nav-actions";
 import { HeroArt } from "@/components/tf/hero-art";
 import { loadEvent } from "@/lib/event-context";
 import { formatDate } from "@hacktel/shared";
@@ -23,16 +25,18 @@ export default async function InfoPage({ params }: { params: Promise<{ slug: str
 
   return (
     <>
-      <section className="tf-hero py-6 min-[900px]:py-12" data-theme="dark">
-        <HeroArt size={520} style={{ opacity: 0.4 }} />
+      <section className="tf-hero overflow-visible py-6 min-[900px]:py-12" data-theme="dark">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+          <HeroArt size={520} style={{ opacity: 0.4 }} />
+        </div>
         <div className="tf-container relative">
           <div className="flex max-w-[720px] flex-col gap-3">
             <p className="tf-hero__eyebrow">Practical info · Venue</p>
             <h1 className="text-[32px] leading-[38px] font-extrabold tracking-[-0.03em] min-[900px]:text-[56px] min-[900px]:leading-[60px]">{event.venue.name || "[VENUE NAME]"}</h1>
             <p className="text-[15px] leading-6 text-tf-text-2 min-[900px]:text-lg">{event.venue.address || "[STREET ADDRESS]"}</p>
             <p className="text-sm text-tf-text-3">{formatDate(event.start, event.timezone)}</p>
-            <div className="mt-2 flex flex-wrap gap-3">
-              {event.venue.mapUrl && <a href={event.venue.mapUrl} target="_blank" rel="noreferrer" className="tf-btn tf-btn--primary min-h-12 flex-1 min-[900px]:min-h-[52px] min-[900px]:flex-none"><MapPin aria-hidden />Open in Maps<ArrowUpRight aria-hidden /></a>}
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <VenueNavActions venue={event.venue} variant="hero" />
               <a href="#rooms" className="tf-btn tf-btn--ghost min-h-12 flex-1 min-[900px]:min-h-[52px] min-[900px]:flex-none">Room plan</a>
             </div>
           </div>
@@ -91,8 +95,9 @@ export default async function InfoPage({ params }: { params: Promise<{ slug: str
               </div>
             </section>
 
-            <section className="order-2 w-full space-y-3" aria-labelledby="travel-title">
+            <section id="map" className="order-2 w-full scroll-mt-24 space-y-3" aria-labelledby="travel-title">
               <h2 id="travel-title" className={headingClass}>Getting here</h2>
+              <VenueMapCard venue={event.venue} brandColor={event.brandColor} />
               <div className="tf-card flex items-start gap-3">
                 <span className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-tf-info-bg text-tf-info-text"><Navigation className="size-[22px]" aria-hidden /></span>
                 <div className="space-y-3 text-[15px] leading-relaxed text-tf-text-2">

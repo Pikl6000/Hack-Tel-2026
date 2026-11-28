@@ -17,6 +17,9 @@ export const EventConfigSchema = z.object({
   venue: z.object({
     name: z.string(),
     address: z.string(),
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
+    placeQuery: z.string().optional(),
     mapUrl: z.string().optional(),
     floorPlanUrl: z.string().optional(),
   }),

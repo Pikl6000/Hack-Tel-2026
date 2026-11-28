@@ -33,6 +33,7 @@ check() {
 check "home redirects to the event"         307 "$BASE/"
 check "event page"                          200 "$BASE/e/tech-forward"
 check "agenda page"                         200 "$BASE/e/tech-forward/agenda"
+check "practical info page"                 200 --body 'Danube Hall' "$BASE/e/tech-forward/info"
 check "API via proxy: events"               200 --body '"slug":"tech-forward"' "$BASE/api/events"
 check "API via proxy: now & next"           200 "$BASE/api/events/tech-forward/now"
 check "not signed in: /api/me is empty"     200 --body '"attendee":null' "$BASE/api/me"

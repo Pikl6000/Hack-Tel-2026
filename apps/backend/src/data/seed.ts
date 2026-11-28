@@ -65,8 +65,10 @@ export function createSeed(): DbState {
     timezone: "Europe/Bratislava",
     venue: {
       name: "Danube Hall",
-      address: "Nábrežie 1, 811 02 Bratislava, Slovakia",
-      mapUrl: "https://www.openstreetmap.org/search?query=Bratislava",
+      address: "Dvořákovo nábrežie 10, 811 02 Bratislava, Slovakia",
+      lat: 48.1419,
+      lng: 17.0906,
+      placeQuery: "Danube Hall, Dvořákovo nábrežie 10, 811 02 Bratislava, Slovakia",
     },
     wifi: { ssid: "TECHFORWARD", password: "forward2027" },
     info: [
