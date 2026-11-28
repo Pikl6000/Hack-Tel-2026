@@ -148,6 +148,7 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | POST/PUT/DELETE | `/api/events/:slug/speakers` · `/speakers/:id` | program editor · DELETE blocked while the speaker has sessions |
 | POST/PUT/DELETE | `/api/events/:slug/sessions` · `/sessions/:id` | program editor · 409 on room clash, seats > room capacity or outside the event · DELETE also drops its registrations, Q&A and feedback |
 | POST | `/api/auth/verify` `{token}` | consume e-mailed token and issue opaque session cookie (200); expired/used/unknown token 401; malformed token 422; cross-site/non-JSON confirmation 403 |
+| POST | `/api/chat` `{message, history?}` | AI assistant (#23): signed-in attendee, own event only · `{text, cards}` (docs/AI_CHAT.md) · 503 without AI key, 429 over 20 questions/min |
 | GET | `/health` | |
 
 ## Next: Microsoft 365

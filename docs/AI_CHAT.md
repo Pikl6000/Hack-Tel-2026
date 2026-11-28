@@ -1,10 +1,42 @@
-# AI assistant: answer cards
+# AI assistant for participants
 
-Status: **draft for review** (issue #23, branch `feat/23-ai-chat`). Field names may still change until the chat endpoints are approved.
+Issue #23, branch `feat/23-ai-chat`. Backend code: `apps/backend/src/ai/*`, route `apps/backend/src/routes/chat.ts`, contract `packages/shared/src/chat.ts`.
+
+## Decisions
+
+| Date | Decision |
+|---|---|
+| 2026-11-28 | **Stack:** Vercel AI SDK (`ai`) with an OpenAI-compatible provider (`@ai-sdk/openai-compatible`). Base URL, key and model names come from env variables (`AI_*`), never from the repo. |
+| 2026-11-28 | **Models:** chat `deepseek-v4.1-flash` (fallback `gpt-oss-120b`), embeddings `bge-m3` (1024 dimensions). |
+| 2026-11-28 | **Tool calling + RAG:** structured data (agenda, sessions, rooms with live status and occupancy, speakers, practical info, announcements, personal agenda, materials) comes from tools over `DataAdapter`; slide text and session descriptions are searched by meaning (RAG). |
+| 2026-11-28 | **Vector database:** Postgres + pgvector, table `ai_chunks` (see docs/DATABASE.md §6), not an in-memory index. |
+| 2026-11-28 | **Security:** the event id always comes from the signed-in attendee, never from the request or the model; every tool and every vector search is bound to that event. Tool results and slide text are treated as data, not instructions. |
+| 2026-11-28 | **No stored history or summaries:** the server stores no chat history (the client may send up to 10 recent turns); slide summaries are written in the answer from the cached slide text and never stored. |
+| 2026-11-28 | **One endpoint only:** `POST /api/chat`. No status endpoint (the client reacts to 503) and no reindex endpoint. |
+| 2026-11-28 | **Automatic index refresh:** at startup and before answers (at most once a minute per event), the backend compares content hashes and embeds only new or changed chunks; stale chunks are deleted. |
+| 2026-11-28 | **Cards:** the model picks only card type + id through the `show_cards` tool; the backend drops unknown ids and fills in the card data (below). |
+| 2026-11-28 | **No streaming for now:** the answer is returned in one response; streaming can come later. |
+
+## Endpoint
+
+`POST /api/chat`, signed-in attendee (session cookie).
+
+| | |
+|---|---|
+| Body | `{ message: string (1–1000 chars), history?: { role: "user" \| "assistant", content: string }[] (max 10) }` |
+| 200 | `{ text, cards }` (below) |
+| 401 | not signed in |
+| 422 | invalid body |
+| 429 | more than 20 questions per minute per attendee |
+| 503 | no AI key configured, or the provider failed |
+
+Env variables (root `.env` for docker compose, `apps/backend/.env` for native dev, both git-ignored; see the `.env.example` files): `AI_BASE_URL`, `AI_API_KEY`, `AI_CHAT_MODEL`, `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_DIM`, `DATABASE_URL`. Without `DATABASE_URL` the chat works without slide search.
+
+## Answer cards
 
 The assistant answers with Markdown text plus up to **8 cards** about the things the answer mentions. Cards make the answer clickable and keep it honest: the model only chooses a card **type** and an **id**, and the backend checks that the id exists in the user's event and fills in the card's `data` from the event data. The model never writes card content, so a card cannot show something the event does not contain.
 
-## Response shape
+### Response shape
 
 `POST /api/chat` returns:
 
@@ -22,11 +54,11 @@ The assistant answers with Markdown text plus up to **8 cards** about the things
 - Times are ISO strings with offset. The frontend formats them in the event time zone, as everywhere else in the app.
 - `href` is a relative link inside the event (`/e/<slug>/…`), ready for `<Link>`.
 
-The contract lives in `packages/shared/src/chat.ts` (`ChatCardSchema`, `ChatAnswerSchema`).
+The contract lives in `packages/shared/src/chat.ts` (`ChatCardSchema` for what the model picks, `ChatCardView` / `ChatResponse` for what the client gets).
 
-## Card types
+### Card types
 
-### `session`
+#### `session`
 A session from the agenda: talk, keynote, workshop, panel, networking or break.
 
 | Field | Type | Note |
@@ -46,7 +78,7 @@ A session from the agenda: talk, keynote, workshop, panel, networking or break.
 
 Typical questions: "What's on now?", "Find talks about AI", "When is the keynote?"
 
-### `room`
+#### `room`
 A room with its live status.
 
 | Field | Type | Note |
@@ -62,7 +94,7 @@ A room with its live status.
 
 Typical questions: "Where is Room Beta?", "Is the main hall full?"
 
-### `speaker`
+#### `speaker`
 A speaker profile.
 
 | Field | Type | Note |
@@ -75,7 +107,7 @@ A speaker profile.
 
 Typical questions: "Who is speaking about zero trust?", "Where does Anna talk?"
 
-### `announcement`
+#### `announcement`
 A message from the organizers.
 
 | Field | Type | Note |
@@ -86,7 +118,7 @@ A message from the organizers.
 
 Typical questions: "Any changes to the programme?", "What did the organizers announce?"
 
-### `material`
+#### `material`
 A presentation or other file in the event archive.
 
 | Field | Type | Note |
@@ -100,7 +132,7 @@ A presentation or other file in the event archive.
 
 Typical questions: "Summarize the slides about cats", "Where can I find the presentations?"
 
-### `info`
+#### `info`
 A practical info entry of the event (`EventConfig.info`, e.g. "Getting here", "Accessibility"). It has no id, so the card uses the entry's `title`: `{ "type": "info", "title": "Getting here", "data": … }`.
 
 | Field | Type | Note |
@@ -111,14 +143,14 @@ A practical info entry of the event (`EventConfig.info`, e.g. "Getting here", "A
 
 Typical questions: "How do I get there from the airport?", "Is the venue step-free?", "What's the wifi?" (wifi is answered in the text, not as a card)
 
-## Rules for the model
+### Rules for the model
 
 - Use cards only for items the answer is about, at most 8, most relevant first.
 - Use ids exactly as returned by the tools. Never invent ids.
 - No card when the question is not about event data or the answer is "I don't know".
 - Summaries of slides are written in `text`; the `material` card only links the source. Summaries are never stored.
 
-## Frontend notes
+### Frontend notes
 
 - Render each card type as its own small component; ignore unknown types so new types do not break older clients.
 - Cards are compact and tappable on a phone; the whole card is the link (`href`).

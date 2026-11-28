@@ -41,9 +41,70 @@ export const ChatCardSchema = z.discriminatedUnion("type", [
 export type ChatCard = z.infer<typeof ChatCardSchema>;
 export type ChatCardType = ChatCard["type"];
 
-export const ChatAnswerSchema = z.object({
-  /** Markdown text of the answer, in the language of the question. */
-  text: z.string(),
-  cards: z.array(ChatCardSchema).max(8),
-});
-export type ChatAnswer = z.infer<typeof ChatAnswerSchema>;
+export const CHAT_MAX_CARDS = 8;
+
+/* ---------- Response of POST /api/chat (docs/AI_CHAT.md) ---------- */
+
+export type ChatSessionStatus = "upcoming" | "live" | "ended";
+
+export type ChatSessionCardData = {
+  title: string;
+  type: "keynote" | "talk" | "workshop" | "panel" | "break" | "networking";
+  start: string;
+  end: string;
+  status: ChatSessionStatus;
+  room?: { id: string; name: string; floor?: string };
+  track?: { name: string; color: string };
+  speakers: { id: string; name: string }[];
+  language: string;
+  plenary: boolean;
+  seats: { going: number; capacity: number };
+  hasSlides: boolean;
+  hasRecording: boolean;
+  href: string;
+};
+
+export type ChatRoomCardData = {
+  name: string;
+  floor?: string;
+  directions?: string;
+  capacity: number;
+  status: "live" | "scheduled" | "idle";
+  now?: { sessionId: string; title: string; end: string; checkedIn: number; capacity: number };
+  next?: { sessionId: string; title: string; start: string };
+  href: string;
+};
+
+export type ChatSpeakerCardData = {
+  name: string;
+  title: string;
+  company: string;
+  country: string;
+  photoUrl?: string;
+  sessions: { id: string; title: string; start: string }[];
+  href: string;
+};
+
+export type ChatAnnouncementCardData = { message: string; level: "info" | "warning"; createdAt: string };
+
+export type ChatMaterialCardData = {
+  title: string;
+  description?: string;
+  kind: "slides" | "document" | "other";
+  fileName: string;
+  session?: { id: string; title: string };
+  href?: string;
+};
+
+export type ChatInfoCardData = { title: string; body: string; href: string };
+
+/** A card with the data the backend filled in from the event. */
+export type ChatCardView =
+  | { type: "session"; id: string; data: ChatSessionCardData }
+  | { type: "room"; id: string; data: ChatRoomCardData }
+  | { type: "speaker"; id: string; data: ChatSpeakerCardData }
+  | { type: "announcement"; id: string; data: ChatAnnouncementCardData }
+  | { type: "material"; id: string; data: ChatMaterialCardData }
+  | { type: "info"; title: string; data: ChatInfoCardData };
+
+export type ChatResponse = { text: string; cards: ChatCardView[] };

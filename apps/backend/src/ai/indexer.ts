@@ -80,6 +80,7 @@ export async function startIndexing() {
       await ensureVectorSchema();
       for (const event of await data.listEvents()) {
         const r = await indexEvent(event.id);
+        lastCheck.set(event.id, Date.now());
         console.log(`[ai] indexed ${event.slug}: ${r.total} chunks, ${r.embedded} embedded`);
       }
       return;
@@ -88,4 +89,36 @@ export async function startIndexing() {
       await new Promise((r) => setTimeout(r, attempt * 3000));
     }
   }
+}
+
+/** How often a chat question may trigger a change check of the event's index. */
+const REFRESH_MS = 60_000;
+const lastCheck = new Map<string, number>();
+const running = new Map<string, Promise<unknown>>();
+let schemaReady: Promise<void> | undefined;
+
+/**
+ * Keeps the index fresh without a reindex endpoint (decision 2026-11-28): before
+ * an answer, at most once a minute per event, new or changed sessions and
+ * materials are embedded. Unchanged text costs one hash comparison. Failures
+ * never block the answer; the chat then searches the last good index.
+ */
+export async function ensureIndexed(eventId: string) {
+  if (!ragEnabled()) return;
+  const last = lastCheck.get(eventId) ?? 0;
+  if (Date.now() - last < REFRESH_MS) return running.get(eventId);
+  lastCheck.set(eventId, Date.now());
+  const job = (async () => {
+    schemaReady ??= ensureVectorSchema().catch((err) => {
+      schemaReady = undefined;
+      throw err;
+    });
+    await schemaReady;
+    const r = await indexEvent(eventId);
+    if (r.embedded) console.log(`[ai] refreshed index of ${eventId}: ${r.embedded} of ${r.total} chunks embedded`);
+  })()
+    .catch((err) => console.warn("[ai] index refresh failed:", err instanceof Error ? err.message : err))
+    .finally(() => running.delete(eventId));
+  running.set(eventId, job);
+  return job;
 }
