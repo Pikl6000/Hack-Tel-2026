@@ -41,7 +41,7 @@
   background: var(--bg);
   color: var(--text);
   color-scheme: dark;
-  font-family: TeleNeo, var(--font-display-inter), Inter, system-ui, sans-serif;
+  font-family: TeleNeo, var(--font-inter), Inter, system-ui, sans-serif;
 }
 
 .board {
