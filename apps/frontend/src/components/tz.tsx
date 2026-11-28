@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { formatRange, formatTime, tzLabel } from "@hacktel/shared";
+import { useT } from "@/components/i18n";
 import { cn } from "@/lib/utils";
 
 type Mode = "event" | "local";
@@ -55,6 +56,7 @@ export function Time({ iso, className }: { iso: string; className?: string }) {
 /** TF segmented control: event time vs. the viewer's own time zone. */
 export function TzToggle({ at, block, className }: { at: string; block?: boolean; className?: string }) {
   const { mode, setMode, eventTz, localTz } = useTz();
+  const { t } = useT();
   const d = new Date(at);
   const btn = (m: Mode, label: string) => (
     <button type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
@@ -62,9 +64,9 @@ export function TzToggle({ at, block, className }: { at: string; block?: boolean
     </button>
   );
   return (
-    <div className={cn("tf-seg", block && "tf-seg--block", className)} role="group" aria-label="Time zone">
-      {btn("event", `Event time · ${tzLabel(eventTz, d)}`)}
-      {btn("local", `My time${localTz ? ` · ${tzLabel(localTz, d)}` : ""}`)}
+    <div className={cn("tf-seg", block && "tf-seg--block", className)} role="group" aria-label={t("tz.group")}>
+      {btn("event", t("tz.event", { zone: tzLabel(eventTz, d) }))}
+      {btn("local", localTz ? t("tz.mineZone", { zone: tzLabel(localTz, d) }) : t("tz.mine"))}
     </div>
   );
 }

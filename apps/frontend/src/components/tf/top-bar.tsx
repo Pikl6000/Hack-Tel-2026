@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Info, LayoutDashboard, LogOut, Menu, Ticket, Users } from "lucide-react";
+import { LanguageSwitch, useT } from "@/components/i18n";
 import { TopNav } from "@/components/nav-link";
 import { cn } from "@/lib/utils";
 import { initials } from "./track";
@@ -28,37 +29,42 @@ export function TopBar({ base, eventName, logoUrl, me }: Props) {
   const dark = isHeroPage(path, base);
   const logo = initials(eventName) || "TF";
   const onLogin = path.startsWith(`${base}/login`);
+  const { t } = useT();
 
   return (
     // z-30: above page-level floating UI (e.g. the "Share a photo" FAB), so the open menu is never covered.
-    <header className="tf-topbar z-30" data-theme={dark ? "dark" : "light"}>
+    <header className="tf-topbar z-30 print:hidden" data-theme={dark ? "dark" : "light"}>
       <div className="tf-topbar__in">
-        <Link href={base} className="tf-logo" aria-label={`${eventName} home`}>
+        {/* Name comes from the visible event name + hidden " home" (WCAG 2.5.3: the visible text stays part of the name). */}
+        <Link href={base} className="tf-logo">
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logoUrl} alt="" className="tf-logo__mark object-cover" />
           ) : (
-            <span className="tf-logo__mark">{logo}</span>
+            <span className="tf-logo__mark" aria-hidden>{logo}</span>
           )}
           <span>{eventName}</span>
+          <span className="sr-only"> {t("top.home")}</span>
         </Link>
         <TopNav base={base} />
         <div className="tf-topbar__actions">
           {me ? (
             <>
-              <Link href={`${base}/my`} className="tf-iconbtn tf-iconbtn--labelled" aria-label="My ticket">
+              <Link href={`${base}/my`} className="tf-iconbtn tf-iconbtn--labelled" aria-label={t("top.myTicket")}>
                 <Ticket aria-hidden />
-                <span className="tf-iconbtn__label">My ticket</span>
+                <span className="tf-iconbtn__label">{t("top.myTicket")}</span>
               </Link>
+              <LanguageSwitch className="hidden min-[900px]:inline-flex" />
               <SiteMenu base={base} me={me} />
             </>
           ) : (
             <>
               {!onLogin && (
                 <Link href={`${base}/login`} className="tf-btn tf-btn--primary">
-                  Sign in
+                  {t("top.signIn")}
                 </Link>
               )}
+              <LanguageSwitch className="hidden min-[900px]:inline-flex" />
               <SiteMenu base={base} me={null} />
             </>
           )}
@@ -99,6 +105,7 @@ function SiteMenu({ base, me }: { base: string; me: { name: string; role: string
     };
   }, [open]);
 
+  const { t } = useT();
   const item = "flex min-h-11 items-center gap-3 rounded-[10px] px-3 text-[15px] font-semibold text-tf-text hover:bg-tf-sunken [&_svg]:size-[18px] [&_svg]:text-tf-text-2";
 
   return (
@@ -107,19 +114,20 @@ function SiteMenu({ base, me }: { base: string; me: { name: string; role: string
         <button
           ref={triggerRef}
           type="button"
-          aria-label={`Account: ${me.name}`}
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
           className="flex size-11 items-center justify-center rounded-full"
         >
+          {/* The visible initials start the accessible name ("JH, account: Jana Horváthová"), WCAG 2.5.3. */}
           <span className="tf-avatar tf-avatar--me">{initials(me.name)}</span>
+          <span className="sr-only">, {t("top.account")}: {me.name}</span>
         </button>
       ) : (
         <button
           ref={triggerRef}
           type="button"
-          aria-label="More"
+          aria-label={t("top.more")}
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
@@ -138,21 +146,22 @@ function SiteMenu({ base, me }: { base: string; me: { name: string; role: string
           {me && (
             <div className="px-3 pt-2 pb-3">
               <p className="font-bold">{me.name}</p>
-              <p className="text-[13px] text-tf-text-3">{me.role === "organizer" ? "Organizer" : "Attendee"}</p>
+              <p className="text-[13px] text-tf-text-3">{me.role === "organizer" ? t("top.role.organizer") : t("top.role.attendee")}</p>
             </div>
           )}
           <div className={cn(me && "border-t border-tf-line pt-2")}>
             {me?.role === "organizer" && (
               <Link role="menuitem" href={`${base}/admin`} className={item}>
-                <LayoutDashboard aria-hidden /> Organizer
+                <LayoutDashboard aria-hidden /> {t("top.organizer")}
               </Link>
             )}
             <Link role="menuitem" href={`${base}/speakers`} className={item}>
-              <Users aria-hidden /> Speakers
+              <Users aria-hidden /> {t("top.speakers")}
             </Link>
             <Link role="menuitem" href={`${base}/info`} className={item}>
-              <Info aria-hidden /> Practical info
+              <Info aria-hidden /> {t("top.info")}
             </Link>
+            <LanguageSwitch variant="menu" className={cn(item, "w-full")} onSwitched={() => setOpen(false)} />
             {me && (
               <button
                 role="menuitem"
@@ -164,7 +173,7 @@ function SiteMenu({ base, me }: { base: string; me: { name: string; role: string
                   router.refresh();
                 }}
               >
-                <LogOut aria-hidden /> Sign out
+                <LogOut aria-hidden /> {t("top.signOut")}
               </button>
             )}
           </div>

@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Star } from "lucide-react";
+import { CalendarCog, QrCode, ScanLine, Star } from "lucide-react";
 import { AdminSessionsTable } from "@/components/admin-sessions-table";
 import { AnnouncementForm } from "@/components/announcement-form";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { cn } from "@/lib/utils";
 import { loadAnnouncements, loadEvent, loadEventFeedback } from "@/lib/event-context";
 import { formatTime } from "@hacktel/shared";
@@ -32,6 +33,7 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
 
   return (
     <div className="tf-container flex flex-col gap-6 py-6 min-[900px]:py-8">
+      <AutoRefresh seconds={15} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
           <span className="text-xs font-extrabold tracking-[0.08em] text-tf-accent-text uppercase">Organizer</span>
@@ -39,7 +41,20 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
             Event control
           </h1>
         </div>
-        <span className="text-sm text-tf-text-3 tabular-nums">Live data · updated {formatTime(now.toISOString(), event.timezone)}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-sm text-tf-text-3 tabular-nums">Live data · updated {formatTime(now.toISOString(), event.timezone)}</span>
+          <Link href={`/e/${slug}/admin/program`} className="tf-btn tf-btn--secondary">
+            <CalendarCog aria-hidden /> Edit program
+          </Link>
+          <Link href={`/e/${slug}/admin/scan`} className="tf-btn tf-btn--primary">
+            <ScanLine aria-hidden />
+            Ticket scanner
+          </Link>
+          <Link href={`/e/${slug}/admin/qr`} className="tf-btn tf-btn--secondary">
+            <QrCode aria-hidden />
+            Door QR codes
+          </Link>
+        </div>
       </div>
 
       <section aria-label="Key numbers" className="flex flex-wrap gap-4">

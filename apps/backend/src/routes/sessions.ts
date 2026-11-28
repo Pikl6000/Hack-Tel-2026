@@ -1,5 +1,16 @@
 import { Hono } from "hono";
-import { FeedbackInput, QuestionAnsweredInput, QuestionInput, type FeedbackSummary, type RatingDistribution } from "@hacktel/shared";
+import {
+  FeedbackInput,
+  OrganizerCheckInInput,
+  QuestionAnsweredInput,
+  QuestionInput,
+  parseTicketCode,
+  type Attendee,
+  type FeedbackSummary,
+  type OrganizerCheckInResponse,
+  type PublicAttendee,
+  type RatingDistribution,
+} from "@hacktel/shared";
 import { data } from "../data";
 import { HttpError, currentAttendee, parseJson, publicBaseUrl, requireAttendee, requireOrganizer } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
@@ -21,6 +32,60 @@ sessions.post("/:id/checkin", async (c) => {
   const reg = await data.checkIn(me.id, c.req.param("id"));
   if (!reg) throw new HttpError(404, "Session not found");
   return c.json({ registration: reg });
+});
+
+/** Called by an organizer scanning an attendee's ticket QR (or entering ID/e-mail). */
+sessions.post("/:id/checkin/attendee", async (c) => {
+  const me = await requireOrganizer(c);
+  const session = await sessionOr404(c.req.param("id"), me.eventId);
+  const body = await parseJson(c, OrganizerCheckInInput);
+  const parsed = parseTicketCode((body.ticket ?? body.attendeeId)!);
+
+  let attendee: Attendee | null = null;
+  if (parsed.kind === "invalid") {
+    throw new HttpError(400, "Invalid ticket QR code");
+  } else if (parsed.kind === "ticket") {
+    const event = (await data.listEvents()).find((e) => e.id === session.eventId);
+    if (!event || parsed.eventSlug.toLowerCase() !== event.slug.toLowerCase()) {
+      throw new HttpError(400, "Ticket belongs to a different event");
+    }
+    attendee = await data.getAttendeeById(parsed.attendeeId);
+  } else if (parsed.kind === "email") {
+    attendee = await data.getAttendeeByEmail(session.eventId, parsed.email);
+  } else {
+    attendee = await data.getAttendeeById(parsed.attendeeId);
+  }
+
+  if (!attendee || attendee.eventId !== session.eventId) {
+    throw new HttpError(404, "Attendee not found");
+  }
+
+  const alreadyCheckedIn = (await data.listRegistrations(attendee.id)).some(
+    (r) => r.sessionId === session.id && r.status === "checked_in",
+  );
+
+  const registration = await data.checkIn(attendee.id, session.id);
+  if (!registration) throw new HttpError(404, "Session not found");
+
+  const updatedSession = await data.getSession(session.id);
+  if (!updatedSession) throw new HttpError(404, "Session not found");
+
+  const publicAttendee: PublicAttendee = {
+    id: attendee.id,
+    name: attendee.name,
+    email: attendee.email,
+    company: attendee.company,
+    country: attendee.country,
+    isExternal: attendee.isExternal,
+    role: attendee.role,
+  };
+
+  return c.json({
+    registration,
+    attendee: publicAttendee,
+    alreadyCheckedIn,
+    session: updatedSession,
+  } satisfies OrganizerCheckInResponse);
 });
 
 sessions.get("/:id/feedback", async (c) => {

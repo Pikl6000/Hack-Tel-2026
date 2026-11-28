@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { I18nProvider } from "@/components/i18n";
 import { OfflineSupport } from "@/components/offline-support";
+import { getLocale } from "@/lib/i18n/server";
 import { Toaster } from "@/components/ui/sonner";
+// Inter ships with the app (fontsource, SIL OFL): no Google Fonts download at build time or offline.
+import "@fontsource-variable/inter/wght.css";
 import "./globals.css";
-
-const inter = Inter({ variable: "--font-inter", subsets: ["latin", "latin-ext"], weight: ["400", "500", "600", "700", "800"] });
 
 export const metadata: Metadata = {
   title: "Beyond the Agenda",
@@ -20,13 +21,16 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const locale = await getLocale();
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang={locale}>
       <body className="tf">
-        <OfflineSupport />
-        {children}
-        <Toaster position="top-center" />
+        <I18nProvider locale={locale}>
+          <OfflineSupport />
+          {children}
+          <Toaster position="top-center" />
+        </I18nProvider>
       </body>
     </html>
   );

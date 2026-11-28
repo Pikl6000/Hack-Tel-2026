@@ -8,6 +8,8 @@ import { HeroArt } from "@/components/tf/hero-art";
 import { trackKey } from "@/components/tf/track";
 import { Time, TimeRange, TzToggle } from "@/components/tz";
 import { cn } from "@/lib/utils";
+import { getT } from "@/lib/i18n/server";
+import type { Translator } from "@/lib/i18n";
 import { loadAnnouncements, loadEvent } from "@/lib/event-context";
 import { eventPhase, formatDate, formatIn, formatTime, getNowNext, minutesBetween } from "@hacktel/shared";
 import type { Announcement, SessionWithStats } from "@hacktel/shared";
@@ -18,6 +20,8 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
   const { slug } = await params;
   const { event, sessions, rooms, tracks, me, now, registrations, clockOverridden } = await loadEvent(slug);
   const announcements = await loadAnnouncements(slug);
+  const tr = await getT();
+  const { t, tn, locale } = tr;
   const phase = eventPhase(event, now);
   const base = `/e/${slug}`;
   const { current, next } = getNowNext(sessions, now);
@@ -40,83 +44,81 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
   const hero =
     phase === "before"
       ? {
-          eyebrow: `${formatDate(event.start, event.timezone)} · ${event.venue.name}`,
-          title: daysTo > 1 ? `In ${daysTo} days` : daysTo === 1 ? "Tomorrow" : "Today",
+          eyebrow: `${formatDate(event.start, event.timezone, locale)} · ${event.venue.name}`,
+          title: daysTo > 1 ? tn("home.inDays", daysTo) : daysTo === 1 ? t("home.tomorrow") : t("home.today"),
           sub: event.description || event.tagline,
-          cta: { label: "Build my agenda", href: `${base}/agenda` },
-          cta2: { label: "Practical info", href: `${base}/info` },
+          cta: { label: t("home.buildAgenda"), href: `${base}/agenda` },
+          cta2: { label: t("home.practicalInfo"), href: `${base}/info` },
         }
       : phase === "during"
         ? {
-            eyebrow: `${formatDate(now.toISOString(), event.timezone)} · ${formatTime(now.toISOString(), event.timezone)}`,
-            title: "Happening now",
+            eyebrow: `${formatDate(now.toISOString(), event.timezone, locale)} · ${formatTime(now.toISOString(), event.timezone)}`,
+            title: t("home.happeningNow"),
             sub: [
-              current.length > 0
-                ? `${current.length} ${current.length === 1 ? "session is" : "sessions are"} live right now.`
-                : "A short break — the next sessions start soon.",
+              current.length > 0 ? tn("home.liveCount", current.length) : t("home.shortBreak"),
               myNext
-                ? `Your next session starts at ${formatTime(myNext.start, event.timezone)} in ${roomById.get(myNext.roomId)?.name ?? "the venue"}.`
+                ? t("home.yourNext", { time: formatTime(myNext.start, event.timezone), room: roomById.get(myNext.roomId)?.name ?? t("home.theVenue") })
                 : "",
             ]
               .filter(Boolean)
               .join(" "),
-            cta: { label: "What’s on now", href: `${base}/now` },
-            cta2: me ? { label: "Open my day", href: `${base}/my` } : { label: "Full agenda", href: `${base}/agenda` },
+            cta: { label: t("home.whatsOn"), href: `${base}/now` },
+            cta2: me ? { label: t("home.openMyDay"), href: `${base}/my` } : { label: t("home.fullAgenda"), href: `${base}/agenda` },
           }
         : {
-            eyebrow: `${event.name} · ${formatDate(event.start, event.timezone)}`,
-            title: "Thank you for coming",
-            sub: "Photos from the day are up, and session feedback is open. Tell the speakers what worked.",
-            cta: { label: "See the photos", href: `${base}/gallery` },
-            cta2: me ? { label: "Rate my sessions", href: `${base}/my` } : { label: "Full agenda", href: `${base}/agenda` },
+            eyebrow: `${event.name} · ${formatDate(event.start, event.timezone, locale)}`,
+            title: t("home.thanks"),
+            sub: t("home.thanksSub"),
+            cta: { label: t("home.seePhotos"), href: `${base}/gallery` },
+            cta2: me ? { label: t("home.rateMine"), href: `${base}/my` } : { label: t("home.fullAgenda"), href: `${base}/agenda` },
           };
 
   // ---------- main list per phase ----------
   const list: { title: string; link: string; href: string; rows: Row[] } =
     phase === "during"
       ? {
-          title: "Now & next",
-          link: "All rooms",
+          title: t("home.nowNext"),
+          link: t("home.allRooms"),
           href: `${base}/now`,
           rows: [
-            ...current.filter((s) => s.type !== "break").map((s) => ({ s, live: true, sub: liveSub(s, where(s), statusById.get(s.id)) })),
+            ...current.filter((s) => s.type !== "break").map((s) => ({ s, live: true, sub: liveSub(tr, s, where(s), statusById.get(s.id)) })),
             ...next.map((s) => ({
               s,
-              when: `in ${formatIn(minutesBetween(now, new Date(s.start)))}`,
+              when: t("home.inTime", { time: formatIn(minutesBetween(now, new Date(s.start)), locale) }),
               sub: where(s),
             })),
           ].slice(0, 6),
         }
       : phase === "before"
         ? {
-            title: `First up on ${formatDate(event.start, event.timezone).replace(/\s\d{4}$/, "")}`,
-            link: "Full agenda",
+            title: t("home.firstUp", { date: formatDate(event.start, event.timezone, locale).replace(/\s\d{4}$/, "") }),
+            link: t("home.fullAgenda"),
             href: `${base}/agenda`,
             rows: sorted.slice(0, 5).map((s) => ({ s, sub: [where(s), s.trackId && trackById.get(s.trackId)?.name].filter(Boolean).join(" · ") })),
           }
         : {
-            title: me ? "Rate your sessions" : "Sessions to revisit",
-            link: me ? "My day" : "Full agenda",
+            title: me ? t("home.rateYours") : t("home.revisit"),
+            link: me ? t("home.myDay") : t("home.fullAgenda"),
             href: me ? `${base}/my` : `${base}/agenda`,
             rows: (me && registrations.length ? talks.filter(isMine) : talks.filter((s) => !s.plenary).slice(-5)).map((s) => ({
               s,
-              sub: `${where(s)} · ${me ? "Tap to rate" : "See the session"}`,
+              sub: `${where(s)} · ${me ? t("home.tapToRate") : t("home.seeSession")}`,
             })),
           };
 
   // ---------- desktop hero side card ----------
   const side = me
     ? {
-        kicker: "My day",
-        title: myUpcoming.length ? `${myUpcoming.length} ${myUpcoming.length === 1 ? "session" : "sessions"} ahead` : "Your agenda is empty",
+        kicker: t("home.myDay"),
+        title: myUpcoming.length ? tn("home.ahead", myUpcoming.length) : t("home.emptyAgenda"),
         rows: myUpcoming.slice(0, 4),
-        cta: { label: "Open my day", href: `${base}/my` },
+        cta: { label: t("home.openMyDay"), href: `${base}/my` },
       }
     : {
-        kicker: "Programme",
-        title: `${talks.length} sessions · ${tracks.length} tracks`,
+        kicker: t("home.programme"),
+        title: t("home.programmeSummary", { sessions: tn("home.sessions", talks.length), tracks: tn("home.tracks", tracks.length) }),
         rows: talks.filter((s) => Date.parse(s.end) > now.getTime()).slice(0, 4),
-        cta: { label: "Sign in to plan your day", href: `${base}/login` },
+        cta: { label: t("home.signInToPlan"), href: `${base}/login` },
       };
 
   return (
@@ -136,10 +138,10 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
             <h1 className="tf-hero__title max-w-[640px]">{hero.title}</h1>
             <p className="tf-hero__sub">{hero.sub}</p>
             {phase === "before" && (
-              <ul className="flex flex-wrap gap-2" aria-label="At a glance">
-                {[`${rooms.length} rooms`, `${tracks.length} tracks`, `${talks.length} sessions`].map((t) => (
-                  <li key={t} className="rounded-full border border-tf-line-strong px-3 py-1.5 text-[13px] font-semibold text-tf-text-2">
-                    {t}
+              <ul className="flex flex-wrap gap-2" aria-label={t("home.atAGlance")}>
+                {[tn("home.rooms", rooms.length), tn("home.tracks", tracks.length), tn("home.sessions", talks.length)].map((label) => (
+                  <li key={label} className="rounded-full border border-tf-line-strong px-3 py-1.5 text-[13px] font-semibold text-tf-text-2">
+                    {label}
                   </li>
                 ))}
               </ul>
@@ -193,8 +195,8 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
               </Link>
             </div>
             {list.rows.length === 0 ? (
-              <EmptyState icon={<Megaphone />} title="Nothing scheduled here yet">
-                Browse the full agenda and add the sessions you want to attend.
+              <EmptyState icon={<Megaphone />} title={t("home.nothingScheduled")}>
+                {t("home.nothingScheduledText")}
               </EmptyState>
             ) : (
               <ul className="overflow-hidden rounded-[16px] border border-tf-line bg-tf-surface">
@@ -205,6 +207,7 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
                       row={r}
                       mine={isMine(r.s)}
                       track={trackKey(r.s.trackId)}
+                      mineLabel={t("common.inMyAgenda")}
                     />
                   </li>
                 ))}
@@ -214,19 +217,19 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
 
           <aside className="tf-split__side flex flex-col gap-3 min-[900px]:gap-3.5" aria-labelledby="news-title">
             <h2 id="news-title" className="flex min-h-11 items-center text-[22px] leading-7 font-bold min-[900px]:text-[28px] min-[900px]:leading-[34px] min-[900px]:font-extrabold min-[900px]:tracking-[-0.02em]">
-              Announcements
+              {t("home.announcements")}
             </h2>
             {announcements.length === 0 ? (
-              <p className="tf-card text-sm text-tf-text-2">No announcements yet. Updates from the organizers will appear here.</p>
+              <p className="tf-card text-sm text-tf-text-2">{t("home.noAnnouncements")}</p>
             ) : (
-              announcements.slice(0, 4).map((a) => <AnnouncementCard key={a.id} a={a} tz={event.timezone} now={now} />)
+              announcements.slice(0, 4).map((a) => <AnnouncementCard key={a.id} a={a} tz={event.timezone} now={now} tr={tr} />)
             )}
             <div className="grid grid-cols-2 gap-2.5">
-              <QuickLink href={`${base}/info`} icon={<Info />} title="Practical info" sub="Rooms, Wi-Fi, travel" />
+              <QuickLink href={`${base}/info`} icon={<Info />} title={t("home.practicalInfo")} sub={t("home.infoSub")} />
               {me ? (
-                <QuickLink href={`${base}/my`} icon={<Ticket />} title="My ticket" sub="QR for the entrance" />
+                <QuickLink href={`${base}/my`} icon={<Ticket />} title={t("home.myTicket")} sub={t("home.ticketSub")} />
               ) : (
-                <QuickLink href={`${base}/speakers`} icon={<Users />} title="Speakers" sub="Who’s on stage" />
+                <QuickLink href={`${base}/speakers`} icon={<Users />} title={t("home.speakers")} sub={t("home.speakersSub")} />
               )}
             </div>
           </aside>
@@ -234,21 +237,21 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
 
         <div className="mt-10 flex flex-col items-start gap-3 border-t border-tf-line pt-6 min-[900px]:flex-row min-[900px]:flex-wrap min-[900px]:items-center min-[900px]:justify-between">
           <TzToggle at={event.start} />
-          <DemoClock day={event.start.slice(0, 10)} current={now.toISOString()} overridden={clockOverridden} timeZone={event.timezone} />
+          <DemoClock day={event.start.slice(0, 10)} current={now.toISOString()} overridden={clockOverridden} timeZone={event.timezone} canReset={me?.role === "organizer"} />
         </div>
       </div>
     </>
   );
 }
 
-function liveSub(s: SessionWithStats, where: string, status?: string) {
+function liveSub({ t }: Translator, s: SessionWithStats, where: string, status?: string) {
   if (s.plenary) return where;
-  if (status === "waitlist") return `${where} · You’re on the waitlist`;
-  if (s.stats.going >= s.stats.capacity) return `${where} · Full`;
-  return `${where} · ${s.stats.going}/${s.stats.capacity} seats`;
+  if (status === "waitlist") return `${where} · ${t("home.onWaitlist")}`;
+  if (s.stats.going >= s.stats.capacity) return `${where} · ${t("home.full")}`;
+  return `${where} · ${t("cap.seats", { going: s.stats.going, capacity: s.stats.capacity })}`;
 }
 
-function SessionRow({ href, row, mine, track }: { href: string; row: Row; mine: boolean; track: string }) {
+function SessionRow({ href, row, mine, track, mineLabel }: { href: string; row: Row; mine: boolean; track: string; mineLabel: string }) {
   const { s, live, when, sub } = row;
   return (
     <Link
@@ -273,15 +276,15 @@ function SessionRow({ href, row, mine, track }: { href: string; row: Row; mine: 
           <span aria-hidden className="tf-dot min-[900px]:hidden" data-track={track} />
           {sub}
         </span>
-        {mine && <span className="tf-badge tf-badge--mine tf-badge--pill mt-0.5 self-start min-[900px]:hidden">★ In my agenda</span>}
+        {mine && <span className="tf-badge tf-badge--mine tf-badge--pill mt-0.5 self-start min-[900px]:hidden">{mineLabel}</span>}
       </span>
-      {mine && <span className="tf-badge tf-badge--mine tf-badge--pill hidden min-[900px]:inline-flex">★ In my agenda</span>}
+      {mine && <span className="tf-badge tf-badge--mine tf-badge--pill hidden min-[900px]:inline-flex">{mineLabel}</span>}
       <ChevronRight aria-hidden className="mt-0.5 size-5 shrink-0 self-start text-tf-text-3 min-[900px]:self-center" />
     </Link>
   );
 }
 
-function AnnouncementCard({ a, tz, now }: { a: Announcement; tz: string; now: Date }) {
+function AnnouncementCard({ a, tz, now, tr }: { a: Announcement; tz: string; now: Date; tr: Translator }) {
   const important = a.level === "warning";
   const sameDay = formatDate(a.createdAt, tz) === formatDate(now.toISOString(), tz);
   return (
@@ -291,9 +294,9 @@ function AnnouncementCard({ a, tz, now }: { a: Announcement; tz: string; now: Da
       </span>
       <div className="tf-ann__body">
         <div className="tf-ann__head">
-          <span>{important ? "Important" : "Info"}</span>
+          <span>{important ? tr.t("home.important") : tr.t("home.info")}</span>
           <time dateTime={a.createdAt} className="tf-num">
-            {sameDay ? formatTime(a.createdAt, tz) : formatDate(a.createdAt, tz)}
+            {sameDay ? formatTime(a.createdAt, tz) : formatDate(a.createdAt, tz, tr.locale)}
           </time>
         </div>
         <p className="tf-ann__title">{a.message}</p>

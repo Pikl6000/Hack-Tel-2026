@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Search, Users, X } from "lucide-react";
+import { useT } from "@/components/i18n";
 import { EmptyState } from "@/components/tf/empty-state";
 import { initials, trackKey } from "@/components/tf/track";
 import { TimeRange } from "@/components/tz";
@@ -19,6 +21,8 @@ type Props = {
 /** Speakers list page: search, track chips, wrapping grid of speaker cards. */
 export function SpeakersView({ slug, speakers, sessions, tracks }: Props) {
   const [q, setQ] = useState("");
+  // `tx`, not `t`: this component already uses `t` for tracks in its loops.
+  const { t: tx, tn } = useT();
   const [track, setTrack] = useState<string | null>(null);
 
   const bySpeaker = useMemo(() => {
@@ -42,15 +46,15 @@ export function SpeakersView({ slug, speakers, sessions, tracks }: Props) {
         <div className="tf-container flex flex-col gap-4 py-6 min-[900px]:py-8">
           <div>
             <h1 className="text-[32px] leading-[38px] font-extrabold tracking-[-0.02em] min-[900px]:text-[40px] min-[900px]:leading-[46px]">
-              Speakers
+              {tx("speakers.title")}
             </h1>
             <p className="mt-1 text-[13px] font-medium text-tf-text-3">
-              {speakers.length} speakers · {tracks.length} tracks
+              {tn("speakers.count", speakers.length)} · {tn("agenda.tracks", tracks.length)}
             </p>
           </div>
           <div className="relative max-w-[480px]">
             <label htmlFor="speaker-search" className="sr-only">
-              Search speakers
+              {tx("speakers.search")}
             </label>
             <Search className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-tf-text-3" aria-hidden />
             <input
@@ -58,13 +62,13 @@ export function SpeakersView({ slug, speakers, sessions, tracks }: Props) {
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search speakers"
+              placeholder={tx("speakers.search")}
               className="h-12 w-full rounded-[12px] border-[1.5px] border-tf-line-strong bg-tf-surface pr-11 pl-11 text-[15px] text-tf-text placeholder:text-tf-text-3 focus-visible:border-tf-text"
             />
             {q && (
               <button
                 type="button"
-                aria-label="Clear search"
+                aria-label={tx("speakers.clear")}
                 onClick={() => setQ("")}
                 className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center text-tf-text-3"
               >
@@ -72,9 +76,9 @@ export function SpeakersView({ slug, speakers, sessions, tracks }: Props) {
               </button>
             )}
           </div>
-          <div className="tf-chips -mx-4 px-4 pb-1 min-[900px]:mx-0 min-[900px]:flex-wrap min-[900px]:px-0" role="group" aria-label="Filter by track">
+          <div className="tf-chips -mx-4 px-4 pb-1 min-[900px]:mx-0 min-[900px]:flex-wrap min-[900px]:px-0" role="group" aria-label={tx("speakers.filter")}>
             <button type="button" className="tf-chip" aria-pressed={!track} onClick={() => setTrack(null)}>
-              All tracks
+              {tx("agenda.allTracks")}
             </button>
             {tracks.map((t) => (
               <button
@@ -97,7 +101,7 @@ export function SpeakersView({ slug, speakers, sessions, tracks }: Props) {
         {visible.length === 0 ? (
           <EmptyState
             icon={<Users />}
-            title="No speakers match"
+            title={tx("speakers.none")}
             action={
               <button
                 type="button"
@@ -107,11 +111,11 @@ export function SpeakersView({ slug, speakers, sessions, tracks }: Props) {
                   setTrack(null);
                 }}
               >
-                Clear filters
+                {tx("speakers.clearFilters")}
               </button>
             }
           >
-            Try another name, company or track.
+            {tx("speakers.noneText")}
           </EmptyState>
         ) : (
           <ul className="flex flex-wrap gap-4">
@@ -124,9 +128,13 @@ export function SpeakersView({ slug, speakers, sessions, tracks }: Props) {
                     <span
                       aria-hidden
                       data-track={main}
-                      className="flex size-14 shrink-0 items-center justify-center rounded-full bg-tf-track-tint text-lg font-bold text-tf-track-text"
+                      className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-tf-track-tint text-lg font-bold text-tf-track-text"
                     >
-                      {initials(p.name)}
+                      {p.photoUrl ? (
+                        <Image src={p.photoUrl} alt="" width={56} height={56} unoptimized className="size-full object-cover" />
+                      ) : (
+                        initials(p.name)
+                      )}
                     </span>
                     <div className="min-w-0">
                       <h2 className="text-[17px] leading-[23px] font-bold tracking-[-0.01em]">{p.name}</h2>

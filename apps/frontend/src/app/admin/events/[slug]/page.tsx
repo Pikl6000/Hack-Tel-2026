@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, CalendarCog } from "lucide-react";
 import type { AdminEventResponse, PeopleResponse } from "@hacktel/shared";
 import { EventForm } from "@/components/admin/event-form";
 import { PeopleRoles } from "@/components/admin/people-roles";
@@ -31,6 +31,9 @@ export default async function AdminEventPage({ params }: { params: Promise<{ slu
           <h1 className="text-[32px] leading-[38px] font-extrabold tracking-[-0.02em]">{event.name}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link href={`/admin/events/${event.slug}/program`} className="tf-btn tf-btn--primary">
+            <CalendarCog aria-hidden /> Edit program
+          </Link>
           <Link href={`/e/${event.slug}`} className="tf-btn tf-btn--ghost">
             <ArrowUpRight aria-hidden /> Open event
           </Link>

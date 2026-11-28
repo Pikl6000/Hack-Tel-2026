@@ -1,9 +1,20 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import type { DataAdapter, NewPhoto, RegisterResult, SessionWithStats } from "./adapter";
+import type { DataAdapter, NewPhoto, RegisterResult, SessionWithStats, StoredMagicLink, StoredAuthSession, AuthMailLimits } from "./adapter";
 import { createSeed, type DbState, type StoredQuestion } from "./seed";
-import type { Admin, Attendee, AttendeeRole, EventConfig, Registration, Session } from "@hacktel/shared";
+import { getSeedPhotoBuffer } from "./seed-photos";
+import type {
+  Admin,
+  Attendee,
+  AttendeeRole,
+  EventConfig,
+  Registration,
+  Room,
+  Session,
+  Speaker,
+  Track,
+} from "@hacktel/shared";
 
 const id = (prefix: string) => `${prefix}-${randomBytes(6).toString("hex")}`;
 const overlaps = (a: Session, b: Session) => a.start < b.end && b.start < a.end;
@@ -21,10 +32,13 @@ function toQuestion({ voterIds, ...question }: StoredQuestion) {
  * GraphStore (SharePoint) is the real persistence.
  */
 export class MockStore implements DataAdapter {
-  private db: DbState;
+  private db: DbState & { magicLinks?: StoredMagicLink[]; authSessions?: StoredAuthSession[] };
   private dir: string;
   private file: string;
   private persistable = true;
+  private photoBlobs = new Map<string, Buffer>();
+
+  private authMailWindow?: { count: number; emails: Map<string, number> };
 
   constructor(dataDir: string) {
     this.dir = dataDir;
@@ -45,8 +59,24 @@ export class MockStore implements DataAdapter {
     }
     const seed = createSeed();
     this.db = seed;
+    this.hydrateSeedPhotos();
     this.save();
     return seed;
+  }
+
+  private hydrateSeedPhotos() {
+    for (const photo of this.db.photos) {
+      const buf = getSeedPhotoBuffer(photo.id);
+      if (!buf) continue;
+      this.photoBlobs.set(photo.id, buf);
+      if (!this.persistable) continue;
+      try {
+        fs.mkdirSync(path.join(this.dir, "photos"), { recursive: true });
+        fs.writeFileSync(path.join(this.dir, "photos", photo.id), buf);
+      } catch {
+        /* in-memory only */
+      }
+    }
   }
 
   private save() {
@@ -62,7 +92,24 @@ export class MockStore implements DataAdapter {
 
   /** Dev helper: wipe everything back to the seed. */
   reset() {
+    this.photoBlobs.clear();
+    try {
+      const photosDir = path.join(this.dir, "photos");
+      if (fs.existsSync(photosDir)) {
+        for (const entry of fs.readdirSync(photosDir)) {
+          const target = path.join(photosDir, entry);
+          try {
+            fs.unlinkSync(target);
+          } catch {
+            fs.rmSync(target, { force: true, recursive: true });
+          }
+        }
+      }
+    } catch {
+      /* ignore cleanup errors on read-only fs */
+    }
     this.db = createSeed();
+    this.hydrateSeedPhotos();
     this.save();
   }
 
@@ -117,7 +164,8 @@ export class MockStore implements DataAdapter {
   /* ---------- Attendees ---------- */
 
   async getAttendeeById(attendeeId: string) {
-    return this.db.attendees.find((a) => a.id === attendeeId) ?? null;
+    const idLower = attendeeId.toLowerCase();
+    return this.db.attendees.find((a) => a.id.toLowerCase() === idLower) ?? null;
   }
   async getAttendeeByEmail(eventId: string, email: string) {
     const e = email.toLowerCase();
@@ -188,10 +236,11 @@ export class MockStore implements DataAdapter {
       // Walk-in (or plenary session): record attendance anyway
       reg = { id: id("reg"), attendeeId, sessionId, status: "checked_in", createdAt: new Date().toISOString() };
       this.db.registrations.push(reg);
-    } else {
+      this.save();
+    } else if (reg.status !== "checked_in") {
       reg.status = "checked_in";
+      this.save();
     }
-    this.save();
     return reg;
   }
 
@@ -285,8 +334,6 @@ export class MockStore implements DataAdapter {
     return photo;
   }
 
-  private photoBlobs = new Map<string, Buffer>();
-
   async getPhotoFile(photoId: string) {
     const photo = this.db.photos.find((p) => p.id === photoId);
     if (!photo) return null;
@@ -294,11 +341,13 @@ export class MockStore implements DataAdapter {
     if (!data) {
       try {
         data = fs.readFileSync(path.join(this.dir, "photos", photoId));
+        this.photoBlobs.set(photoId, data);
       } catch {
-        return null;
+        data = getSeedPhotoBuffer(photoId);
+        if (data) this.photoBlobs.set(photoId, data);
       }
     }
-    return { photo, data };
+    return data ? { photo, data } : null;
   }
 
   async deletePhoto(photoId: string, eventId: string) {
@@ -307,7 +356,7 @@ export class MockStore implements DataAdapter {
     if (this.db.photos.length === before) return false;
     this.photoBlobs.delete(photoId);
     try {
-      fs.rmSync(path.join(this.dir, "photos", photoId), { force: true });
+      fs.unlinkSync(path.join(this.dir, "photos", photoId));
     } catch {
       /* in-memory only */
     }
@@ -391,4 +440,152 @@ export class MockStore implements DataAdapter {
     this.save();
     return attendee;
   }
+
+  /* ---------- Program editor ---------- */
+
+  /** Moves waitlisted people to "going" (first come, first served) while seats are free. */
+  private fillFromWaitlist(session: Session) {
+    const { capacity } = this.withStats(session).stats;
+    let { going } = this.withStats(session).stats;
+    const waiting = this.db.registrations
+      .filter((r) => r.sessionId === session.id && r.status === "waitlist")
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    let changed = false;
+    for (const r of waiting) {
+      if (going >= capacity) break;
+      r.status = "going";
+      going++;
+      changed = true;
+    }
+    if (changed) this.save();
+  }
+
+  /** Replaces the editable fields of an item in `list`, keeping id and eventId. */
+  private replaceIn<T extends { id: string; eventId: string }>(list: T[], itemId: string, input: Omit<T, "id" | "eventId">) {
+    const i = list.findIndex((x) => x.id === itemId);
+    if (i === -1) return null;
+    list[i] = { ...input, id: list[i].id, eventId: list[i].eventId } as T;
+    this.save();
+    return list[i];
+  }
+
+  private removeFrom<K extends "rooms" | "tracks" | "speakers">(key: K, itemId: string) {
+    const list = this.db[key] as { id: string }[];
+    const i = list.findIndex((x) => x.id === itemId);
+    if (i === -1) return false;
+    list.splice(i, 1);
+    this.save();
+    return true;
+  }
+
+  async createRoom(input: Omit<Room, "id">) {
+    const room: Room = { ...input, id: id("r") };
+    this.db.rooms.push(room);
+    this.save();
+    return room;
+  }
+  async updateRoom(roomId: string, input: Omit<Room, "id" | "eventId">) {
+    const room = this.replaceIn(this.db.rooms, roomId, input);
+    // A bigger room frees seats in sessions that use its capacity.
+    if (room) this.db.sessions.filter((s) => s.roomId === roomId).forEach((s) => this.fillFromWaitlist(s));
+    return room;
+  }
+  async deleteRoom(roomId: string) {
+    return this.removeFrom("rooms", roomId);
+  }
+
+  async createTrack(input: Omit<Track, "id">) {
+    const track: Track = { ...input, id: id("tr") };
+    this.db.tracks.push(track);
+    this.save();
+    return track;
+  }
+  async updateTrack(trackId: string, input: Omit<Track, "id" | "eventId">) {
+    return this.replaceIn(this.db.tracks, trackId, input);
+  }
+  async deleteTrack(trackId: string) {
+    return this.removeFrom("tracks", trackId);
+  }
+
+  async createSpeaker(input: Omit<Speaker, "id">) {
+    const speaker: Speaker = { ...input, id: id("sp") };
+    this.db.speakers.push(speaker);
+    this.save();
+    return speaker;
+  }
+  async updateSpeaker(speakerId: string, input: Omit<Speaker, "id" | "eventId">) {
+    return this.replaceIn(this.db.speakers, speakerId, input);
+  }
+  async deleteSpeaker(speakerId: string) {
+    return this.removeFrom("speakers", speakerId);
+  }
+
+  async createSession(input: Omit<Session, "id">) {
+    const session: Session = { ...input, id: id("s") };
+    this.db.sessions.push(session);
+    this.save();
+    return this.withStats(session);
+  }
+  async updateSession(sessionId: string, input: Omit<Session, "id" | "eventId">) {
+    const session = this.replaceIn(this.db.sessions, sessionId, input);
+    if (!session) return null;
+    this.fillFromWaitlist(session);
+    return this.withStats(session);
+  }
+  async deleteSession(sessionId: string) {
+    const before = this.db.sessions.length;
+    this.db.sessions = this.db.sessions.filter((s) => s.id !== sessionId);
+    if (this.db.sessions.length === before) return false;
+    this.db.registrations = this.db.registrations.filter((r) => r.sessionId !== sessionId);
+    this.db.questions = this.db.questions.filter((q) => q.sessionId !== sessionId);
+    this.db.feedback = this.db.feedback.filter((f) => f.sessionId !== sessionId);
+    this.db.photos = this.db.photos.map((p) => (p.sessionId === sessionId ? { ...p, sessionId: undefined } : p));
+    this.save();
+    return true;
+  }
+  async reserveAuthMail(emailHash: string, limits: AuthMailLimits) {
+    if (!this.authMailWindow) {
+      const window = { count: 0, emails: new Map<string, number>() };
+      this.authMailWindow = window;
+      // Infrastructure timer, independent of the caller-controlled demo clock.
+      // MockStore is a single-process adapter; shared deployments need shared admission.
+      setTimeout(() => {
+        if (this.authMailWindow === window) this.authMailWindow = undefined;
+      }, limits.windowMs).unref?.();
+    }
+    const window = this.authMailWindow;
+    const used = window.emails.get(emailHash) ?? 0;
+    if (window.count >= limits.total || used >= limits.perEmail) return false;
+    window.count++;
+    window.emails.set(emailHash, used + 1);
+    return true;
+  }
+  async storeMagicLink(link: StoredMagicLink, now: number) {
+    this.db.magicLinks = [...(this.db.magicLinks ?? []).filter((l) => l.expiresAt > now), link];
+    this.save();
+  }
+  async consumeMagicLink(hash: string, now: number) {
+    // No await between lookup and marking as used: concurrent requests cannot consume it twice.
+    const link = this.db.magicLinks?.find((l) => l.hash === hash && !l.used && l.expiresAt > now);
+    if (!link) return null;
+    link.used = true;
+    this.save();
+    return link;
+  }
+  async deleteMagicLink(hash: string) {
+    this.db.magicLinks = (this.db.magicLinks ?? []).filter((l) => l.hash !== hash);
+    this.save();
+  }
+  async createAuthSession(session: StoredAuthSession, now: number) {
+    this.db.authSessions = [...(this.db.authSessions ?? []).filter((s) => s.expiresAt > now), session];
+    this.save();
+  }
+  async getAuthSession(hash: string, now: number) {
+    return this.db.authSessions?.find((s) => s.hash === hash && s.expiresAt > now) ?? null;
+  }
+  async deleteAuthSession(hash: string) {
+    this.db.authSessions = (this.db.authSessions ?? []).filter((s) => s.hash !== hash);
+    this.save();
+  }
+
 }

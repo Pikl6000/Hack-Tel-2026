@@ -1,6 +1,10 @@
+"use client";
+
+import Image from "next/image";
 import Link from "next/link";
 import { AlertTriangle, Clock, MapPin } from "lucide-react";
 import { CapacityBar } from "@/components/capacity-bar";
+import { useT } from "@/components/i18n";
 import { RegisterButton } from "@/components/register-button";
 import { TimeRange } from "@/components/tz";
 import { cn } from "@/lib/utils";
@@ -41,6 +45,7 @@ export function SessionCard({
   showCapacity?: boolean;
   className?: string;
 }) {
+  const { t } = useT();
   const mine = !!status && status !== "waitlist";
   return (
     <article
@@ -51,9 +56,9 @@ export function SessionCard({
         {live && <LivePill />}
         <TypeBadge type={s.type} />
         {track && <TrackBadge trackId={track.id} name={track.name} />}
-        {s.plenary && <span className="tf-badge">Everyone</span>}
+        {s.plenary && <span className="tf-badge">{t("card.everyone")}</span>}
         {mine && !register && <span className="tf-badge tf-badge--mine">★ In my agenda</span>}
-        {status === "waitlist" && !register && <span className="tf-badge tf-badge--wait">On waitlist</span>}
+        {status === "waitlist" && !register && <span className="tf-badge tf-badge--wait">{t("card.onWaitlist")}</span>}
       </div>
       <Link href={`/e/${slug}/sessions/${s.id}`} className="tf-session__title hover:underline">
         {s.title}
@@ -76,7 +81,11 @@ export function SessionCard({
           <span className="flex" aria-hidden>
             {speakers.slice(0, 3).map((p) => (
               <span key={p.id} className="tf-avatar">
-                {initials(p.name)}
+                {p.photoUrl ? (
+                  <Image src={p.photoUrl} alt="" width={28} height={28} unoptimized className="size-full object-cover" />
+                ) : (
+                  initials(p.name)
+                )}
               </span>
             ))}
           </span>
@@ -88,7 +97,7 @@ export function SessionCard({
         <div className="tf-conflict" role="status">
           <AlertTriangle aria-hidden />
           <span>
-            <strong>Overlaps with ‘{conflict}’.</strong> Adding this keeps both — pick one later in My day.
+            <strong>{t("card.overlaps", { title: conflict })}</strong> {t("card.overlapsText")}
           </span>
         </div>
       )}

@@ -3,7 +3,7 @@
  * createSeed() the MockStore uses, so the JSON store and Postgres start with
  * identical TECH FORWARD data.
  *
- *   npm run db:seed-sql        (node >= 22.6, runs this .ts file directly)
+ *   npm run db:seed-sql        (runs this .ts file with tsx)
  *
  * Adds what seed.ts does not have yet: new event fields, floors + map features
  * on real floor plans (db/seed/files/floorplans), bookingRequired on workshops,

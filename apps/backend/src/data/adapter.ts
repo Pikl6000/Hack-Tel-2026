@@ -88,4 +88,35 @@ export interface DataAdapter {
   updateEvent(eventId: string, patch: Partial<Omit<EventConfig, "id" | "slug">>): Promise<EventConfig | null>;
   listAttendees(eventId: string): Promise<Attendee[]>;
   setAttendeeRole(attendeeId: string, role: AttendeeRole): Promise<Attendee | null>;
+
+  // Program editor. Updates replace all editable fields; null / false = not found.
+  createRoom(input: Omit<Room, "id">): Promise<Room>;
+  updateRoom(roomId: string, input: Omit<Room, "id" | "eventId">): Promise<Room | null>;
+  deleteRoom(roomId: string): Promise<boolean>;
+  createTrack(input: Omit<Track, "id">): Promise<Track>;
+  updateTrack(trackId: string, input: Omit<Track, "id" | "eventId">): Promise<Track | null>;
+  deleteTrack(trackId: string): Promise<boolean>;
+  createSpeaker(input: Omit<Speaker, "id">): Promise<Speaker>;
+  updateSpeaker(speakerId: string, input: Omit<Speaker, "id" | "eventId">): Promise<Speaker | null>;
+  deleteSpeaker(speakerId: string): Promise<boolean>;
+  createSession(input: Omit<Session, "id">): Promise<SessionWithStats>;
+  updateSession(sessionId: string, input: Omit<Session, "id" | "eventId">): Promise<SessionWithStats | null>;
+  /** Also removes the session's registrations, questions and feedback; its photos stay in the event gallery. */
+  deleteSession(sessionId: string): Promise<boolean>;
+  // E-mail authentication; admission and consumption must be atomic.
+  reserveAuthMail(emailHash: string, limits: AuthMailLimits): Promise<boolean>;
+  storeMagicLink(link: StoredMagicLink, now: number): Promise<void>;
+  consumeMagicLink(hash: string, now: number): Promise<StoredMagicLink | null>;
+  deleteMagicLink(hash: string): Promise<void>;
+  createAuthSession(session: StoredAuthSession, now: number): Promise<void>;
+  getAuthSession(hash: string, now: number): Promise<AuthIdentity | null>;
+  deleteAuthSession(hash: string): Promise<void>;
+
 }
+
+/** Authentication credentials are independent of QR/calendar tokens. Only hashes are stored. */
+export type AuthIdentity = { kind: "attendee" | "admin"; id: string };
+export type StoredMagicLink = AuthIdentity & { hash: string; expiresAt: number; next: string; used?: boolean };
+export type StoredAuthSession = AuthIdentity & { hash: string; expiresAt: number };
+
+export type AuthMailLimits = { perEmail: number; total: number; windowMs: number };
