@@ -29,7 +29,8 @@ async function login(email: string, name = email.split("@")[0]) {
     eventId: event.id, email, name, country: "Slovakia", isExternal: true, role: "attendee",
   });
   const token = newToken();
-  await data.createAuthSession({ kind: "attendee", id: person.id, hash: hashToken(token), expiresAt: Date.now() + 86400_000 });
+  const now = process.env.DEMO_NOW ? Date.parse(process.env.DEMO_NOW) : Date.now();
+  await data.createAuthSession({ kind: "attendee", id: person.id, hash: hashToken(token), expiresAt: now + 86400_000 }, now);
   return `ba_session=${token}`;
 }
 

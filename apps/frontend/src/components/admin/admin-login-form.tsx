@@ -6,7 +6,7 @@ import { LogIn } from "lucide-react";
 import { Field, inputClass } from "./fields";
 
 export function AdminLoginForm({ next }: { next: string }) {
-  const [sentTo, setSentTo] = useState("");
+  const [sentTo, setSentTo] = useState<{ email: string; minutes: number } | null>(null);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -20,7 +20,7 @@ export function AdminLoginForm({ next }: { next: string }) {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error);
-      setSentTo(addr.trim());
+      setSentTo({ email: addr.trim(), minutes: body.expiresInMinutes });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Sign-in failed");
     } finally {
@@ -31,8 +31,8 @@ export function AdminLoginForm({ next }: { next: string }) {
   if (sentTo) return (
     <div className="flex flex-col gap-4" role="status">
       <h2 className="text-xl font-bold">Check your e-mail</h2>
-      <p className="break-words text-tf-text-2">We sent a sign-in link to <strong>{sentTo}</strong>. It expires in 15 minutes and works once.</p>
-      <button type="button" className="tf-btn tf-btn--secondary" onClick={() => setSentTo("")}>Try again or use another e-mail</button>
+      <p className="break-words text-tf-text-2">We sent a sign-in link to <strong>{sentTo.email}</strong>. It expires in {sentTo.minutes} minutes and works once.</p>
+      <button type="button" className="tf-btn tf-btn--secondary" onClick={() => setSentTo(null)}>Try again or use another e-mail</button>
     </div>
   );
 

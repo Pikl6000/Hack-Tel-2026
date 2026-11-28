@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import type { DataAdapter, NewPhoto, RegisterResult, SessionWithStats, StoredMagicLink, StoredAuthSession } from "./adapter";
+import type { DataAdapter, NewPhoto, RegisterResult, SessionWithStats, StoredMagicLink, StoredAuthSession, AuthMailLimits } from "./adapter";
 import { createSeed, type DbState, type StoredQuestion } from "./seed";
 import type { Admin, Attendee, AttendeeRole, EventConfig, Registration, Room, Session, Speaker, Track } from "@hacktel/shared";
 
@@ -25,6 +25,7 @@ export class MockStore implements DataAdapter {
   private dir: string;
   private file: string;
   private persistable = true;
+  private authMailWindow?: { count: number; emails: Map<string, number> };
 
   constructor(dataDir: string) {
     this.dir = dataDir;
@@ -494,12 +495,26 @@ export class MockStore implements DataAdapter {
     this.save();
     return true;
   }
-  async storeMagicLink(link: StoredMagicLink) {
-    const active = (this.db.magicLinks ?? []).filter((l) => l.expiresAt > link.expiresAt - 15 * 60_000);
-    if (active.filter((l) => l.kind === link.kind && l.id === link.id).length >= 3) return false;
-    this.db.magicLinks = [...active, link];
-    this.save();
+  async reserveAuthMail(emailHash: string, limits: AuthMailLimits) {
+    if (!this.authMailWindow) {
+      const window = { count: 0, emails: new Map<string, number>() };
+      this.authMailWindow = window;
+      // Infrastructure timer, independent of the caller-controlled demo clock.
+      // MockStore is a single-process adapter; shared deployments need shared admission.
+      setTimeout(() => {
+        if (this.authMailWindow === window) this.authMailWindow = undefined;
+      }, limits.windowMs).unref?.();
+    }
+    const window = this.authMailWindow;
+    const used = window.emails.get(emailHash) ?? 0;
+    if (window.count >= limits.total || used >= limits.perEmail) return false;
+    window.count++;
+    window.emails.set(emailHash, used + 1);
     return true;
+  }
+  async storeMagicLink(link: StoredMagicLink, now: number) {
+    this.db.magicLinks = [...(this.db.magicLinks ?? []).filter((l) => l.expiresAt > now), link];
+    this.save();
   }
   async consumeMagicLink(hash: string, now: number) {
     // No await between lookup and marking as used: concurrent requests cannot consume it twice.
@@ -513,8 +528,8 @@ export class MockStore implements DataAdapter {
     this.db.magicLinks = (this.db.magicLinks ?? []).filter((l) => l.hash !== hash);
     this.save();
   }
-  async createAuthSession(session: StoredAuthSession) {
-    this.db.authSessions = [...(this.db.authSessions ?? []).filter((s) => s.expiresAt > session.expiresAt - 14 * 86400_000), session];
+  async createAuthSession(session: StoredAuthSession, now: number) {
+    this.db.authSessions = [...(this.db.authSessions ?? []).filter((s) => s.expiresAt > now), session];
     this.save();
   }
   async getAuthSession(hash: string, now: number) {

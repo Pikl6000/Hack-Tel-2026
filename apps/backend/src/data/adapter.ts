@@ -103,11 +103,12 @@ export interface DataAdapter {
   updateSession(sessionId: string, input: Omit<Session, "id" | "eventId">): Promise<SessionWithStats | null>;
   /** Also removes the session's registrations, questions and feedback; its photos stay in the event gallery. */
   deleteSession(sessionId: string): Promise<boolean>;
-  // E-mail authentication; consumption must be atomic.
-  storeMagicLink(link: StoredMagicLink): Promise<boolean>;
+  // E-mail authentication; admission and consumption must be atomic.
+  reserveAuthMail(emailHash: string, limits: AuthMailLimits): Promise<boolean>;
+  storeMagicLink(link: StoredMagicLink, now: number): Promise<void>;
   consumeMagicLink(hash: string, now: number): Promise<StoredMagicLink | null>;
   deleteMagicLink(hash: string): Promise<void>;
-  createAuthSession(session: StoredAuthSession): Promise<void>;
+  createAuthSession(session: StoredAuthSession, now: number): Promise<void>;
   getAuthSession(hash: string, now: number): Promise<AuthIdentity | null>;
   deleteAuthSession(hash: string): Promise<void>;
 
@@ -117,3 +118,5 @@ export interface DataAdapter {
 export type AuthIdentity = { kind: "attendee" | "admin"; id: string };
 export type StoredMagicLink = AuthIdentity & { hash: string; expiresAt: number; next: string; used?: boolean };
 export type StoredAuthSession = AuthIdentity & { hash: string; expiresAt: number };
+
+export type AuthMailLimits = { perEmail: number; total: number; windowMs: number };

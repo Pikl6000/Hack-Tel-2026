@@ -1,9 +1,9 @@
 import { Hono } from "hono";
-import { MagicLinkLoginInput, MagicLinkVerifyInput } from "@hacktel/shared";
+import { MagicLinkLoginInput, MagicLinkVerifyInput, type MagicLinkVerifiedResponse } from "@hacktel/shared";
 import { data } from "../data";
 import { HttpError, SESSION_COOKIE, currentAttendee, eventOr404, parseJson, toMe, getNow } from "../lib/http";
 
-import { endSession, issueSession, requestMagicLink, safeNext } from "../lib/magic-link";
+import { endSession, issueSession, requestMagicLink, safeNext, reserveSignInMail, requireSignInConfirmation } from "../lib/magic-link";
 import { hashToken } from "../lib/tokens";
 
 export const INTERNAL_DOMAIN = "techforward.example";
@@ -12,6 +12,7 @@ export const auth = new Hono();
 
 auth.post("/login", async (c) => {
   const { email, name, country, eventSlug, next } = await parseJson(c, MagicLinkLoginInput);
+  await reserveSignInMail(email);
   const event = eventSlug ? await eventOr404(eventSlug) : (await data.listEvents())[0];
   if (!event) throw new HttpError(404, "Event not found");
   let attendee = await data.getAttendeeByEmail(event.id, email);
@@ -31,6 +32,7 @@ auth.post("/login", async (c) => {
 });
 
 auth.post("/verify", async (c) => {
+  requireSignInConfirmation(c);
   const { token } = await parseJson(c, MagicLinkVerifyInput);
   const link = await data.consumeMagicLink(hashToken(token), getNow(c).now.getTime());
   if (!link) throw new HttpError(401, "This sign-in link has expired or has already been used. Request a new link.");
@@ -39,7 +41,7 @@ auth.post("/verify", async (c) => {
     : (await data.listAdmins()).find((a) => a.id === link.id);
   if (!exists) throw new HttpError(401, "This account is no longer available.");
   await issueSession(c, link);
-  return c.json({ next: safeNext(link.next, link.kind === "admin" ? "/admin" : "/", link.kind === "admin") });
+  return c.json({ next: safeNext(link.next, link.kind === "admin" ? "/admin" : "/", link.kind === "admin") } satisfies MagicLinkVerifiedResponse);
 });
 
 auth.post("/logout", (c) => endSession(c, SESSION_COOKIE));

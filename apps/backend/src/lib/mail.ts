@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { HttpError } from "./http";
+import { MAGIC_LINK_MINUTES } from "./auth-config";
 
 export async function sendSignInMail(to: string, url: string) {
   const host = process.env.SMTP_HOST;
@@ -20,7 +21,7 @@ export async function sendSignInMail(to: string, url: string) {
       from,
       to,
       subject: "Your sign-in link · Beyond the Agenda",
-      text: `Sign in to Beyond the Agenda:\n\n${url}\n\nThis link expires in 15 minutes and works once. Open it and confirm sign-in.\nIf you did not request it, ignore this e-mail.`,
+      text: `Sign in to Beyond the Agenda:\n\n${url}\n\nThis link expires in ${MAGIC_LINK_MINUTES} minutes and works once. Open it and confirm sign-in.\nIf you did not request it, ignore this e-mail.`,
     });
   } catch {
     // SMTP errors can contain credentials or message contents; never log them.

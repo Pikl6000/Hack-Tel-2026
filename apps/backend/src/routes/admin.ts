@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { AdminCreateInput, AdminMagicLinkLoginInput, EventInput, EventUpdateInput, PersonInput, RoleInput } from "@hacktel/shared";
 import { adminsReady, data } from "../data";
 import { ADMIN_COOKIE, HttpError, currentAdmin, eventOr404, parseJson, requireAdmin, toAdminMe, toPerson } from "../lib/http";
-import { endSession, requestMagicLink, safeNext } from "../lib/magic-link";
+import { endSession, requestMagicLink, safeNext, reserveSignInMail } from "../lib/magic-link";
 import { INTERNAL_DOMAIN } from "./auth";
 
 /**
@@ -23,6 +23,7 @@ admin.use("*", async (_c, next) => {
 /** Platform admins also prove ownership of their e-mail address. */
 admin.post("/login", async (c) => {
   const { email, next } = await parseJson(c, AdminMagicLinkLoginInput);
+  await reserveSignInMail(email);
   const found = await data.getAdminByEmail(email);
   if (!found) throw new HttpError(403, "This e-mail is not a platform admin");
   return requestMagicLink(c, { kind: "admin", id: found.id }, email, safeNext(next, "/admin", true));

@@ -19,6 +19,8 @@ services:
       SMTP_REQUIRE_TLS: ${SMTP_REQUIRE_TLS:-true}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      AUTH_MAIL_EMAIL_LIMIT: ${AUTH_MAIL_EMAIL_LIMIT:-20}
+      AUTH_MAIL_GLOBAL_LIMIT: ${AUTH_MAIL_GLOBAL_LIMIT:-300}
       # DEMO_NOW: 2027-05-12T10:40:00+02:00
     volumes:
       - backend-data:/data

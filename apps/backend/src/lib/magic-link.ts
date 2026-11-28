@@ -7,8 +7,22 @@ import { ADMIN_COOKIE, HttpError, SESSION_COOKIE, getNow } from "./http";
 import { sendSignInMail } from "./mail";
 import { hashToken, newToken } from "./tokens";
 
-const MINUTES = 15;
-const SESSION_SECONDS = 14 * 86400;
+import { AUTH_SESSION_SECONDS, MAGIC_LINK_MINUTES, MAGIC_LINK_TTL_MS, authMailLimits, signInBaseUrl } from "./auth-config";
+
+/** Reserve before attendee lookup/creation: rotating addresses/events cannot bypass the global ceiling. */
+export async function reserveSignInMail(email: string) {
+  if (!await data.reserveAuthMail(hashToken(email.trim().toLowerCase()), authMailLimits())) {
+    throw new HttpError(429, "Too many sign-in requests. Please try again later.");
+  }
+}
+
+export function requireSignInConfirmation(c: Context) {
+  const origin = c.req.header("origin");
+  if (c.req.header("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json" ||
+      c.req.header("sec-fetch-site") === "cross-site" || (origin && origin !== signInBaseUrl().origin)) {
+    throw new HttpError(403, "Confirm sign-in from the event website.");
+  }
+}
 
 export function safeNext(raw: string | undefined, fallback: string, admin = false) {
   if (!raw || /[\\\x00-\x20\x7f]/.test(raw) || !raw.startsWith("/") || raw.startsWith("//")) return fallback;
@@ -18,31 +32,28 @@ export function safeNext(raw: string | undefined, fallback: string, admin = fals
 
 export async function requestMagicLink(c: Context, identity: AuthIdentity, email: string, next: string) {
   // Use configured frontend origin, never attacker-supplied Host/forwarding headers.
-  const base = new URL(process.env.FRONTEND_URL ?? "http://localhost:3000");
-  if (!["http:", "https:"].includes(base.protocol) || base.username || base.password) {
-    throw new HttpError(503, "E-mail sign-in is not configured. Contact the organizer.");
-  }
+  const base = signInBaseUrl();
   const token = newToken();
   const hash = hashToken(token);
   const url = new URL("/auth/verify", base);
   url.hash = new URLSearchParams({ token }).toString();
-  if (!await data.storeMagicLink({ ...identity, hash, next, expiresAt: getNow(c).now.getTime() + MINUTES * 60_000 })) {
-    throw new HttpError(429, "Too many sign-in e-mails. Please wait 15 minutes before trying again.");
-  }
+  const now = getNow(c).now.getTime();
+  await data.storeMagicLink({ ...identity, hash, next, expiresAt: now + MAGIC_LINK_TTL_MS }, now);
   try {
     await sendSignInMail(email, url.toString());
   } catch (error) {
     await data.deleteMagicLink(hash);
     throw error;
   }
-  return c.json({ sent: true, expiresInMinutes: MINUTES } satisfies MagicLinkSentResponse, 202);
+  return c.json({ sent: true, expiresInMinutes: MAGIC_LINK_MINUTES } satisfies MagicLinkSentResponse, 202);
 }
 
 export async function issueSession(c: Context, identity: AuthIdentity) {
   const token = newToken();
-  await data.createAuthSession({ kind: identity.kind, id: identity.id, hash: hashToken(token), expiresAt: getNow(c).now.getTime() + SESSION_SECONDS * 1000 });
+  const now = getNow(c).now.getTime();
+  await data.createAuthSession({ kind: identity.kind, id: identity.id, hash: hashToken(token), expiresAt: now + AUTH_SESSION_SECONDS * 1000 }, now);
   setCookie(c, identity.kind === "admin" ? ADMIN_COOKIE : SESSION_COOKIE, token, {
-    httpOnly: true, sameSite: "Lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: SESSION_SECONDS,
+    httpOnly: true, sameSite: "Lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: AUTH_SESSION_SECONDS,
   });
 }
 

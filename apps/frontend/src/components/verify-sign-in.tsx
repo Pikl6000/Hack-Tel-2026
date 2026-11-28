@@ -40,7 +40,7 @@ export function VerifySignIn() {
 
   return <div className="flex flex-col gap-4">
     <h1 className="text-2xl font-bold">Confirm sign-in</h1>
-    <p className="text-tf-text-2">Continue only if you requested this sign-in e-mail. Your link works once and expires after 15 minutes.</p>
+    <p className="text-tf-text-2">Continue only if you requested this sign-in e-mail. Your private link works once.</p>
     {error && <p role="alert" className="text-tf-text">{error}</p>}
     {token && <button className="tf-btn tf-btn--primary tf-btn--lg tf-btn--block" disabled={busy} onClick={confirm}>{busy ? "Signing in…" : "Confirm sign-in"}</button>}
     <Link href="/" className="tf-btn tf-btn--secondary">Back to events</Link>

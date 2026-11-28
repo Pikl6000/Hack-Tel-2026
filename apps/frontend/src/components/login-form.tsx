@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Info, Mail } from "lucide-react";
 
 export function LoginForm({ next, slug }: { next: string; slug: string }) {
-  const [sentTo, setSentTo] = useState("");
+  const [sentTo, setSentTo] = useState<{ email: string; minutes: number } | null>(null);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [needsName, setNeedsName] = useState(false);
@@ -27,7 +27,7 @@ export function LoginForm({ next, slug }: { next: string; slug: string }) {
         return;
       }
       if (!res.ok) throw new Error(body.error);
-      setSentTo(email.trim());
+      setSentTo({ email: email.trim(), minutes: body.expiresInMinutes });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Sign-in failed");
     } finally {
@@ -39,9 +39,9 @@ export function LoginForm({ next, slug }: { next: string; slug: string }) {
     <div className="flex flex-col gap-4" role="status">
       <Mail aria-hidden className="size-8 text-tf-magenta" />
       <h2 className="text-2xl font-bold">Check your e-mail</h2>
-      <p className="break-words text-tf-text-2">We sent a sign-in link to <strong>{sentTo}</strong>. It expires in 15 minutes and works once.</p>
+      <p className="break-words text-tf-text-2">We sent a sign-in link to <strong>{sentTo.email}</strong>. It expires in {sentTo.minutes} minutes and works once.</p>
       <p className="text-sm text-tf-text-3">Check your spam folder too. Open the link and confirm sign-in to continue.</p>
-      <button type="button" className="tf-btn tf-btn--secondary" onClick={() => setSentTo("")}>Try again or use another e-mail</button>
+      <button type="button" className="tf-btn tf-btn--secondary" onClick={() => setSentTo(null)}>Try again or use another e-mail</button>
     </div>
   );
 
