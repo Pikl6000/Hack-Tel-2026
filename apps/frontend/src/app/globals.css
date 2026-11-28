@@ -126,6 +126,17 @@
 
 /* Inter is loaded via next/font; TeleNeo wins once the licensed files are added. */
 :root {
+  /*
+   * Sonner uses the same names (--success-bg …) on its toaster element, so
+   * `--success-bg: var(--success-bg)` there would be a cycle (= transparent toast).
+   * These aliases resolve the TF values here and are passed in ui/sonner.tsx.
+   */
+  --tf-toast-success-bg: var(--success-bg);
+  --tf-toast-success-text: var(--success-text);
+  --tf-toast-success-line: var(--success-line);
+  --tf-toast-warning-bg: var(--warning-bg);
+  --tf-toast-warning-text: var(--warning-text);
+  --tf-toast-warning-line: var(--warning-line);
   --font-sans: TeleNeo, var(--font-inter), Inter, system-ui, sans-serif;
 }
 
