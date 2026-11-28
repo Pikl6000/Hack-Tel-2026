@@ -207,7 +207,7 @@ export function DisplayBoard({ initial, showDemo, codes }: {
             <strong>{event.wifi ? `Wi-Fi: ${event.wifi.ssid}` : event.venue.name}</strong>
             {event.wifi ? (
               <>
-                <p>Password: {event.wifi.password}</p>
+                {event.wifi.password && <p>Password: {event.wifi.password}</p>}
                 {reception && <p>{reception.title} · {roomById.get(reception.roomId)?.name ?? event.venue.name} · {time(reception.start)}</p>}
               </>
             ) : <p>{event.venue.address}</p>}

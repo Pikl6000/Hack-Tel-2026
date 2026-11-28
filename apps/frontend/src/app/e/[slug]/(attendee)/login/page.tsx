@@ -22,7 +22,6 @@ export default async function LoginPage({
     <div className="flex min-h-[calc(100dvh-var(--topbar-height)-var(--bottomnav-height))] flex-col bg-tf-bg min-[900px]:min-h-[calc(100dvh-var(--topbar-height))] min-[900px]:flex-row min-[900px]:bg-tf-surface">
       {/* Dark welcome panel */}
       <section
-        data-theme="dark"
         className="tf-hero flex flex-col justify-end gap-2.5 px-6 pt-10 pb-8 min-[900px]:flex-[1_1_520px] min-[900px]:gap-3.5 min-[900px]:px-14 min-[900px]:py-12"
       >
         <HeroArt size={460} style={{ right: "auto", left: -35, top: -150 }} className="min-[900px]:hidden" />
@@ -44,8 +43,7 @@ export default async function LoginPage({
 
       {/* Sign-in sheet */}
       <section
-        data-theme="light"
-        className="relative -mt-6 flex flex-1 flex-col rounded-t-[24px] bg-tf-surface px-5 pt-6 pb-5 min-[900px]:mt-0 min-[900px]:flex-[1_1_420px] min-[900px]:items-center min-[900px]:justify-center min-[900px]:rounded-none min-[900px]:px-8 min-[900px]:py-12"
+        className="relative -mt-6 flex flex-1 flex-col rounded-t-[24px] border-t border-tf-line bg-tf-surface min-[900px]:border-t-0 px-5 pt-6 pb-5 min-[900px]:mt-0 min-[900px]:flex-[1_1_420px] min-[900px]:items-center min-[900px]:justify-center min-[900px]:rounded-none min-[900px]:px-8 min-[900px]:py-12"
       >
         <div className="flex w-full max-w-[420px] flex-1 flex-col min-[900px]:flex-none">
           <h2 className="mb-4 hidden text-[28px] leading-[34px] font-extrabold tracking-[-0.02em] min-[900px]:block">{t("login.title")}</h2>

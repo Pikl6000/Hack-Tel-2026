@@ -80,7 +80,7 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
   };
 
   const ticket = (
-    <section aria-label={tr("my.ticket")} data-theme="dark" className="tf-ticket">
+    <section aria-label={tr("my.ticket")} className="tf-ticket">
       <HeroArt size={260} style={{ right: -90, top: -90 }} />
       <div className="tf-ticket__top">
         <div className="flex items-center gap-2">

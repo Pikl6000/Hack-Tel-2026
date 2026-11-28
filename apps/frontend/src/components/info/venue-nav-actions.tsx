@@ -13,26 +13,15 @@ type Props = {
 };
 
 /**
- * Primary navigation button (Apple Maps on iOS, Google Maps elsewhere)
- * paired with an "Open in…" menu offering the remaining apps (Waze, Google/Apple Maps).
+ * Split button: the main part opens the venue in the default app (Apple Maps on iOS,
+ * Google Maps elsewhere); the attached chevron lists the other apps (Waze, Google/Apple Maps).
  */
 export function VenueNavActions({ venue, variant = "hero" }: Props) {
   const [platform, setPlatform] = useState<DevicePlatform>("other");
   const { t } = useT();
   const [open, setOpen] = useState(false);
-  const [align, setAlign] = useState<"left" | "right">("left");
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-
-  function computeAlign(): "left" | "right" {
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (!rect || typeof window === "undefined") return "left";
-    const menuWidth = 192;
-    const margin = 16;
-    const fitsLeft = rect.left + menuWidth <= window.innerWidth - margin;
-    const fitsRight = rect.right - menuWidth >= margin;
-    return !fitsLeft && fitsRight ? "right" : "left";
-  }
 
   useEffect(() => {
     setPlatform(detectDevicePlatform());
@@ -48,14 +37,11 @@ export function VenueNavActions({ venue, variant = "hero" }: Props) {
       setOpen(false);
       triggerRef.current?.focus();
     };
-    const onResize = () => setAlign(computeAlign());
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("keydown", onKeyDown);
-    window.addEventListener("resize", onResize);
     return () => {
       document.removeEventListener("mousedown", onMouseDown);
       document.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("resize", onResize);
     };
   }, [open]);
 
@@ -65,46 +51,47 @@ export function VenueNavActions({ venue, variant = "hero" }: Props) {
   const isHero = variant === "hero";
   const btnHeight = isHero ? "min-h-12 min-[900px]:min-h-[52px]" : "min-h-11";
 
+  const hasMore = nav.secondary.length > 0;
+
   return (
-    <div className={cn("flex flex-wrap items-center gap-2.5", isHero && "w-full min-[900px]:w-auto")}>
+    <div ref={menuRef} className={cn("relative flex items-stretch", isHero && "w-full min-[900px]:w-auto")}>
       <a
         href={nav.primary.href}
         target="_blank"
         rel="noreferrer"
-        className={cn("tf-btn tf-btn--primary flex-1 min-[900px]:flex-none", btnHeight)}
+        className={cn("tf-btn tf-btn--primary flex-1 min-[900px]:flex-none", hasMore && "rounded-r-none", btnHeight)}
       >
         <MapPin aria-hidden />
         <span>{t("map.openIn", { app: nav.primary.label })}</span>
         <ArrowUpRight aria-hidden />
       </a>
 
-      {nav.secondary.length > 0 && (
-        <div ref={menuRef} className="relative">
+      {hasMore && (
+        <>
           <button
             ref={triggerRef}
             type="button"
             aria-haspopup="menu"
             aria-expanded={open}
-            onClick={() => {
-              if (!open) setAlign(computeAlign());
-              setOpen((prev) => !prev);
-            }}
-            className={cn("tf-btn", isHero ? "tf-btn--ghost" : "tf-btn--quiet", btnHeight)}
+            aria-label={t("map.openInMenu")}
+            title={t("map.openInMenu")}
+            onClick={() => setOpen((prev) => !prev)}
+            className={cn("tf-btn tf-btn--primary rounded-l-none px-3", btnHeight)}
+            // A thin light seam between the two halves of the split button.
+            style={{ borderLeftColor: "color-mix(in srgb, var(--on-accent) 35%, var(--accent))" }}
           >
-            <span>{t("map.openInMenu")}</span>
             <ChevronDown className={cn("transition-transform duration-150", open && "rotate-180")} aria-hidden />
           </button>
 
           {open && (
             <div
               role="menu"
-              data-theme="light"
               className={cn(
-                "absolute top-[calc(100%+8px)] z-40 min-w-48 max-w-[calc(100vw-2rem)] rounded-[16px] border border-tf-line bg-tf-surface p-1.5 text-tf-text",
-                align === "right" ? "right-0" : "left-0",
+                "absolute top-[calc(100%+8px)] right-0 z-40 min-w-56 max-w-[calc(100vw-2rem)] rounded-[16px] border border-tf-line bg-tf-surface p-1.5 text-tf-text",
               )}
               style={{ boxShadow: "var(--shadow-toast)" }}
             >
+              <p className="px-3 pt-1.5 pb-1 text-xs font-bold tracking-[0.06em] text-tf-text-3 uppercase">{t("map.openInMenu")}</p>
               {nav.secondary.map((option) => (
                 <a
                   key={option.id}
@@ -121,7 +108,7 @@ export function VenueNavActions({ venue, variant = "hero" }: Props) {
               ))}
             </div>
           )}
-        </div>
+        </>
       )}
     </div>
   );

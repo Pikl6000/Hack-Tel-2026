@@ -73,6 +73,14 @@ test("a new event gets its map pin from the address", async () => {
   assert.deepEqual(calls, [{ q: "Hlavná 1, Košice, Slovakia", userAgent: "geocode-test/1.0" }]);
 });
 
+test("a venue with only a name is not looked up, so it never gets a random pin", async () => {
+  calls.length = 0;
+  const { status, venue } = await send("POST", "/events", event("geo-noaddress", { address: "" }));
+  assert.equal(status, 201);
+  assert.equal(venue.lat, undefined);
+  assert.equal(calls.length, 0);
+});
+
 test("coordinates typed in by the admin win and are not looked up", async () => {
   calls.length = 0;
   const { venue } = await send("POST", "/events", event("geo-manual", { address: "Hlavná 1, Košice, Slovakia", lat: 48.1, lng: 17.1 }));
