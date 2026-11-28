@@ -24,11 +24,26 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
  * Program editor for one event (rooms, tracks, speakers, sessions). Used by the
  * platform admin and by the event's organizers; the API checks who may write.
  */
-export function ProgramEditor({ slug, program }: { slug: string; program: ProgramData }) {
+export function ProgramEditor({
+  slug,
+  program,
+  initialTab,
+  startNewRoom = false,
+}: {
+  slug: string;
+  program: ProgramData;
+  /** Tab to open first; ignored while the event has no rooms (Rooms comes first). */
+  initialTab?: string;
+  /** Open the new-room dialog immediately (used by the setup checklist). */
+  startNewRoom?: boolean;
+}) {
   const { event, rooms, tracks, speakers, sessions } = program;
   const tz = event.timezone;
-  const [tab, setTab] = useState<Tab>("sessions");
-  const [editing, setEditing] = useState<Editing>(null);
+  const isTab = (value: string | undefined): value is Tab => TABS.some((t) => t.id === value);
+  // A new event has no rooms yet, so start on Rooms instead of a blocked "Add session".
+  const firstTab: Tab = rooms.length === 0 ? "rooms" : isTab(initialTab) ? initialTab : "sessions";
+  const [tab, setTab] = useState<Tab>(firstTab);
+  const [editing, setEditing] = useState<Editing>(startNewRoom && firstTab === "rooms" ? { tab: "rooms", id: "new" } : null);
   const [query, setQuery] = useState("");
   const [roomFilter, setRoomFilter] = useState("");
 
@@ -107,10 +122,10 @@ export function ProgramEditor({ slug, program }: { slug: string; program: Progra
         </div>
         <button
           type="button"
-          className="tf-btn tf-btn--primary"
+          className="tf-btn tf-btn--primary w-full min-[640px]:w-auto"
           onClick={() => open(tab)}
           disabled={tab === "sessions" && rooms.length === 0}
-          title={tab === "sessions" && rooms.length === 0 ? "Add a room first" : undefined}
+          aria-describedby={tab === "sessions" && rooms.length === 0 ? "no-rooms-hint" : undefined}
         >
           <Plus aria-hidden /> {addLabel}
         </button>
@@ -120,10 +135,20 @@ export function ProgramEditor({ slug, program }: { slug: string; program: Progra
         {tab === "sessions" && (
           <>
             {rooms.length === 0 && (
-              <p className="tf-conflict" role="status">
+              <div id="no-rooms-hint" className="tf-conflict flex-wrap items-center" role="status">
                 <AlertTriangle aria-hidden />
-                <span>Add at least one room, then you can schedule sessions in it.</span>
-              </p>
+                <span className="min-w-0 flex-1">Sessions are scheduled in rooms. Add a room first, then you can schedule sessions.</span>
+                <button
+                  type="button"
+                  className="tf-btn tf-btn--quiet w-full min-[480px]:w-auto"
+                  onClick={() => {
+                    setTab("rooms");
+                    open("rooms");
+                  }}
+                >
+                  <Plus aria-hidden className="mt-0 text-current" /> Add a room
+                </button>
+              </div>
             )}
             {clashing.size > 0 && (
               <p className="tf-conflict" role="status">
@@ -155,7 +180,11 @@ export function ProgramEditor({ slug, program }: { slug: string; program: Progra
               </div>
             )}
             {sessions.length === 0 ? (
-              <Empty>No sessions yet. Add the first one to build the agenda.</Empty>
+              <Empty>
+                {rooms.length === 0
+                  ? "No sessions yet. Once you add a room, you can schedule sessions here."
+                  : "No sessions yet. Add the first one to build the agenda."}
+              </Empty>
             ) : visibleSessions.length === 0 ? (
               <Empty>No session matches the filter.</Empty>
             ) : (

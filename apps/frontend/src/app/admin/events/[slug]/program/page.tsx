@@ -6,8 +6,14 @@ import { ProgramEditor } from "@/components/admin/program-editor";
 import { BackendError, api } from "@/lib/api";
 import { requireAdminPage } from "@/lib/admin-context";
 
-export default async function AdminProgramPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
+export default async function AdminProgramPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ tab?: string; new?: string }>;
+}) {
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
   await requireAdminPage(`/admin/events/${slug}/program`);
   const path = `/api/events/${encodeURIComponent(slug)}`;
   let data: [EventResponse, SessionsResponse];
@@ -33,7 +39,7 @@ export default async function AdminProgramPage({ params }: { params: Promise<{ s
           <ArrowUpRight aria-hidden /> View agenda
         </Link>
       </div>
-      <ProgramEditor slug={slug} program={{ ...details, sessions }} />
+      <ProgramEditor slug={slug} program={{ ...details, sessions }} initialTab={query.tab} startNewRoom={query.new === "room"} />
     </div>
   );
 }

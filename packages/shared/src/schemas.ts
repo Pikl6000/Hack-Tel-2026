@@ -369,6 +369,24 @@ const EventFields = z.object({
   brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a hex colour like #e20074"),
   logoUrl: optionalImageUrl,
   languages: z.array(z.string().trim().min(2).max(5)).min(1),
+  /** Venue Wi-Fi shown on Practical info. null removes it, omitted keeps the current one. */
+  wifi: z
+    .object({
+      ssid: z.string().trim().min(1, "Name the network").max(64),
+      password: z.string().trim().max(128).default(""),
+    })
+    .nullable()
+    .optional(),
+  /** Practical info sections (Getting here, Help desk, ...). Omitted keeps the current ones. */
+  info: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1, "Give the section a title").max(80),
+        body: z.string().trim().min(1, "Write the section text").max(2000),
+      }),
+    )
+    .max(12, "At most 12 sections")
+    .optional(),
 });
 
 const endAfterStart = (e: { start: string; end: string }) => Date.parse(e.end) > Date.parse(e.start);

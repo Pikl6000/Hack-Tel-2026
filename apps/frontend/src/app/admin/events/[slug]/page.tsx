@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, CalendarCog } from "lucide-react";
-import type { AdminEventResponse, PeopleResponse } from "@hacktel/shared";
+import type { AdminEventResponse, EventResponse, PeopleResponse, SessionsResponse } from "@hacktel/shared";
 import { EventForm } from "@/components/admin/event-form";
 import { PeopleRoles } from "@/components/admin/people-roles";
+import { SetupChecklist } from "@/components/admin/setup-checklist";
 import { BackendError, api } from "@/lib/api";
 import { requireAdminPage } from "@/lib/admin-context";
 
@@ -11,14 +12,21 @@ export default async function AdminEventPage({ params }: { params: Promise<{ slu
   const { slug } = await params;
   await requireAdminPage(`/admin/events/${slug}`);
   const path = `/api/admin/events/${encodeURIComponent(slug)}`;
-  let data: [AdminEventResponse, PeopleResponse];
+  const publicPath = `/api/events/${encodeURIComponent(slug)}`;
+  let data: [AdminEventResponse, PeopleResponse, EventResponse, SessionsResponse];
   try {
-    data = await Promise.all([api<AdminEventResponse>(path), api<PeopleResponse>(`${path}/people`)]);
+    data = await Promise.all([
+      api<AdminEventResponse>(path),
+      api<PeopleResponse>(`${path}/people`),
+      api<EventResponse>(publicPath),
+      api<SessionsResponse>(`${publicPath}/sessions`),
+    ]);
   } catch (e) {
     if (e instanceof BackendError && e.status === 404) notFound();
     throw e;
   }
-  const [{ event }, { people }] = data;
+  const [{ event }, { people }, { rooms }, { sessions }] = data;
+  const organizers = people.filter((p) => p.role === "organizer").length;
 
   return (
     <div className="tf-container flex flex-col gap-5 py-6 min-[900px]:py-8">
@@ -42,6 +50,8 @@ export default async function AdminEventPage({ params }: { params: Promise<{ slu
           </Link>
         </div>
       </div>
+
+      <SetupChecklist slug={event.slug} rooms={rooms.length} sessions={sessions.length} organizers={organizers} />
 
       <div className="flex flex-wrap items-start gap-6">
         <section className="tf-card flex min-w-0 flex-[1_1_420px] flex-col gap-4 p-6" aria-labelledby="settings-title">

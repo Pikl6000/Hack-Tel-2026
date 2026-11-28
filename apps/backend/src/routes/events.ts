@@ -59,6 +59,13 @@ events.get("/:slug/announcements/all", async (c) => {
   const event = await eventOr404(c.req.param("slug"));
   if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
   return c.json({ announcements: await data.listAllAnnouncements(event.id) });
+  // Posts are stamped with the poster's (demo) clock. With the demo clock on, show the feed as of
+  // that moment, so a post made at "Day after" does not pin the banner when the clock is back at 10:40.
+  // Real time shows everything (also the seeded posts dated on the event day).
+  const { now, overridden } = getNow(c);
+  let announcements = await data.listAnnouncements(event.id);
+  if (overridden) announcements = announcements.filter((a) => Date.parse(a.createdAt) <= now.getTime());
+  return c.json({ announcements });
 });
 
 events.post("/:slug/announcements", async (c) => {

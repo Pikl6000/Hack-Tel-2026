@@ -16,7 +16,7 @@ export default async function Root() {
 
   return (
     <div className="tf-page">
-      <section data-theme="dark" className="tf-hero">
+      <section className="tf-hero">
         <HeroArt size={560} style={{ right: -220, top: -180 }} />
         <div className="tf-container relative flex flex-col gap-2 pt-14 pb-10 min-[900px]:pt-20 min-[900px]:pb-14">
           <span className="tf-overline">Beyond the Agenda</span>
