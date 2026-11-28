@@ -69,6 +69,8 @@ export interface DataAdapter {
   listPhotos(eventId: string): Promise<Photo[]>;
   addPhoto(input: NewPhoto): Promise<Photo>;
   getPhotoFile(photoId: string): Promise<{ photo: Photo; data: Buffer } | null>;
+  /** Deletes a photo of the given event. Returns false when it does not exist there. */
+  deletePhoto(photoId: string, eventId: string): Promise<boolean>;
   addFeedback(input: Omit<Feedback, "id" | "createdAt">): Promise<Feedback>;
   listFeedback(sessionId: string): Promise<Feedback[]>;
   listEventFeedback(eventId: string): Promise<Feedback[]>;

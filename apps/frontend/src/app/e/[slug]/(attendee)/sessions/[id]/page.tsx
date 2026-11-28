@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MapPin, Video } from "lucide-react";
 import { CapacityBar } from "@/components/capacity-bar";
+import { DeletePhotoButton } from "@/components/delete-photo-button";
 import { PhotoUpload } from "@/components/photo-upload";
 import { RegisterButton } from "@/components/register-button";
 import { AddToCalendarButton, CheckInButton, FeedbackForm } from "@/components/session-actions";
@@ -15,7 +16,7 @@ import { loadEvent, loadPhotos } from "@/lib/event-context";
 
 export default async function SessionPage({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
-  const { sessions, rooms, tracks, speakers, me, now, registrations } = await loadEvent(slug);
+  const { event, sessions, rooms, tracks, speakers, me, now, registrations } = await loadEvent(slug);
   const s = sessions.find((x) => x.id === id);
   if (!s) notFound();
 
@@ -29,6 +30,7 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
   const started = renderedAt >= startsAt;
   const ended = renderedAt >= endsAt;
   const photos = (await loadPhotos(slug)).filter((p) => p.sessionId === s.id);
+  const isOrganizer = me?.role === "organizer" && me.eventId === event.id;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -99,7 +101,7 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
           sessionId={s.id}
           slug={slug}
           loggedIn={!!me}
-          isOrganizer={me?.role === "organizer"}
+          isOrganizer={isOrganizer}
         />
       )}
 
@@ -112,14 +114,17 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
         </Card>
       )}
 
-      {(started || photos.length > 0) && (
+      {((isOrganizer && started) || photos.length > 0) && (
         <section className="space-y-3">
           <h2 className="text-lg font-semibold">Photos from this session</h2>
-          {me && started && <PhotoUpload slug={slug} sessionId={s.id} />}
+          {isOrganizer && started && <PhotoUpload slug={slug} sessionId={s.id} />}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {photos.map((p) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={p.id} src={p.url} alt={p.caption ?? `Photo by ${p.uploaderName}`} className="aspect-square w-full rounded-lg object-cover" loading="lazy" />
+              <div key={p.id} className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.url} alt={p.caption ?? `Photo by ${p.uploaderName}`} className="aspect-square w-full rounded-lg object-cover" loading="lazy" />
+                {isOrganizer && <DeletePhotoButton photoId={p.id} className="absolute top-1.5 right-1.5" />}
+              </div>
             ))}
           </div>
         </section>

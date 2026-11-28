@@ -91,8 +91,8 @@ Configuration: copy `apps/backend/.env.example` → `apps/backend/.env` and `app
 | GET | `/api/events` · `/api/events/:slug` | events · detail with rooms, tracks, speakers |
 | GET | `/api/events/:slug/sessions` · `/now` | sessions with occupancy · now & next |
 | GET/POST | `/api/events/:slug/announcements` | POST = organizer only |
-| GET/POST | `/api/events/:slug/photos` | multipart, ≤ 4 MB (client resizes) |
-| GET | `/api/photos/:id` | image proxy |
+| GET/POST | `/api/events/:slug/photos` | POST = organizer only, multipart, ≤ 4 MB (client resizes) |
+| GET/DELETE | `/api/photos/:id` | image proxy · DELETE = organizer only |
 | GET | `/api/sessions/:id` · `/ics` | detail · add to calendar |
 | POST | `/api/sessions/:id/checkin` | |
 | GET/POST | `/api/sessions/:id/feedback` | |
