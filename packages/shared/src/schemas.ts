@@ -290,3 +290,60 @@ export const PersonInput = z.object({
 });
 
 export const RoleInput = z.object({ role: AttendeeRoleSchema });
+
+/* ---------- Program editor (event organizer or platform admin) ---------- */
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => v || undefined);
+
+export const RoomInput = z.object({
+  name: z.string().trim().min(1).max(80),
+  capacity: z.number().int().positive().max(100000),
+  floor: optionalText(60),
+});
+
+export const TrackInput = z.object({
+  name: z.string().trim().min(1).max(60),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a hex colour like #2563eb"),
+});
+
+export const SpeakerInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  title: z.string().trim().max(120).default(""),
+  company: z.string().trim().max(120).default(""),
+  country: z.string().trim().max(60).default(""),
+  bio: z.string().trim().max(2000).default(""),
+  photoUrl: optionalImageUrl,
+});
+
+/** Full replace of a session's editable fields. Schedule rules are checked by `checkSchedule`. */
+export const SessionInput = z
+  .object({
+    title: z.string().trim().min(1).max(160),
+    description: z.string().trim().max(5000).default(""),
+    type: SessionTypeSchema,
+    start: isoWithOffset,
+    end: isoWithOffset,
+    roomId: z.string().min(1, "Pick a room"),
+    trackId: optionalText(60),
+    speakerIds: z.array(z.string().min(1)).max(20).default([]),
+    /** Empty = the room's capacity. */
+    capacity: z
+      .number()
+      .int()
+      .positive()
+      .nullish()
+      .transform((v) => v ?? undefined),
+    language: z.string().trim().toUpperCase().min(2).max(5).default("EN"),
+    plenary: z.boolean().default(false),
+    teamsJoinUrl: optionalUrl,
+    /** https:// link or a file served by the app, e.g. /slides/talk.pdf. */
+    slidesUrl: optionalImageUrl,
+    recordingUrl: optionalImageUrl,
+  })
+  .refine(endAfterStart, { message: "End must be after start", path: ["end"] });
