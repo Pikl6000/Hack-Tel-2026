@@ -13,6 +13,7 @@ import { admin } from "./routes/admin";
 import { editor } from "./routes/editor";
 import { tiles } from "./routes/tiles";
 import { chat } from "./routes/chat";
+import { ai } from "./routes/ai";
 
 export const app = new Hono();
 
@@ -44,6 +45,7 @@ api.route("/demo", demo);
 api.route("/admin", admin);
 api.route("/tiles", tiles);
 api.route("/chat", chat);
+api.route("/ai", ai);
 app.route("/api", api);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

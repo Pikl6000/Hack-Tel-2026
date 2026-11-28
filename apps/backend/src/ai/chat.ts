@@ -1,11 +1,13 @@
 import { generateText, isStepCount, type ModelMessage } from "ai";
 import type { ChatCard, ChatTurn, EventConfig } from "@hacktel/shared";
-import { chatModel, ragEnabled } from "./config";
+import { aiConfig, chatModel, ragEnabled } from "./config";
+import { recordUsage } from "./usage";
 import { ensureIndexed } from "./indexer";
 import { type ChatContext, type EventData, createChatTools } from "./tools";
 
 /** Tool rounds per question: enough for search → details → cards → answer. */
 const MAX_STEPS = 8;
+export const CHAT_TIMEOUT_MS = 60_000;
 
 function instructions(event: EventConfig, now: Date, summary: string) {
   const local = new Intl.DateTimeFormat("en-GB", {
@@ -55,6 +57,7 @@ export async function runChat(
     { role: "user", content: input.message },
   ];
 
+  const started = Date.now();
   const result = await generateText({
     model: chatModel(),
     instructions: instructions(ctx.event, ctx.now, input.summary),
@@ -63,8 +66,12 @@ export async function runChat(
     stopWhen: isStepCount(MAX_STEPS),
     temperature: 0.2,
     maxOutputTokens: 1200,
-    timeout: 60_000,
+    timeout: CHAT_TIMEOUT_MS,
+  }).catch((err) => {
+    recordUsage("chat", aiConfig.chatModel, undefined, Date.now() - started, false);
+    throw err;
   });
+  recordUsage("chat", aiConfig.chatModel, result.totalUsage, Date.now() - started);
 
   // Some models write the answer in the same step as a tool call and end with a one-line
   // follow-up, others put a short preamble before tool calls. The longest step text is the answer.

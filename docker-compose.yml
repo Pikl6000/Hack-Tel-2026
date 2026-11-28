@@ -44,6 +44,8 @@ services:
       AI_CHAT_MODEL: ${AI_CHAT_MODEL:-deepseek-v4.1-flash}
       AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-bge-m3}
       AI_EMBEDDING_DIM: ${AI_EMBEDDING_DIM:-1024}
+      AI_PRICE_INPUT_PER_1M: ${AI_PRICE_INPUT_PER_1M:-}
+      AI_PRICE_OUTPUT_PER_1M: ${AI_PRICE_OUTPUT_PER_1M:-}
       DATABASE_URL: ${DATABASE_URL:-postgres://hacktel:hacktel@postgres:5432/hacktel}
     volumes:
       - ./apps:/app/apps

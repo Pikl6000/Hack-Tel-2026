@@ -20,6 +20,10 @@ Decisions are listed in the order they were made; a later row can replace an ear
 | 2026-11-28 | **No streaming for now:** the answer is returned in one response; streaming can come later. |
 | 2026-11-28 | **Two slide sources, one search:** presentations exist both as `Session.slidesUrl` (PDF links, what the UI shows today) and in the Postgres `materials` table (target design, not shown in the UI yet). The assistant indexes both: text of `slidesUrl` PDFs is extracted with `unpdf` (local `/slides/…` files from the frontend's `public/` folder or `SLIDES_DIR`, or `https://` PDFs), `materials` use their cached `extractedText`. Whether `materials` are shown in the UI for the demo is a team decision. |
 | 2026-11-28 | **Temporary chat sessions (no database):** follow-up questions (and later the event-creation chat, O-12) need the context of earlier messages. Considered: (a) the client resends the history, (b) conversations stored in Postgres, (c) temporary sessions in the backend's memory. Chosen **(c)**: the client sends only `{ sessionId?, message }`; the backend keeps the last turns word for word and folds older ones into a short **AI-written summary** (fewer tokens for long conversations). Nothing is written to the database, so no participant conversations are kept: a session expires after 2 hours without activity (max 5000 sessions) and is lost on a backend restart, then the client simply gets a new session. Limits: one backend instance only (several would need a shared store such as Redis). For event creation by chat the lasting state is the draft event in the database (`status = draft`), not the conversation. |
+| 2026-11-28 | **AI infrastructure (#21):** one provider module (`apps/backend/src/ai/config.ts`), swappable through env variables. Structured data from the model only through `generateStructured` (`ai/structured.ts`): JSON-schema structured output (`supportsStructuredOutputs`, needed with this provider: without it the schema was ignored) and validation against a Zod schema from `packages/shared` (`ai.ts`). |
+| 2026-11-28 | **Errors:** every AI failure becomes a 503 with a message an organizer can act on (no key, timeout with the limit in seconds, rejected key, provider rate limit, output in an unexpected format). The backend always starts without a key. |
+| 2026-11-28 | **Usage log:** every AI call (chat, chat summary, embeddings, structured calls) logs one line with model, time, input/output and reasoning tokens; totals per feature since startup at `GET /api/ai/usage`. Cost is an estimate only when `AI_PRICE_INPUT_PER_1M` / `AI_PRICE_OUTPUT_PER_1M` are set. In memory, nothing stored. |
+| 2026-11-28 | **Organizer endpoints `/api/ai/*`:** organizer only (`requireOrganizer`), 10 requests per minute per organizer; for now `POST /api/ai/test` (end-to-end check) and `GET /api/ai/usage`. Later AI features for organizers (e.g. the event-builder chat) go under the same prefix and use `generateStructured`. |
 
 ## Endpoint
 
@@ -37,6 +41,29 @@ Decisions are listed in the order they were made; a later row can replace an ear
 How the context is built (`apps/backend/src/ai/chat-sessions.ts`): the model gets the instructions, the summary of older turns (if any) and up to the last 10 turns word for word. When a session has more than 10 turns, the oldest are summarized in the background after the answer (the next question waits for it), keeping the last 6. `AI_DEBUG=1` logs each new summary.
 
 Env variables (root `.env` for docker compose, `apps/backend/.env` for native dev, both git-ignored; see the `.env.example` files): `AI_BASE_URL`, `AI_API_KEY`, `AI_CHAT_MODEL`, `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_DIM`, `DATABASE_URL`. Without `DATABASE_URL` the chat works without slide search.
+
+## AI infrastructure (#21)
+
+| File | Role |
+|---|---|
+| `apps/backend/src/ai/config.ts` | provider (OpenAI-compatible), models, env variables, `aiEnabled()` / `ragEnabled()` |
+| `apps/backend/src/ai/structured.ts` | `generateStructured({ feature, schema, instructions, prompt, timeoutMs? })` → `{ object, model, ms, usage }`; `toHttpError()` maps AI failures to 503 |
+| `apps/backend/src/ai/usage.ts` | `recordUsage()` log line + totals, `usageReport()` |
+| `apps/backend/src/ai/rate-limit.ts` | `createRateLimiter(limit, windowMs)` per attendee, real clock |
+| `packages/shared/src/ai.ts` | Zod schemas and types of the organizer AI endpoints |
+
+Organizer endpoints (signed-in organizer of the event):
+
+| Method | Path | Response |
+|---|---|---|
+| POST | `/api/ai/test` `{ topic? }` (default "zero trust security") | `{ result: { title, abstract, tags, durationMinutes }, model, ms, usage: { inputTokens, outputTokens, costUsd } }`: a talk idea, validated by `AiTalkIdeaSchema` |
+| GET | `/api/ai/usage` | `{ since, pricesConfigured, total, features: [{ feature, calls, failed, inputTokens, outputTokens, costUsd, totalMs }] }` |
+
+Status codes: 401 not signed in, 403 not an organizer, 422 invalid body, 429 more than 10 per minute, 503 no key / timeout / provider failure / invalid output.
+
+New AI feature checklist: put its Zod schema in `packages/shared`, call `generateStructured` with a `feature` name (shows up in the usage log), protect the route with `requireOrganizer` (or `requireAttendee` for participants) and a rate limiter, and add the endpoint to the README API table.
+
+Measured on 2026-11-28 with `deepseek-v4.1-flash`: `POST /api/ai/test` about 3–4 s, ~65 input and ~400 output tokens (most of them reasoning); a chat question about 4 s and ~11 000 input tokens, because tool results go back to the model (worth watching if costs matter).
 
 ## Answer cards
 

@@ -64,6 +64,15 @@ const optionalInteger = (min: number, max: number) => {
   );
 };
 
+const optionalNonNegative = () =>
+  z.preprocess(
+    blankToUndefined,
+    z.coerce
+      .number({ error: "must be a non-negative number" })
+      .min(0, { error: "must be a non-negative number" })
+      .optional(),
+  );
+
 const GRAPH_VARS = ["AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "SP_SITE_ID"] as const;
 
 const schema = z
@@ -154,12 +163,15 @@ const schema = z
     SP_SITE_ID: text(),
     TEAMS_WORKFLOW_URL: z.preprocess(blankToUndefined, httpUrl("must be an http(s) URL without credentials").optional()),
 
-    // AI assistant (#23) — optional; without them the assistant disables slide search / chat gracefully.
+    // AI assistant (#23, #93) — optional; without them the assistant disables slide search / chat gracefully.
     AI_BASE_URL: z.preprocess(blankToUndefined, httpUrl("must be an http(s) URL without credentials").optional()),
     AI_API_KEY: text(),
     AI_CHAT_MODEL: text(),
     AI_EMBEDDING_MODEL: text(),
     AI_EMBEDDING_DIM: optionalInteger(1, 65536),
+    AI_PRICE_INPUT_PER_1M: optionalNonNegative(),
+    AI_PRICE_OUTPUT_PER_1M: optionalNonNegative(),
+    AI_DEBUG: text(),
     DATABASE_URL: text(),
     SLIDES_DIR: text(),
   })
