@@ -5,11 +5,13 @@
 export const COPY = {
   login: {
     emailLabel: "Work or personal e-mail",
+    adminEmailLabel: "Admin e-mail",
     fullNameLabel: "Full name",
     sendLinkButton: "Send me a sign-in link",
-    registerButton: "Register and continue",
-    signInAs: (label: string) => `Sign in as ${label}`,
-    welcomeToast: (firstName: string) => `Welcome, ${firstName}!`,
+    registerButton: "Register and send link",
+    sentHeading: "Check your e-mail",
+    confirmButton: "Confirm sign-in",
+    usedLinkError: "expired or has already been used",
   },
   agenda: {
     addButton: "Add to my agenda",

@@ -10,7 +10,8 @@ BASE="${1:-http://localhost:3000}"
 BASE="${BASE%/}"
 JAR="$(mktemp)"
 BODY="$(mktemp)"
-trap 'rm -f "$JAR" "$BODY"' EXIT
+VERIFY="$(mktemp)"
+trap 'rm -f "$JAR" "$BODY" "$VERIFY"' EXIT
 fail=0
 
 # check <description> <expected status> [--body <text the response must contain>] <curl args...>
@@ -46,7 +47,13 @@ check "not signed in: organizer check-in"   401 -H 'content-type: application/js
 check "not signed in: self check-in"        401 -X POST "$BASE/api/sessions/s-2/checkin"
 check "not signed in: post announcement"    401 -H 'content-type: application/json' -d '{"title":"x","body":"x"}' "$BASE/api/events/tech-forward/announcements"
 check "not signed in: demo reset"           401 -X POST "$BASE/api/demo/reset"
-check "demo login"                          200 -H 'content-type: application/json' -d '{"email":"jana@techforward.example"}' "$BASE/api/auth/login"
+AUTH_MAIL_SINCE="$(node -p 'Date.now()')"
+check "request attendee e-mail link"        202 -H 'content-type: application/json' -d '{"email":"jana@techforward.example"}' "$BASE/api/auth/login"
+check "request does not sign in"            200 --body '"attendee":null' "$BASE/api/me"
+if [[ "$fail" != 0 ]]; then exit "$fail"; fi
+node scripts/mailpit-token.mjs jana@techforward.example "$AUTH_MAIL_SINCE" > "$VERIFY"
+check "consume e-mailed link"                200 -H 'content-type: application/json' --data-binary "@$VERIFY" "$BASE/api/auth/verify"
+check "link works only once"                 401 -H 'content-type: application/json' --data-binary "@$VERIFY" "$BASE/api/auth/verify"
 check "signed in: /api/me is Jana"          200 --body 'jana@techforward.example' "$BASE/api/me"
 check "attendee self check-in (door QR)"    200 --body '"status":"checked_in"' -X POST "$BASE/api/sessions/s-2/checkin"
 check "attendee cannot post announcements"  403 -H 'content-type: application/json' -d '{"title":"x","body":"x"}' "$BASE/api/events/tech-forward/announcements"
@@ -60,13 +67,23 @@ check "attendee cannot run check-in scan"   403 -H 'content-type: application/js
 check "attendee cannot open door QR page"   307 "$BASE/e/tech-forward/admin/qr"
 check "admin API needs an admin session"    401 "$BASE/api/admin/events"
 check "attendee e-mail is not an admin"     403 -H 'content-type: application/json' -d '{"email":"jana@techforward.example"}' "$BASE/api/admin/login"
-check "demo admin login"                    200 -H 'content-type: application/json' -d '{"email":"admin@techforward.example"}' "$BASE/api/admin/login"
+AUTH_MAIL_SINCE="$(node -p 'Date.now()')"
+check "request admin e-mail link"            202 -H 'content-type: application/json' -d '{"email":"admin@techforward.example"}' "$BASE/api/admin/login"
+check "admin request does not sign in"      401 "$BASE/api/admin/events"
+if [[ "$fail" != 0 ]]; then exit "$fail"; fi
+node scripts/mailpit-token.mjs admin@techforward.example "$AUTH_MAIL_SINCE" > "$VERIFY"
+check "consume admin e-mailed link"          200 -H 'content-type: application/json' --data-binary "@$VERIFY" "$BASE/api/auth/verify"
+check "verification page"                    200 --body 'Confirm sign-in' "$BASE/auth/verify"
 check "admin: list events"                  200 --body '"slug":"tech-forward"' "$BASE/api/admin/events"
 check "admin page"                          200 "$BASE/admin"
 check "program editor page"                 200 --body 'Add session' "$BASE/admin/events/tech-forward/program"
 check "room clash cannot be saved"          409 --body 'already booked' -H 'content-type: application/json' -d '{"title":"Clash","type":"talk","start":"2027-05-12T10:45:00+02:00","end":"2027-05-12T11:30:00+02:00","roomId":"r-alpha"}' "$BASE/api/events/tech-forward/sessions"
 check "demo slides (event materials)"       200 --body "%PDF" "$BASE/slides/llm-prototype-to-production.pdf"
-check "organizer login"                     200 -H 'content-type: application/json' -d '{"email":"petra@techforward.example"}' "$BASE/api/auth/login"
+AUTH_MAIL_SINCE="$(node -p 'Date.now()')"
+check "request organizer e-mail link"       202 -H 'content-type: application/json' -d '{"email":"petra@techforward.example"}' "$BASE/api/auth/login"
+if [[ "$fail" != 0 ]]; then exit "$fail"; fi
+node scripts/mailpit-token.mjs petra@techforward.example "$AUTH_MAIL_SINCE" > "$VERIFY"
+check "consume organizer e-mailed link"     200 -H 'content-type: application/json' --data-binary "@$VERIFY" "$BASE/api/auth/verify"
 check "organizer door QR page"              200 --body '?checkin=1' "$BASE/e/tech-forward/admin/qr"
 check "organizer ticket scanner page"       200 --body 'Ticket scanner' "$BASE/e/tech-forward/admin/scan"
 check "organizer check-in scans ticket"     200 --body '"status":"checked_in"' -H 'content-type: application/json' -d '{"ticket":"TF:tech-forward:a-2"}' "$BASE/api/sessions/s-5/checkin/attendee"

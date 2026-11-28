@@ -5,32 +5,13 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { formatTicketCode, parseTicketCode } from "@hacktel/shared";
 import { createSeed } from "../src/data/seed";
+import { authenticatedCookie } from "./helpers/auth";
 
 let tempDir = "";
 let app: typeof import("../src/app").app;
 let data: typeof import("../src/data").data;
 
-function extractSessionCookie(res: Response): string {
-  const setCookies =
-    typeof res.headers.getSetCookie === "function"
-      ? res.headers.getSetCookie()
-      : [res.headers.get("set-cookie") ?? ""];
-  for (const header of setCookies) {
-    const match = /ba_session=([^;]+)/.exec(header);
-    if (match) return `ba_session=${match[1]}`;
-  }
-  throw new Error("Missing ba_session cookie");
-}
-
-async function login(email: string): Promise<string> {
-  const res = await app.request("/api/auth/login", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email }),
-  });
-  assert.equal(res.status, 200);
-  return extractSessionCookie(res);
-}
+const login = authenticatedCookie;
 
 describe("ticket format & check-in routes", () => {
   before(async () => {

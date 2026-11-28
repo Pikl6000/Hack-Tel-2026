@@ -3,6 +3,7 @@ import { getCookie } from "hono/cookie";
 import type { z } from "zod";
 import type { Admin, Attendee, EventConfig } from "@hacktel/shared";
 import { data } from "../data";
+import { hashToken } from "./tokens";
 
 export const SESSION_COOKIE = "ba_session";
 export const CLOCK_COOKIE = "ba_now";
@@ -11,7 +12,7 @@ export const ADMIN_COOKIE = "ba_admin";
 /** Thrown from handlers, turned into a JSON error by app.onError. */
 export class HttpError extends Error {
   constructor(
-    public status: 400 | 401 | 403 | 404 | 409 | 413 | 422,
+    public status: 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 503,
     message: string,
     public details?: unknown,
   ) {
@@ -32,12 +33,14 @@ export async function parseJson<S extends z.ZodType>(c: Context, schema: S): Pro
 }
 
 /**
- * Mock auth: cookie with the attendee's secret token (simulated magic link).
+ * Opaque session cookie issued only after consuming an e-mail link.
  * Later: Auth.js / Entra ID for staff — guests keep the magic link.
  */
 export async function currentAttendee(c: Context): Promise<Attendee | null> {
   const token = getCookie(c, SESSION_COOKIE);
-  return token ? data.getAttendeeByToken(token) : null;
+  if (!token) return null;
+  const session = await data.getAuthSession(hashToken(token), getNow(c).now.getTime());
+  return session?.kind === "attendee" ? data.getAttendeeById(session.id) : null;
 }
 
 export async function requireAttendee(c: Context) {
@@ -85,10 +88,12 @@ export function toMe(a: Attendee) {
   return { ...rest, calendarPath: `/api/calendar/${token}.ics` };
 }
 
-/** Platform admin from the separate admin session cookie (mock login, Entra ID later). */
+/** Platform admin from the separate opaque admin session cookie. */
 export async function currentAdmin(c: Context): Promise<Admin | null> {
   const token = getCookie(c, ADMIN_COOKIE);
-  return token ? data.getAdminByToken(token) : null;
+  if (!token) return null;
+  const session = await data.getAuthSession(hashToken(token), getNow(c).now.getTime());
+  return session?.kind === "admin" ? (await data.listAdmins()).find((a) => a.id === session.id) ?? null : null;
 }
 
 export async function requireAdmin(c: Context) {

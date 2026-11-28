@@ -4,7 +4,7 @@ import { loadAdmin } from "@/lib/admin-context";
 
 export default async function AdminLoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const raw = (await searchParams).next;
-  const next = raw && raw.startsWith("/admin") && !raw.startsWith("//") ? raw : "/admin";
+  const next = raw && (raw === "/admin" || raw.startsWith("/admin/")) && !raw.includes("\\") ? raw : "/admin";
   if (await loadAdmin()) redirect(next);
 
   return (

@@ -5,7 +5,7 @@ import { COPY } from "./copy";
 export const SLUG = process.env.E2E_EVENT_SLUG ?? "tech-forward";
 export const eventPath = (path = "") => `/e/${SLUG}${path}`;
 
-/** Quick demo accounts on the Sign in page (aria-label "Sign in as …"). */
+/** Seeded identities; all sign-ins must confirm a link delivered over SMTP. */
 export const DEMO = {
   attendee: { email: "jana@techforward.example", label: "Jana · internal attendee", firstName: "Jana" },
   organizer: { email: "petra@techforward.example", label: "Petra · organizer", firstName: "Petra" },
@@ -16,28 +16,63 @@ export function toasts(page: Page): Locator {
   return page.locator("[data-sonner-toast]");
 }
 
-/** Signs in through the UI with a quick demo account and lands on `next`. */
+/** Read only a newly delivered message for the exact address in the local test inbox. */
+async function confirmEmailedLink(page: Page, email: string, since: number, next: string, kind: "attendee" | "admin" = "attendee") {
+  await expect(page.getByRole("heading", { name: COPY.login.sentHeading })).toBeVisible();
+  const inbox = (process.env.MAILPIT_URL ?? "http://localhost:8025").replace(/\/$/, "");
+  let link: string | undefined;
+  await expect.poll(async () => {
+    const res = await fetch(`${inbox}/api/v1/messages`);
+    if (!res.ok) throw new Error(`Mailpit returned ${res.status}`);
+    const { messages } = await res.json() as { messages: { ID: string; Created: string; To: { Address: string }[] }[] };
+    const message = messages.find((m) => Date.parse(m.Created) >= since && m.To.some((to) => to.Address.toLowerCase() === email.toLowerCase()));
+    if (!message) return false;
+    const detail = await (await fetch(`${inbox}/api/v1/message/${message.ID}`)).json() as { Text: string };
+    link = detail.Text.match(/https?:\/\/[^\s]+/)?.[0];
+    return Boolean(link);
+  }, { timeout: 15_000, message: "A fresh sign-in e-mail should arrive in Mailpit" }).toBe(true);
+  expect(new URL(link!).origin).toBe(new URL(page.url()).origin);
+  const mePath = kind === "admin" ? "/api/admin/me" : "/api/me";
+  const before = await page.request.get(mePath);
+  expect((await before.json())[kind]).toBeNull();
+  await page.goto(link!);
+  await expect(page.getByRole("button", { name: COPY.login.confirmButton, exact: true })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("");
+  expect((await (await page.request.get(mePath)).json())[kind]).toBeNull();
+  await page.getByRole("button", { name: COPY.login.confirmButton, exact: true }).click();
+  await page.waitForURL((url) => url.pathname === next.split("?")[0].split("#")[0]);
+  return link!;
+}
+
+/** Signs in through the UI and the actual SMTP-delivered link; no session bypass. */
 export async function signIn(page: Page, who: keyof typeof DEMO, next = eventPath("/my")) {
   const account = DEMO[who];
   await page.goto(`${eventPath("/login")}?next=${encodeURIComponent(next)}`);
-  await page.getByRole("button", { name: COPY.login.signInAs(account.label) }).click();
-  await expect(toasts(page).filter({ hasText: COPY.login.welcomeToast(account.firstName) })).toBeVisible();
-  await page.waitForURL((url) => url.pathname === next.split("?")[0].split("#")[0]);
+  await page.getByLabel(COPY.login.emailLabel).fill(account.email);
+  const since = Date.now();
+  await page.getByRole("button", { name: COPY.login.sendLinkButton }).click();
+  return confirmEmailedLink(page, account.email, since, next);
 }
 
-/**
- * Registers and signs in an isolated attendee through the UI, so tests do not
- * mutate or wipe the shared demo attendee's (Jana's) agenda.
- */
+/** Register an isolated attendee and confirm ownership via the e-mailed link. */
 export async function registerAttendee(page: Page, email: string, name: string, next = eventPath("/my")) {
-  const firstName = name.split(" ")[0];
   await page.goto(`${eventPath("/login")}?next=${encodeURIComponent(next)}`);
   await page.getByLabel(COPY.login.emailLabel).fill(email);
   await page.getByRole("button", { name: COPY.login.sendLinkButton }).click();
   await page.getByLabel(COPY.login.fullNameLabel).fill(name);
+  const since = Date.now();
   await page.getByRole("button", { name: COPY.login.registerButton }).click();
-  await expect(toasts(page).filter({ hasText: COPY.login.welcomeToast(firstName) })).toBeVisible();
-  await page.waitForURL((url) => url.pathname === next.split("?")[0].split("#")[0]);
+  return confirmEmailedLink(page, email, since, next);
+}
+
+/** Platform admin uses the same explicit confirmation and an independent session. */
+export async function signInAdmin(page: Page) {
+  const email = "admin@techforward.example";
+  await page.goto("/admin/login");
+  await page.getByLabel(COPY.login.adminEmailLabel).fill(email);
+  const since = Date.now();
+  await page.getByRole("button", { name: COPY.login.sendLinkButton }).click();
+  return confirmEmailedLink(page, email, since, "/admin", "admin");
 }
 
 /**

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { COPY } from "./copy";
-import { clearMyAgenda, DEMO, eventPath, pickClockPreset, registerAttendee, sessionCard, setClock, SLUG, toasts } from "./helpers";
+import { clearMyAgenda, eventPath, pickClockPreset, registerAttendee, sessionCard, setClock, signIn, toasts } from "./helpers";
 
 /**
  * The attendee's day, end to end through the UI:
@@ -107,12 +107,11 @@ test("attendee: sign in, build an agenda, check in and leave feedback", async ({
       await expect(feedback.getByRole("status")).toContainText(COPY.session.feedbackSentStatus);
 
       // Independent server read as organizer to prove the feedback was persisted, not just acknowledged client-side.
-      const orgContext = await browser.newContext();
+      const orgContext = await browser.newContext({ baseURL: new URL(page.url()).origin });
       try {
-        const loginRes = await orgContext.request.post("/api/auth/login", {
-          data: { email: DEMO.organizer.email, eventSlug: SLUG },
-        });
-        expect(loginRes.ok(), `Organizer login → ${loginRes.status()}`).toBeTruthy();
+        const orgPage = await orgContext.newPage();
+        await setClock(orgPage, "2027-05-12T13:20:00+02:00");
+        await signIn(orgPage, "organizer", eventPath("/admin"));
 
         const fbRes = await orgContext.request.get(`/api/sessions/${encodeURIComponent(talkSessionId)}/feedback`);
         expect(fbRes.ok(), `GET feedback summary → ${fbRes.status()}`).toBeTruthy();

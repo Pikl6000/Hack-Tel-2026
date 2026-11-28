@@ -7,18 +7,22 @@ Jednoduchý, súvislý príbeh jedného účastníka naprieč tromi fázami even
 
 ---
 
-## Príprava pred pitchom (~15 s, mimo stopiek)
+## Príprava pred pitchom (mimo stopiek)
+
+Pre lokálne demo spustite dev Docker s Mailpitom (`npm run docker:dev:detached`). Pre produkčné obrazy použite `COMPOSE_PROFILES=mailpit SMTP_HOST=mailpit SMTP_PORT=1025 SMTP_REQUIRE_TLS=false npm run docker:prod`. Mailpit je testovací inbox na `http://localhost:8025`; pri nasadení ho nahradí nakonfigurovaná SMTP služba a verejný `FRONTEND_URL`.
+
+**Prihlásenie v každom kroku:** zadajte uvedený e-mail → **„Send me a sign-in link“** → v Mailpite otvorte najnovšiu správu pre túto adresu → otvorte jej odkaz → **„Confirm sign-in“**. Samotné zadanie adresy ani otvorenie odkazu nevytvára session. Odkaz platí 15 minút a iba raz. Inbox si pripravte v druhej karte; v deme neexistuje tlačidlo na preskočenie e-mailu.
 
 1. Otvorte `http://localhost:3000` (automaticky presmeruje na `/e/tech-forward`).
-2. Prihláste sa ako **organizátor**: `/e/tech-forward/login` → **„Organizer“** (`petra@techforward.example`).
+2. Prihláste sa ako **organizátor**: `/e/tech-forward/login` → zadajte `petra@techforward.example` a potvrďte odkaz z e-mailu.
    Tlačidlo **„Reset demo“** vidí len organizátor.
 3. V spodnej časti stránky nájdite lištu **„Demo clock“** a kliknite na **„Reset demo“**.
    - Tlačidlo vymaže všetky testovacie registrácie, otázky, oznamy, nahrané fotky aj cookie hodín (`ba_now`) a obnoví pôvodné seed dáta vrátane avatarov speakrov a ukážkových fotiek v galérii.
-   - *(Alternatíva cez terminál: `curl -c jar -H 'content-type: application/json' -d '{"email":"petra@techforward.example"}' localhost:4000/api/auth/login && curl -b jar -X POST localhost:4000/api/demo/reset`)*
+   - Reset zneplatní aj existujúce sessions a odkazy. Ak sa chcete znovu prihlásiť ako organizátor, vyžiadajte nový e-mailový odkaz. Limity odosielania sa resetom demo dát nenulujú.
 4. V **„Demo clock“** kliknite na **„A week before“** (`2027-05-05 08:00` CEST).
 
-### Rýchle demo účty (bez hesla)
-| Tlačidlo na `/login` | E-mail | Rola | Využitie v deme |
+### Demo účty (bez hesla, vždy cez e-mailový odkaz)
+| Rola | E-mail | Rola | Využitie v deme |
 |---|---|---|---|
 | **Guest** | `alex@guest.example` | Medzinárodný hosť (UK, `isExternal: true`) | Hlavná postava príbehu (zahraničný hosť, časové pásma, QR lístok s badge „Guest“) |
 | **Attendee** | `jana@techforward.example` | Interný účastník (SK) | Alternatíva pre interného zamestnanca |
@@ -37,7 +41,7 @@ Jednoduchý, súvislý príbeh jedného účastníka naprieč tromi fázami even
    - Kliknite na **„Practical info“** (`/e/tech-forward/info`): adresa **Danube Hall**, **„Rooms by floor“** a karta **„Wi-Fi“** (`TECHFORWARD` / `forward2027` s tlačidlom kopírovania).
    - Cez horné menu (**„More“ → „Speakers“** alebo `/e/tech-forward/speakers`) ukážte **12 speakrov s ilustrovanými avatarmi**, filtrovanie podľa trackov a vyhľadávanie.
 3. **Prihlásenie ako medzinárodný hosť (`/e/tech-forward/login`):**
-   - Kliknite na **„Sign in“** a v sekcii **„Quick demo accounts“** zvoľte **„Guest“** (`alex@guest.example` — Alex Morgan).
+   - Kliknite na **„Sign in“**, zadajte `alex@guest.example` (Alex Morgan) a potvrďte čerstvý odkaz z Mailpitu. Čas **„A week before“** nastavte ešte pred vyžiadaním odkazu; neposúvajte demo clock počas jeho overovania.
 4. **Výber prednášok a waitlist (`/e/tech-forward/agenda`):**
    - Otvorte **„Agenda“**.
    - Pri talku o `10:30` **„From LLM prototype to production“** (`s-5`, Main Stage, `65/220` miest) kliknite na **„Add to my agenda“** → stav sa zmení na **„In my agenda“**.
@@ -65,7 +69,7 @@ Jednoduchý, súvislý príbeh jedného účastníka naprieč tromi fázami even
    - V pravom paneli kliknite na **„Check in“** → stav sa prepne na **„Checked in“**.
    - V sekcii **„Live Q&A“** napíšte otázku (napr. *„How do you evaluate latency vs. cost in production?“*) a kliknite na **„Ask question“**.
 4. **Pohľad organizátora (`petra@techforward.example`):**
-   - V pravom hornom menu avatara kliknite na **„Sign out“**, prejdite na **„Sign in“** a vyberte **„Organizer“** (`petra@techforward.example` — Petra Šimková).
+   - V pravom hornom menu avatara kliknite na **„Sign out“**, prejdite na **„Sign in“**, zadajte `petra@techforward.example` (Petra Šimková) a potvrďte čerstvý e-mailový odkaz.
    - Otvorte menu avatara → **„Organizer“** (`/e/tech-forward/admin`, **„Event control“**): ukážte súhrnné čísla (**„Breakout seats booked“**, **„On waitlists“**, **„Checked in“**) a tabuľku **„Session fill rate & feedback“**.
    - V bloku **„Send announcement“** prepnite typ na **„Important“** (*Amber banner for everyone*), napíšte napr. *„Workshop room Beta now has extra power strips in the front row.“* a kliknite na **„Publish announcement“**.
    - Poukážte na oranžový banner v hornej lište naprieč celou aplikáciou (a zároveň na TV pohľade `/display`).
@@ -78,7 +82,7 @@ Jednoduchý, súvislý príbeh jedného účastníka naprieč tromi fázami even
 **Cieľ:** Uzavrieť zážitok hosťa zdieľanými fotkami a zberom spätnej väzby v reálnom čase.
 
 1. **Posun času po evente:**
-   - Prepnite sa späť na hosťa (**„Sign out“** → **„Guest“** `alex@guest.example`), na **„Home“** v **„Demo clock“** kliknite na **„Day after“**.
+   - Prepnite sa späť na hosťa (**„Sign out“** → zadať `alex@guest.example` → potvrdiť nový e-mailový odkaz), na **„Home“** v **„Demo clock“** kliknite na **„Day after“**.
    - Hero zobrazí **„Thank you for coming“** s hlavnými tlačidlami **„See the photos“** a **„Rate my sessions“**.
 2. **Galéria momentov (`/e/tech-forward/gallery`):**
    - Kliknite na **„See the photos“**.
@@ -88,7 +92,7 @@ Jednoduchý, súvislý príbeh jedného účastníka naprieč tromi fázami even
    - Otvorte navštívenú session **„From LLM prototype to production“** (napr. cez **„My day“** alebo **„Home“ → „Rate your sessions“**).
    - V sekcii **„How was it?“** vyberte **5 hviezdičiek**, dopíšte krátky komentár a kliknite na **„Send feedback“**.
 4. **Vyhodnotenie pre organizátora:**
-   - Krátke prepnutie na **„Organizer“** (`/e/tech-forward/admin`): karta **„Average rating“** sa okamžite aktualizuje a kliknutím na hodnotenie v tabuľke **„Session fill rate & feedback“** zobrazíte detailné rozdelenie hviezdičiek aj komentáre.
+   - Po novom prihlásení cez e-mail `petra@techforward.example` otvorte **„Organizer“** (`/e/tech-forward/admin`): karta **„Average rating“** sa okamžite aktualizuje a kliknutím na hodnotenie v tabuľke **„Session fill rate & feedback“** zobrazíte detailné rozdelenie hviezdičiek aj komentáre.
 
 ---
 

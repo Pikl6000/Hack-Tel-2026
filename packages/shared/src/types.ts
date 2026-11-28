@@ -111,3 +111,6 @@ export type OrganizerCheckInResponse = {
   alreadyCheckedIn: boolean;
   session: SessionWithStats;
 };
+
+export type MagicLinkSentResponse = { sent: true; expiresInMinutes: number };
+export type MagicLinkVerifiedResponse = { next: string };
