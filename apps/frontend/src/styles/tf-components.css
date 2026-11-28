@@ -173,10 +173,10 @@
 .tf-topbar { position: sticky; top: 0; z-index: 5; height: var(--topbar-height); background: var(--surface); color: var(--text); border-bottom: 1px solid var(--line); }
 [data-theme="dark"] .tf-topbar, [data-theme="dark"].tf-topbar { background: var(--bg); }
 .tf-topbar__in { height: 100%; max-width: var(--container-max); margin: 0 auto; padding: 0 var(--space-4); display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
-.tf-logo { display: inline-flex; align-items: center; gap: 10px; min-height: var(--tap-min); color: inherit; text-decoration: none; font: 800 15px/1 var(--font-sans); letter-spacing: 0.06em; }
+.tf-logo { display: inline-flex; align-items: center; gap: 10px; min-height: var(--tap-min); white-space: nowrap; color: inherit; text-decoration: none; font: 800 15px/1 var(--font-sans); letter-spacing: 0.06em; }
 .tf-logo__mark { width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: var(--accent); color: var(--on-accent); font-size: 13px; letter-spacing: -0.02em; }
 .tf-topbar__nav { display: none; gap: 4px; flex: 1; margin-left: var(--space-6); }
-.tf-topbar__nav a { display: flex; align-items: center; min-height: var(--tap-min); padding: 0 14px; border-radius: 10px; color: var(--text-2); font: 600 15px/1 var(--font-sans); text-decoration: none; }
+.tf-topbar__nav a { display: flex; align-items: center; min-height: var(--tap-min); padding: 0 14px; white-space: nowrap; border-radius: 10px; color: var(--text-2); font: 600 15px/1 var(--font-sans); text-decoration: none; }
 .tf-topbar__nav a[aria-current="page"] { color: var(--text); box-shadow: inset 0 -3px 0 var(--accent); }
 .tf-topbar__actions { display: flex; align-items: center; gap: var(--space-2); }
 .tf-iconbtn { width: var(--tap-min); height: var(--tap-min); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: transparent; color: var(--text); text-decoration: none; cursor: pointer; }
@@ -185,6 +185,9 @@
 @media (min-width: 900px) {
   .tf-topbar__in { padding: 0 var(--space-8); }
   .tf-topbar__nav { display: flex; }
+}
+/* The "My ticket" label only where the bar has room for it next to the nav (900–1100px: icon only). */
+@media (min-width: 1100px) {
   .tf-iconbtn--labelled { width: auto; padding: 0 14px; }
   .tf-iconbtn--labelled .tf-iconbtn__label { display: inline; }
 }

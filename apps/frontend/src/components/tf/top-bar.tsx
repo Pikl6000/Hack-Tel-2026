@@ -48,7 +48,8 @@ export function TopBar({ base, eventName, logoUrl, me }: Props) {
                 <Ticket aria-hidden />
                 <span className="tf-iconbtn__label">{t("top.myTicket")}</span>
               </Link>
-              <ThemeToggle className="hidden min-[900px]:inline-flex" />
+              {/* Icon only where the bar has room; below that the switch lives in the menu. */}
+              <ThemeToggle className="hidden min-[1100px]:inline-flex" />
               <LanguageSwitch className="hidden min-[900px]:inline-flex" />
               <SiteMenu base={base} me={me} />
             </>
@@ -59,7 +60,8 @@ export function TopBar({ base, eventName, logoUrl, me }: Props) {
                   {t("top.signIn")}
                 </Link>
               )}
-              <ThemeToggle className="hidden min-[900px]:inline-flex" />
+              {/* Icon only where the bar has room; below that the switch lives in the menu. */}
+              <ThemeToggle className="hidden min-[1100px]:inline-flex" />
               <LanguageSwitch className="hidden min-[900px]:inline-flex" />
               <SiteMenu base={base} me={null} />
             </>
