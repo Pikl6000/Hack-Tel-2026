@@ -40,6 +40,8 @@ npm run dev:frontend   # UI only on :3000 (needs a running backend, see BACKEND_
 
 Other commands: `npm run build`, `npm run typecheck`, `npm run lint`.
 
+Working in the team: `npm run sync:status` shows what teammates merged and which open PRs touch your files, and `npm run sync` brings it in. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ### Docker
 
 All you need is Docker Desktop, no Node.js on your machine.

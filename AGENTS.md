@@ -38,6 +38,11 @@ Each teammate runs the app in their own Docker. Verify your change there, not on
 | Smoke test against the running stack | `npm run smoke` |
 | Stop / wipe mock data back to the seed | `npm run docker:down` / `npm run docker:reset-data` |
 
+Same setup on every machine:
+- **Node 22** (`.node-version`, the same as Docker and CI). fnm/nvm pick it up.
+- **LF line endings** (`.gitattributes`), so scripts work on Windows too.
+- **Exact dependencies:** install with `npm ci`. Use `npm install <pkg> -w @hacktel/<app>` only to add a package, and commit `package-lock.json` with it.
+
 Demo accounts, all signed in with no password on the Sign in page:
 - `jana@techforward.example`: attendee
 - `alex@guest.example`: international guest
@@ -55,15 +60,44 @@ npm run docker:prod && npm run smoke && npm run docker:down
 ## Workflow rules (non-negotiable)
 
 1. **Work from an issue.** Read it and its comments first (`gh issue view <n> --comments`). If the acceptance criteria are unclear, ask the human and do not guess the scope. Small chore, infra or docs fixes may go without an issue.
-2. **One issue = one branch = one PR.** Branch off a freshly pulled `main`: `feat/<issue>-<slug>`, `fix/<issue>-<slug>` or `chore/<slug>`.
-3. **Never push to `main`, never merge, never approve, never force-push** a branch someone else works on. A human teammate reviews and merges, always with **Squash and merge**, so the PR title becomes the commit on `main`.
-4. **Stay in scope.** No drive-by refactors, renames, reformatting or dependency upgrades. Mention anything else you notice in the PR, or open an issue for it.
-5. **Verify for real** (section above). Click through the UI for frontend work. `curl` the endpoint for API work, including the 401/403/404 cases. Write the exact steps into the PR so the reviewer can repeat them.
-6. **PR in Slovak, using the template** (`.github/pull_request_template.md`).
+2. **Claim it before you write code.**
+   - If the issue already has an assignee who is not your human, stop and ask.
+   - Otherwise assign it (`gh issue edit <n> --add-assignee @me`).
+   - Right after the first commit, push and open a **draft PR**. Open PRs are how everyone (and `npm run sync`) sees which files you are changing.
+3. **One issue = one branch = one PR.** Start from an up-to-date `main` (`npm run sync` on `main`), then create `feat/<issue>-<slug>`, `fix/<issue>-<slug>` or `chore/<slug>`.
+4. **Sync with the team** (next section) before you start, before every push and before you open a PR.
+5. **Never push to `main`, never merge, never approve, never force-push** a branch someone else works on.
+   - A human teammate reviews and merges, always with **Squash and merge**, so the PR title becomes the commit on `main`.
+   - Turn on auto-merge (`gh pr merge <n> --auto --squash --delete-branch`) only when your human asks.
+6. **Stay in scope.** No drive-by refactors, renames, reformatting or dependency upgrades. Mention anything else you notice in the PR, or open an issue for it.
+7. **Verify for real** (section above). Click through the UI for frontend work. `curl` the endpoint for API work, including the 401/403/404 cases. Write the exact steps into the PR so the reviewer can repeat them.
+8. **PR in Slovak, using the template** (`.github/pull_request_template.md`).
    - Title: `[<issue ID>] <issue title>`, e.g. `[M1-13] Fotky môže pridávať len admin (organizer)`. Without an issue, use a short descriptive title.
    - The body must say that an AI agent wrote the code.
    - Linked issue: `Closes #<n>`.
-7. **No secrets, no data.** Never commit `.env*` (only `.env.example`), tokens, or `apps/backend/.data/`. If you add an env var, add it to `.env.example` and to both compose files.
+9. **No secrets, no data.** Never commit `.env*` (only `.env.example`), tokens, or `apps/backend/.data/`. If you add an env var, add it to `.env.example` and to both compose files.
+
+## Stay in sync, avoid conflicts
+
+Everyone works on `main` at the same time, so check what teammates merged and what they are working on.
+
+- **`npm run sync:status`** is read-only and is printed automatically at the start of every Claude Code session (`.claude/settings.json`). It shows:
+  - new commits on `origin/main`, and which of them touch files you changed too,
+  - whether dependencies, Docker or `.env.example` changed,
+  - **other open PRs that change the same files as your branch.**
+- **`npm run sync`** also updates:
+  - on `main` it fast-forwards,
+  - on a branch it merges `origin/main` (merge, never rebase a pushed branch),
+  - it runs `npm ci` when the lockfile changed,
+  - it deletes local branches whose PR was merged.
+
+  It refuses to run with uncommitted changes. After it ran, rerun the checks, and rebuild Docker (`npm run docker:dev:detached`) if it said so.
+- **If another PR touches your files, tell your human before you continue.** The two of you agree who changes what, or wait until that PR is merged. Do not quietly build a second version of the same thing.
+- **Hotspot files** (`packages/shared/src/schemas.ts`, `types.ts`, `apps/backend/src/data/adapter.ts`, `mock-store.ts`, `seed.ts`, the README API table):
+  - keep your edits small and *additive*: add new fields, methods and rows at the end,
+  - never reorder, rename or reformat what is already there,
+  - if your feature needs a contract change in `packages/shared`, consider a tiny PR with just that change first, so others can build on it.
+- **Resolving a merge conflict:** keep both sides' intent, rerun `npm run typecheck` and the smoke test, and describe the resolution in the PR. If the conflict is in a teammate's feature code, ask your human. Do not pick a side on your own.
 
 ## Working with teammates' issues and PRs
 

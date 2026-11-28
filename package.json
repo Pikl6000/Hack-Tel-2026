@@ -14,6 +14,8 @@
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "smoke": "scripts/smoke.sh",
+    "sync": "scripts/sync.sh --apply",
+    "sync:status": "scripts/sync.sh",
     "docker:dev": "docker compose up --build",
     "docker:dev:detached": "docker compose up --build -d --wait",
     "docker:prod": "docker compose -f docker-compose.prod.yml up --build -d --wait",
