@@ -2,6 +2,7 @@ import type { Attendee, EventConfig, Photo, PhotoImport } from "@hacktel/shared"
 import { data } from "../data";
 import { runChecks } from "../ai/photo-check";
 import { HttpError } from "./http";
+import { WEBP, toWebpPhoto } from "./images";
 import { IMPORT_TYPES, MAX_IMPORT_BYTES, openPhotoSource } from "./photo-sources";
 
 /**
@@ -34,7 +35,11 @@ export async function startImport(event: EventConfig, organizer: Attendee, sourc
     });
     void (async () => {
       try {
-        const known = new Set((await data.listPhotos(event.id)).map((p) => p.externalId).filter(Boolean));
+        // Already in the event: imported before (externalId), or a seeded photo from the same
+        // local folder (storageKey photos/<folder>/<file> = externalId local:<folder>/<file>).
+        const known = new Set(
+          (await data.listPhotos(event.id)).flatMap((p) => [p.externalId, p.storageKey?.replace(/^photos\//, "local:")]).filter(Boolean),
+        );
         const check = Boolean(event.photoCheckEnabled);
         const imported: Photo[] = [];
         for (const file of files) {
@@ -42,12 +47,15 @@ export async function startImport(event: EventConfig, organizer: Attendee, sourc
           if (file.size > MAX_IMPORT_BYTES) continue;
           const bytes = await source.download(file);
           if (bytes.length > MAX_IMPORT_BYTES) continue;
+          // Stored as WebP like uploads (lib/images.ts); files that are not real images are skipped.
+          const image = await toWebpPhoto(bytes).catch(() => null);
+          if (!image) continue;
           imported.push(
             await data.addPhoto({
               eventId: event.id,
               uploader: organizer,
-              contentType: file.contentType,
-              data: bytes,
+              contentType: WEBP,
+              data: image,
               createdAt: now.toISOString(),
               // Never visible before the check when the event's photo control is on.
               status: check ? "pending_check" : "published",

@@ -11,6 +11,7 @@ services:
     environment:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       DATA_PROVIDER: ${DATA_PROVIDER:-mock}
+      SEED_FILES_DIR: ${SEED_FILES_DIR:-/app/seed-files}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

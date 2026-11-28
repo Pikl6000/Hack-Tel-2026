@@ -285,6 +285,8 @@ export function createSeed(): DbState {
       level: "info",
       createdAt: t("07:45"),
       author: "Organizers",
+      status: "published",
+      pinned: false,
     },
   ];
 

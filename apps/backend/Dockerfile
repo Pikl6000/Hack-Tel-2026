@@ -11,15 +11,27 @@ COPY packages/shared packages/shared
 COPY apps/backend apps/backend
 RUN npm run build -w @hacktel/backend
 
+# Runtime dependencies that cannot be bundled (sharp and its native libvips for musl).
+FROM node:22-alpine AS prod-deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/frontend/package.json apps/frontend/
+COPY apps/backend/package.json apps/backend/
+COPY packages/shared/package.json packages/shared/
+RUN npm ci --omit=dev -w @hacktel/backend
+
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production \
     API_PORT=4000 \
-    DATA_DIR=/data
+    DATA_DIR=/data \
+    SEED_FILES_DIR=/app/seed-files
 WORKDIR /app
-# tsup bundles all dependencies into dist/, so no node_modules are needed.
+# tsup bundles everything into dist/ except sharp, which comes from node_modules.
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/apps/backend/dist ./dist
-# Demo photos for the local photo import (local:ev-techforward-2027, #89)
-COPY db/seed/files/photos ./db/seed/files/photos
+# Demo gallery photos, copied into the data volume on first start (db/README.md);
+# also the source of local:<folder> photo imports (#89).
+COPY db/seed/files/photos ./seed-files/photos
 RUN mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 4000

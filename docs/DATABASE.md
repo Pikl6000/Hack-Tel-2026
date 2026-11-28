@@ -348,7 +348,7 @@ Decision 2026-11-28: **no chat history is stored in the database.** Conversation
 
 | Column | Type | Note |
 |---|---|---|
-| `id` | varchar PK | `<sourceType>:<sourceId>:<chunkIndex>` |
+| `id` | varchar PK | `<eventId>:<sourceType>:<sourceId>:<chunkIndex>` |
 | `eventId` | varchar | every search filters by it; it comes from the signed-in user, never from the model |
 | `sourceType` | varchar | `material` (materials table), `slides` (PDF behind `Session.slidesUrl`, id = session id) or `session` (title + description) |
 | `sourceId` | varchar | material or session id |

@@ -7,13 +7,14 @@ import { buildIcs, icsResponse } from "../lib/ics";
 import type { MockStore } from "../data/mock-store";
 
 /**
- * Image proxy. With SharePoint the browser can't load library URLs directly
- * (they need auth), so the server fetches via Graph and streams the bytes.
+ * Photo files from the backend's file volume (the browser never sees storage paths).
+ * ?size=thumb returns a small WebP preview for the gallery grid.
  */
 export const photos = new Hono();
 
 photos.get("/:id", async (c) => {
-  const file = await data.getPhotoFile(c.req.param("id"));
+  const variant = c.req.query("size") === "thumb" ? "thumb" : "full";
+  const file = await data.getPhotoFile(c.req.param("id"), variant);
   if (!file) throw new HttpError(404, "Photo not found");
   // Flagged / unchecked photos only for the organizer of their event (#89); the same 404 for everyone else.
   const status = file.photo.status ?? "published";
@@ -24,7 +25,7 @@ photos.get("/:id", async (c) => {
     }
   }
   return c.body(new Uint8Array(file.data), 200, {
-    "Content-Type": file.photo.contentType,
+    "Content-Type": file.contentType ?? file.photo.contentType,
     // Short TTL, not immutable: organizers can delete photos. Photos under review are never cached publicly.
     "Cache-Control": status === "published" ? "public, max-age=300" : "private, no-store",
   });

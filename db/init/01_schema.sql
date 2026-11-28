@@ -16,6 +16,7 @@ CREATE TYPE attendee_role       AS ENUM ('attendee', 'speaker', 'organizer');
 CREATE TYPE session_type        AS ENUM ('keynote', 'talk', 'workshop', 'panel', 'break', 'networking');
 CREATE TYPE registration_status AS ENUM ('going', 'waitlist', 'checked_in');
 CREATE TYPE announcement_level  AS ENUM ('info', 'warning');
+CREATE TYPE announcement_status AS ENUM ('published', 'draft', 'scheduled');
 CREATE TYPE map_feature_kind    AS ENUM ('room', 'poi');
 CREATE TYPE poi_kind            AS ENUM ('entrance', 'toilet', 'canteen', 'cloakroom', 'info_desk', 'elevator', 'stairs', 'other');
 CREATE TYPE photo_status        AS ENUM ('pending_check', 'published', 'flagged', 'discarded', 'expired');
@@ -194,7 +195,10 @@ CREATE TABLE announcements (
   "message"   varchar(500) NOT NULL,
   "level"     announcement_level NOT NULL DEFAULT 'info',
   "author"    varchar NOT NULL,
-  "createdAt" timestamptz NOT NULL DEFAULT now()
+  "createdAt" timestamptz NOT NULL DEFAULT now(),
+  "status"    announcement_status NOT NULL DEFAULT 'published',
+  "publishAt" timestamptz,
+  "pinned"    boolean NOT NULL DEFAULT false
 );
 CREATE INDEX announcements_event_idx ON announcements ("eventId", "createdAt" DESC);
 

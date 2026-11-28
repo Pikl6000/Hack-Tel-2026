@@ -6,11 +6,13 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import type { PhotoCheckRun, PhotoCheckSettingsResponse, PhotoImport, PhotoReviewResponse } from "@hacktel/shared";
+import sharp from "sharp";
 import { authenticatedCookie } from "./helpers/auth";
 
 /**
- * "NO PHOTO" sticker check (#89) with a fake vision model and a fake Google Drive:
- * an image whose bytes contain "STICKER" is "seen" with the sticker.
+ * "NO PHOTO" sticker check (#89) with a fake vision model and a fake Google Drive.
+ * Photos are re-encoded as WebP, so the fake model tells them apart by shape:
+ * a landscape photo "shows" the sticker, a portrait one does not.
  */
 let tempDir = "";
 let importDir = "";
@@ -19,13 +21,16 @@ let app: typeof import("../src/app").app;
 let aiConfig: typeof import("../src/ai/config").aiConfig;
 let base = "";
 
-const img = (text: string) => new Blob([Buffer.from(`\xff\xd8 fake jpeg ${text}`)], { type: "image/jpeg" });
+/** A real JPEG; "STICKER" in the text = landscape (sticker visible), else portrait. */
+const jpeg = (text: string) =>
+  sharp({ create: { width: text.includes("STICKER") ? 40 : 20, height: text.includes("STICKER") ? 20 : 40, channels: 3, background: "#e20074" } }).jpeg().toBuffer();
+const img = async (text: string) => new Blob([new Uint8Array(await jpeg(text))], { type: "image/jpeg" });
 
-function fakeVision(body: { messages: { content: unknown }[] }) {
+async function fakeVision(body: { messages: { content: unknown }[] }) {
   const parts = body.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])) as { type: string; image_url?: { url: string } }[];
-  const images = parts.filter((p) => p.type === "image_url").map((p) => Buffer.from(p.image_url!.url.split(",")[1], "base64").toString("latin1"));
-  const last = images.at(-1) ?? "";
-  const seen = last.includes("STICKER");
+  const images = parts.filter((p) => p.type === "image_url").map((p) => Buffer.from(p.image_url!.url.split(",")[1], "base64"));
+  const meta = await sharp(images.at(-1)!).metadata();
+  const seen = (meta.width ?? 0) > (meta.height ?? 0);
   return { probability: seen ? 0.93 : 0.04, markerIndex: seen ? 1 : 0, reason: seen ? "Sticker on the hoodie." : "No sticker." };
 }
 
@@ -60,7 +65,7 @@ describe("NO PHOTO sticker check", () => {
     server = http.createServer((rq, res) => {
       let raw = "";
       rq.on("data", (c) => (raw += c));
-      rq.on("end", () => {
+      rq.on("end", async () => {
         res.setHeader("content-type", "application/json");
         const url = new URL(rq.url!, "http://x");
         if (url.pathname === "/drive/files") {
@@ -69,9 +74,9 @@ describe("NO PHOTO sticker check", () => {
         }
         if (url.pathname.startsWith("/drive/files/")) {
           res.setHeader("content-type", "image/jpeg");
-          return void res.end(url.pathname.endsWith("d2") ? "\xff\xd8 drive STICKER" : "\xff\xd8 drive clean");
+          return void res.end(await jpeg(url.pathname.endsWith("d2") ? "drive STICKER" : "drive clean"));
         }
-        const out = fakeVision(JSON.parse(raw));
+        const out = await fakeVision(JSON.parse(raw));
         res.end(
           JSON.stringify({
             id: "x",
@@ -89,9 +94,9 @@ describe("NO PHOTO sticker check", () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "hacktel-photo-check-"));
     importDir = fs.mkdtempSync(path.join(os.tmpdir(), "hacktel-photo-import-"));
     fs.mkdirSync(path.join(importDir, "demo"));
-    fs.writeFileSync(path.join(importDir, "demo", "ph-1.jpg"), "\xff\xd8 clean crowd");
-    fs.writeFileSync(path.join(importDir, "demo", "ph-2.jpg"), "\xff\xd8 person with STICKER");
-    fs.writeFileSync(path.join(importDir, "demo", "ph-10.png"), "\x89PNG empty hall");
+    fs.writeFileSync(path.join(importDir, "demo", "ph-1.jpg"), await jpeg("clean crowd"));
+    fs.writeFileSync(path.join(importDir, "demo", "ph-2.jpg"), await jpeg("person with STICKER"));
+    fs.writeFileSync(path.join(importDir, "demo", "ph-10.png"), await sharp(await jpeg("empty hall")).png().toBuffer());
     fs.writeFileSync(path.join(importDir, "demo", "notes.txt"), "not an image");
     Object.assign(process.env, {
       DATA_DIR: tempDir,
@@ -127,7 +132,7 @@ describe("NO PHOTO sticker check", () => {
   it("keeps uploads unpublished while the control is on and no sticker photo exists", async () => {
     const on = (await (await req("PUT", "/events/tech-forward/photo-check", organizer, { enabled: true })).json()) as PhotoCheckSettingsResponse;
     assert.deepEqual(on, { enabled: true, markers: [] });
-    const res = await req("POST", "/events/tech-forward/photos", organizer, form(img("clean selfie")));
+    const res = await req("POST", "/events/tech-forward/photos", organizer, form(await img("clean selfie")));
     assert.equal(res.status, 201);
     const body = (await res.json()) as { photo: { id: string; status: string }; check: { error?: string } };
     assert.equal(body.photo.status, "pending_check");
@@ -139,7 +144,7 @@ describe("NO PHOTO sticker check", () => {
   });
 
   it("checks waiting photos once the sticker photo is uploaded", async () => {
-    const marker = await req("POST", "/events/tech-forward/photo-markers", organizer, form(img("MARKER reference"), { label: "NO PHOTO sticker" }));
+    const marker = await req("POST", "/events/tech-forward/photo-markers", organizer, form(await img("MARKER reference"), { label: "NO PHOTO sticker" }));
     assert.equal(marker.status, 201);
     const { marker: m } = (await marker.json()) as { marker: { id: string; url: string; active: boolean } };
     assert.equal(m.active, true);
@@ -156,7 +161,7 @@ describe("NO PHOTO sticker check", () => {
   });
 
   it("flags an uploaded photo with the sticker", async () => {
-    const body = (await (await req("POST", "/events/tech-forward/photos", organizer, form(img("guest with STICKER")))).json()) as {
+    const body = (await (await req("POST", "/events/tech-forward/photos", organizer, form(await img("guest with STICKER")))).json()) as {
       photo: { id: string; status: string; markerConfidence: number; markerId: string };
     };
     assert.equal(body.photo.status, "flagged");
@@ -232,7 +237,7 @@ describe("NO PHOTO sticker check", () => {
     aiConfig.apiKey = "";
     let id = "";
     try {
-      const body = (await (await req("POST", "/events/tech-forward/photos", organizer, form(img("crowd")))).json()) as { photo: { id: string; status: string } };
+      const body = (await (await req("POST", "/events/tech-forward/photos", organizer, form(await img("crowd")))).json()) as { photo: { id: string; status: string } };
       id = body.photo.id;
       assert.equal(body.photo.status, "pending_check");
     } finally {
@@ -244,7 +249,7 @@ describe("NO PHOTO sticker check", () => {
 
   it("publishes directly when the control is off", async () => {
     await req("PUT", "/events/tech-forward/photo-check", organizer, { enabled: false });
-    const body = (await (await req("POST", "/events/tech-forward/photos", organizer, form(img("STICKER but no control")))).json()) as { photo: { id: string; status?: string } };
+    const body = (await (await req("POST", "/events/tech-forward/photos", organizer, form(await img("STICKER but no control")))).json()) as { photo: { id: string; status?: string } };
     assert.notEqual(body.photo.status, "pending_check");
     assert.ok((await galleryIds()).includes(body.photo.id));
   });

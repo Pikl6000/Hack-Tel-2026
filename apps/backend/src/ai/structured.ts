@@ -1,4 +1,4 @@
-import { APICallError, NoObjectGeneratedError, Output, type UserContent, generateText } from "ai";
+import { APICallError, NoObjectGeneratedError, Output, RetryError, type UserContent, generateText } from "ai";
 import type { z } from "zod";
 import { HttpError } from "../lib/http";
 import { aiConfig, aiEnabled, chatModel, visionModel } from "./config";
@@ -51,8 +51,10 @@ export async function generateStructured<S extends z.ZodType>(options: {
 }
 
 /** Maps any AI failure to a 503 with a message an organizer can act on. */
-export function toHttpError(err: unknown, timeoutMs: number): HttpError {
-  if (err instanceof HttpError) return err;
+export function toHttpError(error: unknown, timeoutMs: number): HttpError {
+  if (error instanceof HttpError) return error;
+  // A RetryError wraps the last provider error and the whole request (user messages, tools): never log it whole.
+  const err = RetryError.isInstance(error) ? error.lastError : error;
   const name = err instanceof Error ? err.name : "";
   if (name === "TimeoutError" || name === "AbortError" || /timed? ?out|aborted/i.test(String((err as Error)?.message))) {
     return new HttpError(503, `The AI service did not answer within ${Math.round(timeoutMs / 1000)} s, please try again`);
@@ -67,6 +69,6 @@ export function toHttpError(err: unknown, timeoutMs: number): HttpError {
     if (err.statusCode === 429) return new HttpError(503, "The AI service is rate limited right now, please try again in a minute");
     return new HttpError(503, "The AI service is not available right now, please try again");
   }
-  console.error("[ai] unexpected error:", err);
+  console.error(`[ai] unexpected error: ${err instanceof Error ? `${err.name}: ${err.message}`.slice(0, 300) : "unknown"}`);
   return new HttpError(503, "The AI service is not available right now, please try again");
 }

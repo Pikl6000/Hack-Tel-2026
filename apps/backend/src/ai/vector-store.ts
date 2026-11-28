@@ -76,8 +76,9 @@ export async function listMaterials(eventId: string): Promise<Material[]> {
   }));
 }
 
-const chunkId = (c: Pick<Chunk, "sourceType" | "sourceId" | "chunkIndex">) =>
-  `${c.sourceType}:${c.sourceId}:${c.chunkIndex}`;
+/** Includes the event, so two events can never overwrite each other's chunks. */
+const chunkId = (c: Pick<Chunk, "eventId" | "sourceType" | "sourceId" | "chunkIndex">) =>
+  `${c.eventId}:${c.sourceType}:${c.sourceId}:${c.chunkIndex}`;
 
 /** Hashes of the stored chunks of an event, to skip re-embedding unchanged text. */
 export async function storedHashes(eventId: string): Promise<Map<string, string>> {

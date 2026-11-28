@@ -28,9 +28,10 @@ const EXT_TYPES: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "imag
 function localRoots() {
   return [
     process.env.PHOTO_IMPORT_DIR,
+    // The demo seed files (SEED_FILES_DIR in Docker: /app/db/seed/files in dev, /app/seed-files in production).
+    process.env.SEED_FILES_DIR && path.join(process.env.SEED_FILES_DIR, "photos"),
     path.resolve(process.cwd(), "../../db/seed/files/photos"), // npm run dev -w @hacktel/backend
     path.resolve(process.cwd(), "db/seed/files/photos"), // repo root
-    "/app/db/seed/files/photos", // Docker (mounted read-only)
   ].filter((d): d is string => Boolean(d));
 }
 

@@ -24,6 +24,7 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       DATA_DIR: /data
       DATA_PROVIDER: mock
+      SEED_FILES_DIR: /app/db/seed/files
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
@@ -55,9 +56,8 @@ services:
       - /app/apps/frontend/node_modules
       - /app/apps/backend/node_modules
       - /app/apps/frontend/.next
+      - ./db/seed/files:/app/db/seed/files:ro
       - backend-data:/data
-      # demo photos for the local photo import (local:ev-techforward-2027, #89)
-      - ./db/seed/files/photos:/app/db/seed/files/photos:ro
     ports:
       - "${BACKEND_PORT:-4000}:4000"
     healthcheck:

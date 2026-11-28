@@ -16,6 +16,7 @@ Code: `apps/backend/src/ai/photo-check.ts` (the check), `src/lib/photo-sources.t
 | 2026-11-28 | **Probability, threshold 0.5** (`AI_MARKER_THRESHOLD`): the model returns the probability that the sticker is visible; at or above the threshold the photo is `flagged`. Stored in `markerConfidence` (0..1), with `markerDetected` and the matching `markerId`. |
 | 2026-11-28 | **Delete keeps the record:** "delete" in the review sets `discarded` and `fileDeletedAt` and removes the image file; the record stays so it is visible what was removed and by whom (`reviewedBy`, `reviewedAt`). |
 | 2026-11-28 | **Sources:** Google Drive folders shared as "Anyone with the link", read with the Drive API and `GOOGLE_API_KEY` (no sign-in); and `local:<folder>` under `PHOTO_IMPORT_DIR` (default `db/seed/files/photos`) for the demo without a Google key. Files already imported (same `externalId`) are skipped. |
+| 2026-11-28 | **Imported photos are stored like uploads** (#92): re-encoded as WebP ≤ 1600 px with a thumbnail; files that are not decodable images are skipped. Seeded gallery photos from the same local folder count as already imported. |
 | 2026-11-28 | **Storage through `DataAdapter` / `MockStore`** like the rest of the app today; field names follow docs/DATABASE.md, so a Postgres store maps 1:1. |
 
 ## Flow
@@ -54,12 +55,12 @@ Changed existing endpoints: `GET /api/events/:slug/photos` (gallery) returns onl
 
 ## Env variables
 
-`AI_VISION_MODEL` (default `glm-5.3-flash`), `AI_MARKER_THRESHOLD` (default `0.5`), `GOOGLE_API_KEY` (Drive import), `PHOTO_IMPORT_DIR` (local demo folders; default `db/seed/files/photos`, mounted read-only in dev Docker and copied into the production image). Plus the `AI_*` provider variables from docs/AI_CHAT.md.
+`AI_VISION_MODEL` (default `glm-5.3-flash`), `AI_MARKER_THRESHOLD` (default `0.5`), `GOOGLE_API_KEY` (Drive import), `PHOTO_IMPORT_DIR` (local demo folders; default `<SEED_FILES_DIR>/photos`, i.e. the seed files Docker already provides, or `db/seed/files/photos` natively). Plus the `AI_*` provider variables from docs/AI_CHAT.md.
 
 ## Demo
 
 1. Sign in as `petra@techforward.example` (organizer), turn the control on, upload `db/seed/files/photo-markers/ev-techforward-2027/pm-1.jpg` as the sticker photo.
-2. Import `local:ev-techforward-2027` (the 14 seed photos).
-3. Measured 2026-11-28: 14 imported and checked in about 11 s; `ph-11`–`ph-14` (the team with the sticker) flagged with 0.85–1.0, the 10 others published.
+2. Import `local:ev-techforward-2027`. The 10 published seed photos of the gallery (#92) come from the same folder and are skipped, so the 4 photos of the team with the sticker (`ph-11`–`ph-14`) are imported and checked.
+3. Measured 2026-11-28 after the merge with #92 (photos stored as WebP ≤ 1600 px): 4 imported and checked in about 9 s, all 4 flagged (probabilities 1.0, 0.95, 0.9 and 0.6), the gallery keeps its 10 photos. Before WebP re-encoding the same photos scored 0.85–1.0, so the threshold of 0.5 has little margin for `ph-13`; keep an eye on it.
 
 Not built yet: the frontend (switch, sticker placeholder, import button with progress, review queue) and retention of discarded / expired files.
