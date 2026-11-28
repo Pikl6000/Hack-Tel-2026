@@ -7,7 +7,6 @@ import { hydrateCards } from "../ai/cards";
 import { openSession, recordExchange } from "../ai/chat-sessions";
 import { createRateLimiter } from "../ai/rate-limit";
 import { toHttpError } from "../ai/structured";
-import { loadEventData } from "../ai/tools";
 import { HttpError, getNow, parseJson, requireAttendee } from "../lib/http";
 
 /**
@@ -31,12 +30,12 @@ chat.post("/", async (c) => {
   if (!event) throw new HttpError(404, "Event not found");
 
   const session = await openSession(input.sessionId, { attendeeId: me.id, eventId: event.id });
-  const now = getNow(c).now;
+  const { now, overridden } = getNow(c);
   let answer: Awaited<ReturnType<typeof runChat>>;
   try {
     answer = await runChat(
       { message: input.message, history: [...session.turns], summary: session.summary },
-      { event, attendee: me, now },
+      { event, attendee: me, now, clockOverridden: overridden },
     );
   } catch (err) {
     throw toHttpError(err, CHAT_TIMEOUT_MS);
@@ -44,6 +43,6 @@ chat.post("/", async (c) => {
 
   // Only a full exchange becomes context; a failed answer leaves the session as it was.
   recordExchange(session, input.message, answer.text);
-  const cards = hydrateCards(answer.cards, event, await loadEventData(event.id), now);
+  const cards = answer.cards.length ? hydrateCards(answer.cards, event, await answer.load(), now) : [];
   return c.json({ sessionId: session.id, text: answer.text, cards } satisfies ChatResponse);
 });

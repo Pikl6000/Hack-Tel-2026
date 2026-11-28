@@ -77,6 +77,7 @@ describe("seed data and demo reset", () => {
       data: Buffer.from("fake-png-bytes"),
     });
     assert.ok(await store.getPhotoFile(uploaded.id));
+    assert.ok(fs.existsSync(path.join(storeDir, "files", uploaded.storageKey!)), "uploaded photo is written to the file volume");
 
     const deleted = await store.deletePhoto(firstSeedPhoto.id, "ev-techforward-2027");
     assert.equal(deleted, true);
@@ -89,7 +90,7 @@ describe("seed data and demo reset", () => {
     assert.equal((await store.listQuestions("s-5")).length, 0);
     assert.equal((await store.listFeedback("s-5")).length, 0);
     assert.equal(await store.getPhotoFile(uploaded.id), null, "uploaded photo must be purged");
-    assert.equal(fs.existsSync(path.join(storeDir, "photos", uploaded.id)), false, "uploaded photo file must be deleted from disk");
+    assert.equal(fs.existsSync(path.join(storeDir, "files", uploaded.storageKey!)), false, "uploaded photo file must be deleted from disk");
 
     const restoredFile = await store.getPhotoFile(firstSeedPhoto.id);
     assert.ok(restoredFile, "deleted seeded photo must be restored after reset");

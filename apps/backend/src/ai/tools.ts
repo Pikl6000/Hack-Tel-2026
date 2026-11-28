@@ -26,16 +26,27 @@ import { listMaterials, searchChunks } from "./vector-store";
  * signed-in attendee: the event id is never a tool parameter, so the model
  * cannot read another event's data however it is prompted.
  */
-export type ChatContext = { event: EventConfig; attendee: Attendee; now: Date };
+/** `clockOverridden`: the demo clock is on (getNow(c).overridden), see visibleAnnouncements. */
+export type ChatContext = { event: EventConfig; attendee: Attendee; now: Date; clockOverridden?: boolean };
 
 /** Event data loaded once per question and shared by all tools. */
-export async function loadEventData(eventId: string) {
+/**
+ * Announcements participants can see at `now`, in the adapter's order (pinned first).
+ * Same rule as GET /api/events/:slug/announcements: scheduled posts appear at their
+ * time on the (demo) clock; with the demo clock on, posts created later on it are hidden too.
+ */
+async function visibleAnnouncements(eventId: string, now: Date, clockOverridden: boolean) {
+  const list = await data.listAnnouncements(eventId, now.toISOString());
+  return clockOverridden ? list.filter((a) => Date.parse(a.publishAt ?? a.createdAt) <= now.getTime()) : list;
+}
+
+export async function loadEventData(eventId: string, now: Date, clockOverridden = false) {
   const [sessions, rooms, tracks, speakers, announcements, materials] = await Promise.all([
     data.listSessions(eventId),
     data.listRooms(eventId),
     data.listTracks(eventId),
     data.listSpeakers(eventId),
-    data.listAnnouncements(eventId),
+    visibleAnnouncements(eventId, now, clockOverridden),
     ragEnabled() ? listMaterials(eventId).catch(() => [] as Material[]) : Promise.resolve([] as Material[]),
   ]);
   return { sessions, rooms, tracks, speakers, announcements, materials };
@@ -59,7 +70,7 @@ export function createChatTools(ctx: ChatContext) {
   const { event, attendee, now } = ctx;
   const tz = event.timezone;
   let cache: Promise<EventData> | undefined;
-  const load = () => (cache ??= loadEventData(event.id));
+  const load = () => (cache ??= loadEventData(event.id, now, ctx.clockOverridden));
   const cards: ChatCard[] = [];
 
   const time = (s: { start: string; end: string }) => formatRange(s.start, s.end, tz);
@@ -199,14 +210,15 @@ export function createChatTools(ctx: ChatContext) {
     }),
 
     get_announcements: tool({
-      description: "Latest announcements from the organizers, newest first.",
+      description: "Current announcements from the organizers, pinned ones first, then newest.",
       inputSchema: z.object({}),
       execute: async () => {
         const d = await load();
-        return [...d.announcements]
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-          .slice(0, 10)
-          .map((a) => ({ id: a.id, message: a.message, level: a.level, at: formatRange(a.createdAt, a.createdAt, tz).split("–")[0] }));
+        // Keep the adapter's order (pinned first, then by publish time).
+        return d.announcements.slice(0, 10).map((a) => {
+          const at = a.publishAt ?? a.createdAt;
+          return { id: a.id, message: a.message, level: a.level, pinned: Boolean(a.pinned), at: `${formatDate(at, tz)} ${formatRange(at, at, tz).split("–")[0]}` };
+        });
       },
     }),
 

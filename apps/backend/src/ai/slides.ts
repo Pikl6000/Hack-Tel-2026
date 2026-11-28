@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { extractText } from "unpdf";
+import { safeDownload } from "../lib/safe-fetch";
 
 /**
  * Text of the slides a session links to (`Session.slidesUrl`, decision 2026-11-28:
@@ -8,7 +9,7 @@ import { extractText } from "unpdf";
  *
  * - `/slides/x.pdf` (a file served by the frontend) is read from the frontend's
  *   `public/` folder: `SLIDES_DIR`, or `apps/frontend/public` in the monorepo / dev container.
- * - `https://…/x.pdf` is downloaded (max 20 MB, 15 s).
+ * - `https://…/x.pdf` is downloaded (max 20 MB, 15 s) from public addresses only (no SSRF).
  * Other links (web pages, Google Slides…) have no readable text and are skipped.
  * Results are cached in memory per URL, so the index refresh stays cheap.
  */
@@ -26,11 +27,13 @@ function publicDirs() {
 }
 
 async function readLocal(urlPath: string) {
-  const rel = path.normalize(decodeURIComponent(urlPath.split(/[?#]/)[0])).replace(/^([/\\])+/, "");
-  if (rel.startsWith("..")) return null; // never leave the public folder
+  const rel = decodeURIComponent(urlPath.split(/[?#]/)[0]).replace(/^[/\\]+/, "");
   for (const dir of publicDirs()) {
+    const root = path.resolve(dir);
+    const file = path.resolve(root, rel);
+    if (!file.startsWith(root + path.sep)) return null; // never leave the public folder
     try {
-      return new Uint8Array(await fs.readFile(path.join(dir, rel)));
+      return new Uint8Array(await fs.readFile(file));
     } catch {
       // try the next folder
     }
@@ -38,13 +41,8 @@ async function readLocal(urlPath: string) {
   return null;
 }
 
-async function download(url: string) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(15_000), redirect: "follow" });
-  if (!res.ok) return null;
-  if (Number(res.headers.get("content-length") ?? 0) > MAX_BYTES) return null;
-  const buf = new Uint8Array(await res.arrayBuffer());
-  return buf.byteLength > MAX_BYTES ? null : buf;
-}
+/** Public https/http PDFs only: no internal addresses, checked redirects, hard size cap (lib/safe-fetch.ts). */
+const download = (url: string) => safeDownload(url, { maxBytes: MAX_BYTES, timeoutMs: 15_000 });
 
 async function load(url: string): Promise<string | null> {
   if (!/\.pdf($|[?#])/i.test(url)) return null;

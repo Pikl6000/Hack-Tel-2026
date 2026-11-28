@@ -34,6 +34,8 @@ export type NewPhoto = {
   createdAt?: string;
 };
 
+export type PhotoVariant = "full" | "thumb";
+
 /**
  * The single seam between the app and storage.
  * MockStore implements it today; GraphStore (SharePoint lists + document
@@ -63,7 +65,8 @@ export interface DataAdapter {
   checkIn(attendeeId: string, sessionId: string): Promise<Registration | null>;
 
   // Live
-  listAnnouncements(eventId: string): Promise<Announcement[]>;
+  /** Only published ones whose publishAt has come; pinned first. `nowIso` defaults to the real clock. */
+  listAnnouncements(eventId: string, nowIso?: string): Promise<Announcement[]>;
   createAnnouncement(input: Omit<Announcement, "id" | "createdAt"> & { createdAt?: string }): Promise<Announcement>;
   listQuestions(sessionId: string, attendeeId?: string): Promise<QuestionDto[]>;
   addQuestion(input: Pick<Question, "sessionId" | "text" | "author">): Promise<Question>;
@@ -73,7 +76,8 @@ export interface DataAdapter {
   // After
   listPhotos(eventId: string): Promise<Photo[]>;
   addPhoto(input: NewPhoto): Promise<Photo>;
-  getPhotoFile(photoId: string): Promise<{ photo: Photo; data: Buffer } | null>;
+  /** "thumb" is a small WebP preview for the gallery grid; contentType is that of the returned bytes. */
+  getPhotoFile(photoId: string, variant?: PhotoVariant): Promise<{ photo: Photo; data: Buffer; contentType?: string } | null>;
   /** Deletes a photo of the given event. Returns false when it does not exist there. */
   deletePhoto(photoId: string, eventId: string): Promise<boolean>;
   addFeedback(input: Omit<Feedback, "id" | "createdAt">): Promise<Feedback>;
@@ -120,6 +124,14 @@ export interface DataAdapter {
   createAuthSession(session: StoredAuthSession, now: number): Promise<void>;
   getAuthSession(hash: string, now: number): Promise<AuthIdentity | null>;
   deleteAuthSession(hash: string): Promise<void>;
+
+  // Announcement moderation (draft / scheduled / pinned, B-4)
+  /** Everything the organizer manages, drafts and future ones included, newest first. */
+  listAllAnnouncements(eventId: string): Promise<Announcement[]>;
+  /** Returns null when the announcement does not exist or belongs to another event. */
+  updateAnnouncement(announcementId: string, eventId: string, patch: Partial<Omit<Announcement, "id" | "eventId" | "createdAt" | "author">>): Promise<Announcement | null>;
+  /** Returns false when the announcement does not exist or belongs to another event. */
+  deleteAnnouncement(announcementId: string, eventId: string): Promise<boolean>;
 
 }
 
