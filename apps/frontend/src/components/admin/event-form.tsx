@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { MapPin, MapPinOff, Plus, Save } from "lucide-react";
 import { type EventConfig, isoToZoned, zonedToIso } from "@hacktel/shared";
 import { Field, fieldErrors, inputClass, textareaClass } from "./fields";
+import { type InfoSection, InfoSectionsEditor, remapSectionErrors, toSections } from "./info-sections";
 
 const DEFAULT_COLOR = "#e20074";
 const DEFAULT_TZ = "Europe/Bratislava";
@@ -41,6 +42,8 @@ function initialState(event?: EventConfig) {
     brandColor: event?.brandColor ?? DEFAULT_COLOR,
     logoUrl: event?.logoUrl ?? "",
     languages: (event?.languages ?? ["EN"]).join(", "),
+    wifiSsid: event?.wifi?.ssid ?? "",
+    wifiPassword: event?.wifi?.password ?? "",
   };
 }
 
@@ -78,6 +81,7 @@ export function EventForm({ event }: { event?: EventConfig }) {
   const [slugTouched, setSlugTouched] = useState(editing);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [sections, setSections] = useState(() => toSections(event?.info));
   // New events default to the organizer's own zone (after hydration, so server and client HTML match).
   useEffect(() => {
     if (editing) return;
@@ -109,6 +113,11 @@ export function EventForm({ event }: { event?: EventConfig }) {
     "aria-describedby": err(key) ? `${id}-error` : `${id}-hint`,
   });
 
+  function updateSections(next: InfoSection[]) {
+    setErrors((prev) => remapSectionErrors(sections, next, prev));
+    setSections(next);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const local: Record<string, string> = {};
@@ -134,6 +143,10 @@ export function EventForm({ event }: { event?: EventConfig }) {
         lng = parsedLng;
       }
     }
+    if (!f.wifiSsid.trim() && f.wifiPassword.trim()) local["wifi.ssid"] = "Name the network the password belongs to";
+    // Drop empty rows first, so server errors (info.<index>) point at the rows the admin sees.
+    const filled = sections.filter((s) => s.title.trim() || s.body.trim());
+    if (filled.length !== sections.length) setSections(filled);
     if (Object.keys(local).length) return setErrors(local);
 
     let start: string, end: string;
@@ -167,6 +180,9 @@ export function EventForm({ event }: { event?: EventConfig }) {
         .split(/[,\s]+/)
         .map((l) => l.trim().toUpperCase())
         .filter(Boolean),
+      wifi: f.wifiSsid.trim() ? { ssid: f.wifiSsid, password: f.wifiPassword } : null,
+      // Half-filled rows go to the server and come back as field errors.
+      info: filled.map(({ title, body }) => ({ title, body })),
     };
 
     setBusy(true);
@@ -194,6 +210,7 @@ export function EventForm({ event }: { event?: EventConfig }) {
       if (editing) {
         // Show what the server stored, e.g. coordinates looked up from the address.
         setF(initialState(saved));
+        setSections(toSections(saved.info));
         if (!pinMissing) toast.success(pinFromAddress ? "Event saved. Map pin placed from the address." : "Event saved");
         router.refresh();
       } else {
@@ -300,6 +317,19 @@ export function EventForm({ event }: { event?: EventConfig }) {
         <Field id="ev-map" label="Map link" error={err("venue.mapUrl")} hint="Optional custom override link.">
           <input id="ev-map" type="url" maxLength={500} value={f.mapUrl} onChange={set("mapUrl")} className={inputClass} {...aria("venue.mapUrl", "ev-map")} />
         </Field>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-4">
+        <legend className="mb-3 text-lg font-bold">Practical info</legend>
+        <div className="grid gap-4 min-[640px]:grid-cols-2">
+          <Field id="ev-wifi" label="Wi-Fi network" error={err("wifi.ssid")} hint="Optional. Leave empty to hide the Wi-Fi card.">
+            <input id="ev-wifi" maxLength={64} autoComplete="off" value={f.wifiSsid} onChange={set("wifiSsid")} className={inputClass} {...aria("wifi.ssid", "ev-wifi")} />
+          </Field>
+          <Field id="ev-wifi-pass" label="Wi-Fi password" error={err("wifi.password")} hint="Attendees can copy it with one tap.">
+            <input id="ev-wifi-pass" maxLength={128} autoComplete="off" value={f.wifiPassword} onChange={set("wifiPassword")} className={inputClass} {...aria("wifi.password", "ev-wifi-pass")} />
+          </Field>
+        </div>
+        <InfoSectionsEditor sections={sections} onChange={updateSections} errors={errors} />
       </fieldset>
 
       <fieldset className="flex flex-col gap-4">
