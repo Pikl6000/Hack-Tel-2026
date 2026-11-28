@@ -1,0 +1,54 @@
+# Development: hot reload, source mounted from the host.
+#   docker compose up --build        → http://localhost:3000 (API on :4000)
+name: hacktel-dev
+
+x-dev: &dev
+  build:
+    context: .
+    dockerfile: docker/dev.Dockerfile
+  image: hacktel-dev
+  volumes:
+    - ./apps:/app/apps
+    - ./packages:/app/packages
+    # keep the container's own (Linux) dependencies and build output
+    - /app/apps/frontend/node_modules
+    - /app/apps/backend/node_modules
+    - /app/apps/frontend/.next
+
+services:
+  backend:
+    <<: *dev
+    command: npm run dev -w @hacktel/backend
+    environment:
+      API_PORT: 4000
+      FRONTEND_URL: http://localhost:3000
+      DATA_DIR: /data
+      DATA_PROVIDER: mock
+    volumes:
+      - ./apps:/app/apps
+      - ./packages:/app/packages
+      - /app/apps/frontend/node_modules
+      - /app/apps/backend/node_modules
+      - /app/apps/frontend/.next
+      - backend-data:/data
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  frontend:
+    <<: *dev
+    command: npm run dev -w @hacktel/frontend
+    environment:
+      BACKEND_URL: http://backend:4000
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  backend-data:

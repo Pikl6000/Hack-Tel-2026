@@ -20,7 +20,7 @@ Browser ──► frontend :3000 ──/api/* proxy──► backend :4000 ─�
              the backend directly)             └─ GraphStore (later: SharePoint + Teams via Microsoft Graph)
 ```
 
-- **Frontend** has no database access. It only calls the backend HTTP API. The browser goes through the `/api/*` proxy in `next.config.ts`, so it stays on the same origin and the session cookie just works.
+- **Frontend** has no database access. It only calls the backend HTTP API. The browser goes through the `/api/*` proxy (`apps/frontend/src/app/api/[...path]/route.ts`, backend address from `BACKEND_URL` at runtime), so it stays on the same origin and the session cookie just works.
 - **Backend** owns the data and the business logic: capacity, waitlist, conflicts, .ics export. All storage goes through `DataAdapter`.
 - **Shared** is the API contract. If you change a type there, TypeScript flags every place that needs updating on both sides.
 
@@ -39,6 +39,30 @@ npm run dev:frontend   # UI only on :3000 (needs a running backend, see BACKEND_
 ```
 
 Other commands: `npm run build`, `npm run typecheck`, `npm run lint`.
+
+### Docker
+
+All you need is Docker Desktop, no Node.js on your machine.
+
+```bash
+npm run docker:dev     # = docker compose up --build
+```
+
+**Dev** (`docker-compose.yml`): code from `apps/` and `packages/` is mounted into the container and changes hot-reload. Frontend: http://localhost:3000, API: http://localhost:4000. Re-run with `--build` only after a `package.json` change.
+
+```bash
+npm run docker:prod    # = docker compose -f docker-compose.prod.yml up --build -d
+```
+
+**Prod-like** (`docker-compose.prod.yml`): optimized images (`apps/*/Dockerfile`). Only the frontend is published (port 3000); it proxies `/api/*` to the backend inside the Docker network. Use this to check that the build will work when deployed.
+
+| Command | What it does |
+|---|---|
+| `npm run docker:down` | stops both stacks |
+| `npm run docker:reset-data` | stops them and deletes the data volume (fresh seed on next start) |
+| `docker compose logs -f backend` | backend logs |
+
+Mock data lives in the Docker volume `backend-data` and survives restarts. A single image can also be built on its own: `docker build -f apps/backend/Dockerfile .` (always from the repo root).
 
 Configuration: copy `apps/backend/.env.example` → `apps/backend/.env` and `apps/frontend/.env.example` → `apps/frontend/.env.local` (the defaults work without it).
 
