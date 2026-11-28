@@ -11,6 +11,7 @@ services:
     environment:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       DATA_PROVIDER: ${DATA_PROVIDER:-mock}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       # DEMO_NOW: 2027-05-12T10:40:00+02:00
     volumes:
       - backend-data:/data

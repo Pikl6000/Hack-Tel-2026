@@ -1,4 +1,5 @@
 import type {
+  Admin,
   Announcement,
   Attendee,
   EventConfig,
@@ -29,6 +30,7 @@ export type DbState = {
   questions: StoredQuestion[];
   photos: import("@hacktel/shared").Photo[];
   feedback: import("@hacktel/shared").Feedback[];
+  admins: Admin[];
 };
 
 const EVENT_ID = "ev-techforward-2027";
@@ -285,5 +287,9 @@ export function createSeed(): DbState {
     questions: [],
     photos: [],
     feedback: [],
+    // Demo platform admin (documented in README). More come from ADMIN_EMAILS.
+    admins: [
+      { id: "adm-1", email: "admin@techforward.example", name: "Platform Admin", token: token(), createdAt: "2027-01-01T00:00:00.000Z" },
+    ],
   };
 }

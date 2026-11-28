@@ -3,7 +3,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import type { DataAdapter, NewPhoto, RegisterResult, SessionWithStats } from "./adapter";
 import { createSeed, type DbState, type StoredQuestion } from "./seed";
-import type { Attendee, Registration, Session } from "@hacktel/shared";
+import type { Admin, Attendee, AttendeeRole, EventConfig, Registration, Session } from "@hacktel/shared";
 
 const id = (prefix: string) => `${prefix}-${randomBytes(6).toString("hex")}`;
 const overlaps = (a: Session, b: Session) => a.start < b.end && b.start < a.end;
@@ -35,9 +35,10 @@ export class MockStore implements DataAdapter {
   private load(): DbState {
     try {
       if (fs.existsSync(this.file)) {
-        const stored = JSON.parse(fs.readFileSync(this.file, "utf8")) as Omit<DbState, "questions"> &
-          Partial<Pick<DbState, "questions">>;
-        return { ...stored, questions: stored.questions ?? [] };
+        const stored = JSON.parse(fs.readFileSync(this.file, "utf8")) as Omit<DbState, "questions" | "admins"> &
+          Partial<Pick<DbState, "questions" | "admins">>;
+        // db.json files from before admins existed get the seeded demo admin.
+        return { ...stored, questions: stored.questions ?? [], admins: stored.admins ?? createSeed().admins };
       }
     } catch (e) {
       console.warn("[MockStore] could not read db.json, reseeding", e);
@@ -332,5 +333,62 @@ export class MockStore implements DataAdapter {
   async listEventFeedback(eventId: string) {
     const sessionIds = new Set(this.db.sessions.filter((s) => s.eventId === eventId).map((s) => s.id));
     return this.db.feedback.filter((f) => sessionIds.has(f.sessionId));
+  }
+
+  /* ---------- Platform admin ---------- */
+
+  async listAdmins() {
+    return [...this.db.admins].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  async getAdminByEmail(email: string) {
+    const e = email.toLowerCase();
+    return this.db.admins.find((a) => a.email.toLowerCase() === e) ?? null;
+  }
+  async getAdminByToken(token: string) {
+    return this.db.admins.find((a) => a.token === token) ?? null;
+  }
+  async createAdmin(input: Pick<Admin, "email" | "name">) {
+    const admin: Admin = {
+      ...input,
+      email: input.email.toLowerCase(),
+      id: id("adm"),
+      token: randomBytes(16).toString("hex"),
+      createdAt: new Date().toISOString(),
+    };
+    this.db.admins.push(admin);
+    this.save();
+    return admin;
+  }
+  async deleteAdmin(adminId: string) {
+    const before = this.db.admins.length;
+    this.db.admins = this.db.admins.filter((a) => a.id !== adminId);
+    if (this.db.admins.length === before) return false;
+    this.save();
+    return true;
+  }
+
+  async createEvent(input: Omit<EventConfig, "id">) {
+    const event: EventConfig = { ...input, id: id("ev") };
+    this.db.events.push(event);
+    this.save();
+    return event;
+  }
+  async updateEvent(eventId: string, patch: Partial<Omit<EventConfig, "id" | "slug">>) {
+    const i = this.db.events.findIndex((e) => e.id === eventId);
+    if (i === -1) return null;
+    this.db.events[i] = { ...this.db.events[i], ...patch, id: this.db.events[i].id, slug: this.db.events[i].slug };
+    this.save();
+    return this.db.events[i];
+  }
+
+  async listAttendees(eventId: string) {
+    return this.db.attendees.filter((a) => a.eventId === eventId);
+  }
+  async setAttendeeRole(attendeeId: string, role: AttendeeRole) {
+    const attendee = this.db.attendees.find((a) => a.id === attendeeId);
+    if (!attendee) return null;
+    attendee.role = role;
+    this.save();
+    return attendee;
   }
 }

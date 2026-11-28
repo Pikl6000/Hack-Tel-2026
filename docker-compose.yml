@@ -24,6 +24,7 @@ services:
       FRONTEND_URL: http://localhost:3000
       DATA_DIR: /data
       DATA_PROVIDER: mock
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
     volumes:
       - ./apps:/app/apps
       - ./packages:/app/packages
