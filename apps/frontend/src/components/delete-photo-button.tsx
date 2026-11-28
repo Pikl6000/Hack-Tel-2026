@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 /**
  * Organizer-only: removes a photo from the gallery.
@@ -17,10 +17,10 @@ export function DeletePhotoButton({ photoId, className }: { photoId: string; cla
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!armed) return;
+    if (!armed || busy) return;
     const t = setTimeout(() => setArmed(false), 3000);
     return () => clearTimeout(t);
-  }, [armed]);
+  }, [armed, busy]);
 
   async function remove() {
     setBusy(true);
@@ -42,15 +42,15 @@ export function DeletePhotoButton({ photoId, className }: { photoId: string; cla
 
   if (armed) {
     return (
-      <Button variant="destructive" size="sm" disabled={busy} onClick={remove} className={className}>
-        <Trash2 /> {busy ? "Deleting…" : "Delete?"}
-      </Button>
+      <button type="button" disabled={busy} onClick={remove} aria-label="Confirm delete photo" className={cn("tf-btn border-tf-warning-line bg-tf-warning-bg px-3 text-tf-warning-text", className)}>
+        <Trash2 aria-hidden /> {busy ? "Deleting…" : "Delete?"}
+      </button>
     );
   }
 
   return (
-    <Button variant="secondary" size="icon-sm" aria-label="Delete photo" onClick={() => setArmed(true)} className={className}>
-      <Trash2 />
-    </Button>
+    <button type="button" aria-label="Delete photo" onClick={() => setArmed(true)} className={cn("tf-iconbtn bg-tf-surface", className)}>
+      <Trash2 className="size-[18px]" aria-hidden />
+    </button>
   );
 }

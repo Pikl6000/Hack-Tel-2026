@@ -1,5 +1,7 @@
 import { LoginForm } from "@/components/login-form";
+import { HeroArt } from "@/components/tf/hero-art";
 import { loadEvent } from "@/lib/event-context";
+import { formatDate } from "@hacktel/shared";
 
 export default async function LoginPage({
   params,
@@ -14,12 +16,39 @@ export default async function LoginPage({
   const next = raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : `/e/${slug}/my`;
 
   return (
-    <div className="mx-auto max-w-sm space-y-6 py-6">
-      <div className="space-y-1 text-center">
-        <h1 className="text-2xl font-bold tracking-tight">Sign in to {event.name}</h1>
-        <p className="text-sm text-muted-foreground">No app, no password — just your e-mail.</p>
-      </div>
-      <LoginForm next={next} />
+    <div className="flex min-h-[calc(100dvh-var(--topbar-height)-var(--bottomnav-height))] flex-col bg-tf-bg min-[900px]:min-h-[calc(100dvh-var(--topbar-height))] min-[900px]:flex-row min-[900px]:bg-tf-surface">
+      {/* Dark welcome panel */}
+      <section
+        data-theme="dark"
+        className="tf-hero flex flex-col justify-end gap-2.5 px-6 pt-10 pb-8 min-[900px]:flex-[1_1_520px] min-[900px]:gap-3.5 min-[900px]:px-14 min-[900px]:py-12"
+      >
+        <HeroArt size={460} style={{ right: "auto", left: -35, top: -150 }} className="min-[900px]:hidden" />
+        <HeroArt size={720} style={{ right: -420, top: -200 }} className="hidden min-[900px]:block" />
+        <div className="relative flex max-w-[520px] flex-col gap-2.5 min-[900px]:gap-3.5">
+          <span className="text-[13px] font-semibold text-tf-text-2 min-[900px]:text-[15px]">
+            {formatDate(event.start, event.timezone)} · {event.venue.name}
+          </span>
+          <h1 className="text-[34px] leading-[38px] font-extrabold tracking-[-0.02em] min-[900px]:text-[56px] min-[900px]:leading-[60px] min-[900px]:tracking-[-0.03em]">
+            Welcome.
+            <br />
+            Let’s get you in.
+          </h1>
+          <p className="hidden text-[17px] leading-[26px] text-tf-text-2 min-[900px]:block">
+            Your agenda, ticket and photos sync between this browser, your phone and the {event.name} tab in Teams.
+          </p>
+        </div>
+      </section>
+
+      {/* Sign-in sheet */}
+      <section
+        data-theme="light"
+        className="relative -mt-6 flex flex-1 flex-col rounded-t-[24px] bg-tf-surface px-5 pt-6 pb-5 min-[900px]:mt-0 min-[900px]:flex-[1_1_420px] min-[900px]:items-center min-[900px]:justify-center min-[900px]:rounded-none min-[900px]:px-8 min-[900px]:py-12"
+      >
+        <div className="flex w-full max-w-[420px] flex-1 flex-col min-[900px]:flex-none">
+          <h2 className="mb-4 hidden text-[28px] leading-[34px] font-extrabold tracking-[-0.02em] min-[900px]:block">Sign in</h2>
+          <LoginForm next={next} />
+        </div>
+      </section>
     </div>
   );
 }

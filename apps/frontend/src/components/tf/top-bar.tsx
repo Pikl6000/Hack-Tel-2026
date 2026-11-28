@@ -43,7 +43,7 @@ export function TopBar({ base, eventName, me }: Props) {
               </Link>
               <AccountMenu base={base} me={me} />
             </>
-          ) : (
+          ) : path.startsWith(`${base}/login`) ? null : (
             <Link href={`${base}/login`} className="tf-btn tf-btn--primary">
               Sign in
             </Link>

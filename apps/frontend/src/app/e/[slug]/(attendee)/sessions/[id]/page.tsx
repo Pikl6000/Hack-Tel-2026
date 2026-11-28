@@ -100,7 +100,7 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
               )}
               {((isOrganizer && started) || photos.length > 0) && (
                 <section className={styles.section}>
-                  <div className="flex flex-wrap items-center justify-between gap-2"><h2>Photos from this session</h2><Link href={`/e/${slug}/photos`} className="tf-link text-sm">All photos →</Link></div>
+                  <div className="flex flex-wrap items-center justify-between gap-2"><h2>Photos from this session</h2><Link href={`/e/${slug}/gallery`} className="tf-link text-sm">All photos →</Link></div>
                   {isOrganizer && started && <PhotoUpload slug={slug} sessionId={s.id} />}
                   <div className={styles.photos}>
                     {photos.map((p) => (
