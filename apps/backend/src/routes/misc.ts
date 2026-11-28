@@ -74,5 +74,6 @@ demo.post("/clock", async (c) => {
 demo.post("/reset", (c) => {
   if ((process.env.DATA_PROVIDER ?? "mock") !== "mock") throw new HttpError(400, "Only for mock data");
   (data as MockStore).reset();
+  deleteCookie(c, CLOCK_COOKIE, { path: "/" });
   return c.json({ ok: true });
 });

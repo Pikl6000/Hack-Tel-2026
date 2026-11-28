@@ -40,5 +40,11 @@ check "not signed in: post announcement"    401 -H 'content-type: application/js
 check "demo login"                          200 -H 'content-type: application/json' -d '{"email":"jana@techforward.example"}' "$BASE/api/auth/login"
 check "signed in: /api/me is Jana"          200 --body 'jana@techforward.example' "$BASE/api/me"
 check "attendee cannot post announcements"  403 -H 'content-type: application/json' -d '{"title":"x","body":"x"}' "$BASE/api/events/tech-forward/announcements"
+check "event includes speaker photoUrl"     200 --body '"photoUrl":"/images/speakers/sp-1.svg"' "$BASE/api/events/tech-forward"
+check "speaker avatar asset loads"          200 --body '<svg' "$BASE/images/speakers/sp-1.svg"
+check "gallery lists seeded photos"         200 --body '"id":"ph-seed-1"' "$BASE/api/events/tech-forward/photos"
+check "seeded gallery photo loads"          200 --body '<svg' "$BASE/api/photos/ph-seed-1"
+check "demo reset restores seed"            200 --body '"ok":true' -X POST "$BASE/api/demo/reset"
+check "seeded gallery photo loads post-reset" 200 --body '<svg' "$BASE/api/photos/ph-seed-1"
 
 exit "$fail"

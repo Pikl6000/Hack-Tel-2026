@@ -9,6 +9,7 @@ import type {
   Speaker,
   Track,
 } from "@hacktel/shared";
+import { createSeedPhotos } from "./seed-photos";
 
 /**
  * Demo data: TECH FORWARD, 12 May 2027, ~200 attendees, 30 international
@@ -114,7 +115,16 @@ export function createSeed(): DbState {
     company: string,
     country: string,
     bio: string,
-  ): Speaker => ({ id, eventId: EVENT_ID, name, title, company, country, bio });
+  ): Speaker => ({
+    id,
+    eventId: EVENT_ID,
+    name,
+    title,
+    company,
+    country,
+    bio,
+    photoUrl: `/images/speakers/${id}.svg`,
+  });
 
   const speakers: Speaker[] = [
     sp("sp-1", "Amara Okafor", "Chief AI Officer", "Nordlight Labs", "United Kingdom", "Leads applied AI across 14 product teams. Previously built ML platforms for retail and logistics."),
@@ -283,7 +293,7 @@ export function createSeed(): DbState {
     registrations,
     announcements,
     questions: [],
-    photos: [],
+    photos: createSeedPhotos(EVENT_ID, "a-1", "Petra Šimková"),
     feedback: [],
   };
 }
