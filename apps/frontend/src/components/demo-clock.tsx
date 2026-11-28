@@ -2,25 +2,28 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Clock } from "lucide-react";
+import { toast } from "sonner";
+import { Clock, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Presenter tool: jump the app clock to moments of the event day. */
-export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratislava", onChange }: {
+export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratislava", canReset = false, onChange }: {
   day: string;
   current: string;
   overridden: boolean;
   timeZone?: string;
+  /** Only organizers get the destructive "reset demo" button. */
+  canReset?: boolean;
   onChange?: () => void;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const presets = useMemo(() => clockPresets(day, timeZone), [day, timeZone]);
 
   async function set(at: string | null) {
     setPending(true);
-    setFailed(false);
+    setErrorMsg(null);
     try {
       const response = await fetch("/api/demo/clock", {
         method: "POST",
@@ -28,11 +31,31 @@ export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratisl
         body: JSON.stringify({ at }),
         signal: AbortSignal.timeout(10_000),
       });
-      if (!response.ok) throw new Error("Could not set the demo clock");
+      if (!response.ok) throw new Error("Could not set the demo clock.");
       if (onChange) onChange();
       else router.refresh();
     } catch {
-      setFailed(true);
+      setErrorMsg("Could not set the demo clock.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function resetDemo() {
+    setPending(true);
+    setErrorMsg(null);
+    try {
+      const response = await fetch("/api/demo/reset", {
+        method: "POST",
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) throw new Error("Could not reset the demo.");
+      toast.success("Demo data and clock reset");
+      if (onChange) onChange();
+      else router.refresh();
+    } catch {
+      setErrorMsg("Could not reset the demo.");
+      toast.error("Could not reset the demo.");
     } finally {
       setPending(false);
     }
@@ -60,7 +83,18 @@ export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratisl
       <button type="button" disabled={pending} onClick={() => set(null)} className={cn("min-h-9 rounded-[9px] px-2.5 text-tf-text-2 hover:bg-tf-sunken disabled:opacity-60", !overridden && "bg-tf-text !text-tf-surface hover:bg-tf-text")}>
         Real time
       </button>
-      {failed && <span role="status" className="px-1 text-tf-warning-text">Could not set the demo clock.</span>}
+      {canReset && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={resetDemo}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-[9px] border border-tf-line-strong px-2.5 text-tf-text hover:bg-tf-sunken disabled:opacity-60"
+        >
+          <RotateCcw className="size-3.5" aria-hidden />
+          Reset demo
+        </button>
+      )}
+      {errorMsg && <span role="status" className="px-1 text-tf-warning-text">{errorMsg}</span>}
     </div>
   );
 }

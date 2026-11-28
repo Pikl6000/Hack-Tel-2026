@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Search, Users, X } from "lucide-react";
 import { EmptyState } from "@/components/tf/empty-state";
@@ -124,9 +125,13 @@ export function SpeakersView({ slug, speakers, sessions, tracks }: Props) {
                     <span
                       aria-hidden
                       data-track={main}
-                      className="flex size-14 shrink-0 items-center justify-center rounded-full bg-tf-track-tint text-lg font-bold text-tf-track-text"
+                      className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-tf-track-tint text-lg font-bold text-tf-track-text"
                     >
-                      {initials(p.name)}
+                      {p.photoUrl ? (
+                        <Image src={p.photoUrl} alt="" width={56} height={56} unoptimized className="size-full object-cover" />
+                      ) : (
+                        initials(p.name)
+                      )}
                     </span>
                     <div className="min-w-0">
                       <h2 className="text-[17px] leading-[23px] font-bold tracking-[-0.01em]">{p.name}</h2>
