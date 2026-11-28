@@ -20,7 +20,8 @@
     "docker:dev:detached": "docker compose up --build -d --wait",
     "docker:prod": "docker compose -f docker-compose.prod.yml up --build -d --wait",
     "docker:down": "docker compose down && docker compose -f docker-compose.prod.yml down",
-    "docker:reset-data": "docker compose down -v && docker compose -f docker-compose.prod.yml down -v"
+    "docker:reset-data": "docker compose down -v && docker compose -f docker-compose.prod.yml down -v",
+    "db:seed-sql": "node --experimental-strip-types db/seed/generate-seed-sql.ts"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

@@ -59,5 +59,25 @@ services:
       backend:
         condition: service_healthy
 
+  # PostgreSQL (target database, see db/README.md). The backend still uses DATA_PROVIDER=mock.
+  # On the first start of an empty volume it runs db/init/*.sql: schema, then demo seed.
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: hacktel
+      POSTGRES_USER: hacktel
+      POSTGRES_PASSWORD: hacktel # dev only
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hacktel -d hacktel"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   backend-data:
+  postgres-data:
