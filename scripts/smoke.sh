@@ -49,5 +49,6 @@ check "attendee e-mail is not an admin"     403 -H 'content-type: application/js
 check "demo admin login"                    200 -H 'content-type: application/json' -d '{"email":"admin@techforward.example"}' "$BASE/api/admin/login"
 check "admin: list events"                  200 --body '"slug":"tech-forward"' "$BASE/api/admin/events"
 check "admin page"                          200 "$BASE/admin"
+check "demo slides (event materials)"     200 --body "%PDF" "$BASE/slides/llm-prototype-to-production.pdf"
 
 exit "$fail"
