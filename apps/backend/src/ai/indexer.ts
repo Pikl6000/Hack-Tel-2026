@@ -3,6 +3,7 @@ import { embed, embedMany } from "ai";
 import { data } from "../data";
 import { chunkText } from "./chunking";
 import { embeddingModel, ragEnabled } from "./config";
+import { slidesText } from "./slides";
 import {
   type Chunk,
   chunkId,
@@ -31,6 +32,19 @@ async function collectChunks(eventId: string): Promise<Chunk[]> {
     const content = [`Session: ${s.title}`, names && `Speakers: ${names}`, s.description].filter(Boolean).join("\n");
     out.push({ eventId, sourceType: "session", sourceId: s.id, chunkIndex: 0, content, contentHash: hash(content) });
   }
+
+  // Slides linked from sessions (slidesUrl PDFs), read once and cached.
+  const slideTexts = await Promise.all(sessions.map((s) => slidesText(s.slidesUrl)));
+  sessions.forEach((s, idx) => {
+    const text = slideTexts[idx];
+    if (!text) return;
+    const header = `Slides of session: ${s.title}`;
+    chunkText(text).forEach((piece, i) => {
+      const content = `${header}
+${piece}`;
+      out.push({ eventId, sourceType: "slides", sourceId: s.id, chunkIndex: i, content, contentHash: hash(content) });
+    });
+  });
 
   for (const m of materials) {
     const header = `Material: ${m.title}${m.description ? `\n${m.description}` : ""}`;

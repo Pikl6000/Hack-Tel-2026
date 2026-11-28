@@ -348,7 +348,7 @@ Decision 2026-11-28: **no chat history is stored.** The chat is stateless, and t
 |---|---|---|
 | `id` | varchar PK | `<sourceType>:<sourceId>:<chunkIndex>` |
 | `eventId` | varchar | every search filters by it; it comes from the signed-in user, never from the model |
-| `sourceType` | varchar | `material` or `session` |
+| `sourceType` | varchar | `material` (materials table), `slides` (PDF behind `Session.slidesUrl`, id = session id) or `session` (title + description) |
 | `sourceId` | varchar | material or session id |
 | `chunkIndex` | int | position of the chunk in the source |
 | `content` | text | chunk text (whole slides, about 1200 characters) |
@@ -356,7 +356,7 @@ Decision 2026-11-28: **no chat history is stored.** The chat is stateless, and t
 | `embedding` | vector(1024) | bge-m3; HNSW index with cosine distance |
 | `updatedAt` | timestamptz | |
 
-Table `ai_chunks` is derived data: it is rebuilt at backend startup from `materials.extractedText` and session titles and descriptions, so it needs no backup. A Postgres volume created before the materials seed has no materials: remove it once with `docker volume rm hacktel-dev_postgres-data`.
+Table `ai_chunks` is derived data: it is rebuilt at backend startup (and refreshed before chat answers) from `materials.extractedText`, the text of `slidesUrl` PDFs and session titles and descriptions, so it needs no backup. A Postgres volume created before the materials seed has no materials: remove it once with `docker volume rm hacktel-dev_postgres-data`.
 
 **Event creation by chat (O-12):** the event and its sessions are saved with `status = draft`, so the organizer reviews them before publishing. No separate draft table.
 

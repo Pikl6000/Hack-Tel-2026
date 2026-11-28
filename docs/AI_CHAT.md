@@ -16,6 +16,7 @@ Issue #23, branch `feat/23-ai-chat`. Backend code: `apps/backend/src/ai/*`, rout
 | 2026-11-28 | **Automatic index refresh:** at startup and before answers (at most once a minute per event), the backend compares content hashes and embeds only new or changed chunks; stale chunks are deleted. |
 | 2026-11-28 | **Cards:** the model picks only card type + id through the `show_cards` tool; the backend drops unknown ids and fills in the card data (below). |
 | 2026-11-28 | **No streaming for now:** the answer is returned in one response; streaming can come later. |
+| 2026-11-28 | **Two slide sources, one search:** presentations exist both as `Session.slidesUrl` (PDF links, what the UI shows today) and in the Postgres `materials` table (target design, not shown in the UI yet). The assistant indexes both: text of `slidesUrl` PDFs is extracted with `unpdf` (local `/slides/…` files from the frontend's `public/` folder or `SLIDES_DIR`, or `https://` PDFs), `materials` use their cached `extractedText`. Whether `materials` are shown in the UI for the demo is a team decision. |
 
 ## Endpoint
 

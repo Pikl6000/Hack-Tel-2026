@@ -8,11 +8,12 @@ import { aiConfig } from "./config";
  * The rest of the app still runs on DataAdapter (MockStore), so this module only
  * owns what the assistant needs from the database:
  *   - `materials` (from db/init/01_schema.sql): presentations with cached slide text,
- *   - `ai_chunks` (created here): text chunks of materials and sessions with their embeddings.
+ *   - `ai_chunks` (created here): text chunks of materials, session slide PDFs and sessions with their embeddings.
  * The schema is created idempotently at startup, so existing Postgres volumes get it too.
  */
 
-export type ChunkSource = "material" | "session";
+/** material = `materials` table, slides = PDF behind `Session.slidesUrl`, session = title + description. */
+export type ChunkSource = "material" | "slides" | "session";
 
 export type Chunk = {
   eventId: string;
@@ -43,7 +44,7 @@ export async function ensureVectorSchema() {
     CREATE TABLE IF NOT EXISTS ai_chunks (
       "id"          varchar PRIMARY KEY,
       "eventId"     varchar NOT NULL,
-      "sourceType"  varchar NOT NULL CHECK ("sourceType" IN ('material', 'session')),
+      "sourceType"  varchar NOT NULL, -- material | slides | session
       "sourceId"    varchar NOT NULL,
       "chunkIndex"  int NOT NULL,
       "content"     text NOT NULL,
@@ -51,6 +52,8 @@ export async function ensureVectorSchema() {
       "embedding"   vector(${dim}) NOT NULL,
       "updatedAt"   timestamptz NOT NULL DEFAULT now()
     );
+    -- the first version limited sourceType with a CHECK; the app validates it now
+    ALTER TABLE ai_chunks DROP CONSTRAINT IF EXISTS "ai_chunks_sourceType_check";
     CREATE INDEX IF NOT EXISTS ai_chunks_event_idx ON ai_chunks ("eventId", "sourceType", "sourceId");
     CREATE INDEX IF NOT EXISTS ai_chunks_embedding_idx ON ai_chunks USING hnsw ("embedding" vector_cosine_ops);
   `);

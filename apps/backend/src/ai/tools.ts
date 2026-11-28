@@ -18,6 +18,7 @@ import {
 import { data } from "../data";
 import { ragEnabled } from "./config";
 import { embedQuery } from "./indexer";
+import { slidesText } from "./slides";
 import { listMaterials, searchChunks } from "./vector-store";
 
 /**
@@ -246,24 +247,38 @@ export function createChatTools(ctx: ChatContext) {
       ? {
           search_content: tool({
             description:
-              "Semantic search over slide text and session descriptions. Use it for questions about what was presented or said, or for topics by meaning. Returns the most relevant passages with their source.",
+              "Semantic search over slide text (session slides and materials) and session descriptions. Use it for questions about what was presented or said, or for topics by meaning. Returns the most relevant passages; source is material (id = material id), slides (id = session id) or session (id = session id).",
             inputSchema: z.object({
               query: z.string().min(2).max(300),
               materialId: z.string().optional().describe("Only search inside this material"),
+              sessionId: z.string().optional().describe("Only search inside the slides of this session"),
             }),
-            execute: async ({ query, materialId }) => {
-              const hits = await searchChunks(event.id, await embedQuery(query), 6, materialId ? { sourceType: "material", sourceId: materialId } : undefined);
+            execute: async ({ query, materialId, sessionId }) => {
+              const filter = materialId
+                ? { sourceType: "material" as const, sourceId: materialId }
+                : sessionId
+                  ? { sourceType: "slides" as const, sourceId: sessionId }
+                  : undefined;
+              const hits = await searchChunks(event.id, await embedQuery(query), 6, filter);
               return hits.map((h) => ({ source: h.sourceType, id: h.sourceId, part: h.chunkIndex, score: Number(h.score.toFixed(3)), text: h.content }));
             },
           }),
 
-          get_material_text: tool({
-            description: "Full slide text of one material, for summaries. Summarize in your answer; nothing is stored.",
-            inputSchema: z.object({ materialId: z.string() }),
-            execute: async ({ materialId }) => {
-              const m = (await load()).materials.find((x) => x.id === materialId);
-              if (!m) return { error: "No such material in this event" };
-              return { id: m.id, title: m.title, text: (m.extractedText ?? "").slice(0, 15000) || "No slide text available" };
+          get_slides_text: tool({
+            description:
+              "Full slide text of one presentation, for summaries: pass materialId for a material, or sessionId for the slides of a session. Summarize in your answer; nothing is stored.",
+            inputSchema: z.object({ materialId: z.string().optional(), sessionId: z.string().optional() }),
+            execute: async ({ materialId, sessionId }) => {
+              const d = await load();
+              if (materialId) {
+                const m = d.materials.find((x) => x.id === materialId);
+                if (!m) return { error: "No such material in this event" };
+                return { materialId: m.id, title: m.title, text: (m.extractedText ?? "").slice(0, 15000) || "No slide text available" };
+              }
+              const s = d.sessions.find((x) => x.id === sessionId);
+              if (!s) return { error: "Pass materialId or a sessionId of this event" };
+              const text = await slidesText(s.slidesUrl);
+              return { sessionId: s.id, title: s.title, text: text?.slice(0, 15000) ?? "This session has no readable slides" };
             },
           }),
         }

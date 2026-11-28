@@ -24,7 +24,7 @@ function instructions(event: EventConfig, now: Date) {
     "- Questions unrelated to the event: decline politely in one sentence.",
     "- Answer in the language of the user's question. Be short and practical: a few sentences or a short list, Markdown allowed. Times as HH:MM in the event time zone.",
     ragEnabled()
-      ? "- For what was presented or said in slides, or topics by meaning, use search_content. For a summary of a presentation use get_material_text and summarize it yourself."
+      ? "- For what was presented or said in slides, or topics by meaning, use search_content. For a summary of a presentation use get_slides_text (materialId or sessionId) and summarize it yourself. Session slides and materials are both presentations."
       : "- Slide contents are not available right now; for presentations you can only list materials.",
     "- Recommendations: when the user mentions an interest, suggest current or upcoming sessions that fit and say why.",
     "- Call show_cards once with the sessions, rooms, speakers, announcements, materials or info entries the answer is about (most relevant first), then write the complete answer. Skip it when the answer is not about event items.",
