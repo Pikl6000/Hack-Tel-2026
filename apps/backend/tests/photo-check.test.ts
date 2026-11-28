@@ -250,6 +250,29 @@ describe("NO PHOTO sticker check", () => {
     assert.equal(re.photo.status, "published");
   });
 
+  it("lists, deactivates and reactivates sticker photos, and lists imports", async () => {
+    const list = (await (await req("GET", "/events/tech-forward/photo-markers", organizer)).json()) as { markers: { id: string; active: boolean; url: string }[] };
+    assert.equal(list.markers.length, 1);
+    const m = list.markers[0];
+    assert.equal((await req("GET", "/events/tech-forward/photo-markers", attendee)).status, 403);
+    assert.equal((await req("PATCH", `/photo-markers/${m.id}`, attendee, { active: false })).status, 403);
+    assert.equal((await req("PATCH", "/photo-markers/pm-unknown", organizer, { active: false })).status, 404);
+    assert.equal((await req("PATCH", `/photo-markers/${m.id}`, organizer, {})).status, 422);
+    assert.equal((await req("GET", "/photo-markers/pm-unknown/image", organizer)).status, 404);
+
+    // No sticker photo in use any more: the next upload asks for one again.
+    const off = (await (await req("PATCH", `/photo-markers/${m.id}`, organizer, { active: false, label: "Old sticker" })).json()) as { marker: { active: boolean; label: string } };
+    assert.deepEqual([off.marker.active, off.marker.label], [false, "Old sticker"]);
+    assert.equal((await req("POST", "/events/tech-forward/photos", organizer, form(await img("crowd")))).status, 409);
+    assert.equal((await req("PATCH", `/photo-markers/${m.id}`, organizer, { active: true })).status, 200);
+
+    const imports = (await (await req("GET", "/events/tech-forward/photo-imports", organizer)).json()) as { imports: PhotoImport[] };
+    assert.ok(imports.imports.length >= 3);
+    assert.ok(imports.imports[0].startedAt >= imports.imports.at(-1)!.startedAt);
+    assert.equal((await req("GET", "/events/tech-forward/photo-imports", attendee)).status, 403);
+    assert.equal((await req("GET", "/events/tech-forward/photo-imports/imp-unknown", organizer)).status, 404);
+  });
+
   it("publishes directly when the control is off", async () => {
     await req("PUT", "/events/tech-forward/photo-check", organizer, { enabled: false });
     const body = (await (await req("POST", "/events/tech-forward/photos", organizer, form(await img("STICKER but no control")))).json()) as { photo: { id: string; status?: string } };
