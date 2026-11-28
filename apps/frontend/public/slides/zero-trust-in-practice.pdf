@@ -1,0 +1,87 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+3 0 obj
+<< /Length 483 >>
+stream
+0.04 0.04 0.06 rg 0 0 960 540 re f
+0.886 0 0.455 rg 60 450 44 44 re f
+1 1 1 rg BT /F2 16 Tf 70 465 Td (TF) Tj ET
+1 1 1 rg BT /F2 16 Tf 120 465 Td (TECH FORWARD 2027) Tj ET
+1 1 1 rg BT /F2 44 Tf 60 300 Td (Zero trust in practice) Tj ET
+0.8 0.8 0.85 rg BT /F1 20 Tf 60 150 Td (Mei Tanaka) Tj ET
+0.6 0.6 0.65 rg BT /F1 16 Tf 60 120 Td (Security & Trust - Wed 12 May 2027 - Danube Hall) Tj ET
+0.5 0.5 0.55 rg BT /F1 12 Tf 60 50 Td (Demo slides for the Beyond the Agenda prototype) Tj ET
+
+endstream
+endobj
+4 0 obj
+<< /Length 532 >>
+stream
+1 1 1 rg 0 0 960 540 re f
+0.886 0 0.455 rg 60 470 6 36 re f
+0.07 0.07 0.09 rg BT /F2 30 Tf 80 478 Td (Three rollouts) Tj ET
+0.886 0 0.455 rg 64 396 8 8 re f
+0.2 0.2 0.25 rg BT /F1 22 Tf 88 390 Td (Identity first, network second) Tj ET
+0.886 0 0.455 rg 64 344 8 8 re f
+0.2 0.2 0.25 rg BT /F1 22 Tf 88 338 Td (Device posture for every request) Tj ET
+0.886 0 0.455 rg 64 292 8 8 re f
+0.2 0.2 0.25 rg BT /F1 22 Tf 88 286 Td (Start with the crown jewels) Tj ET
+0.55 0.55 0.6 rg BT /F1 11 Tf 60 30 Td (Zero trust in practice  |  2) Tj ET
+
+endstream
+endobj
+5 0 obj
+<< /Length 522 >>
+stream
+1 1 1 rg 0 0 960 540 re f
+0.886 0 0.455 rg 60 470 6 36 re f
+0.07 0.07 0.09 rg BT /F2 30 Tf 80 478 Td (What went wrong) Tj ET
+0.886 0 0.455 rg 64 396 8 8 re f
+0.2 0.2 0.25 rg BT /F1 22 Tf 88 390 Td (Legacy apps without SSO) Tj ET
+0.886 0 0.455 rg 64 344 8 8 re f
+0.2 0.2 0.25 rg BT /F1 22 Tf 88 338 Td (Too many exceptions too early) Tj ET
+0.886 0 0.455 rg 64 292 8 8 re f
+0.2 0.2 0.25 rg BT /F1 22 Tf 88 286 Td (Missing logs for decisions) Tj ET
+0.55 0.55 0.6 rg BT /F1 11 Tf 60 30 Td (Zero trust in practice  |  3) Tj ET
+
+endstream
+endobj
+6 0 obj
+<< /Type /Pages /Kids [7 0 R 8 0 R 9 0 R] /Count 3 >>
+endobj
+7 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 3 0 R >>
+endobj
+8 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 4 0 R >>
+endobj
+9 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 5 0 R >>
+endobj
+10 0 obj
+<< /Type /Catalog /Pages 6 0 R >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000112 00000 n 
+0000000214 00000 n 
+0000000748 00000 n 
+0000001331 00000 n 
+0000001904 00000 n 
+0000001973 00000 n 
+0000002109 00000 n 
+0000002245 00000 n 
+0000002381 00000 n 
+trailer
+<< /Size 11 /Root 10 0 R >>
+startxref
+2431
+%%EOF
