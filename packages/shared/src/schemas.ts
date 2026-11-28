@@ -359,3 +359,12 @@ export const SessionInput = z
     recordingUrl: optionalImageUrl,
   })
   .refine(endAfterStart, { message: "End must be after start", path: ["end"] });
+
+export const OrganizerCheckInInput = z
+  .object({
+    ticket: z.string().trim().min(1).max(200).optional(),
+    attendeeId: z.string().trim().min(1).max(100).optional(),
+  })
+  .refine((v) => Boolean(v.ticket || v.attendeeId), {
+    message: "Either ticket or attendeeId is required",
+  });

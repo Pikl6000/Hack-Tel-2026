@@ -162,7 +162,8 @@ export class MockStore implements DataAdapter {
   /* ---------- Attendees ---------- */
 
   async getAttendeeById(attendeeId: string) {
-    return this.db.attendees.find((a) => a.id === attendeeId) ?? null;
+    const idLower = attendeeId.toLowerCase();
+    return this.db.attendees.find((a) => a.id.toLowerCase() === idLower) ?? null;
   }
   async getAttendeeByEmail(eventId: string, email: string) {
     const e = email.toLowerCase();
@@ -233,10 +234,11 @@ export class MockStore implements DataAdapter {
       // Walk-in (or plenary session): record attendance anyway
       reg = { id: id("reg"), attendeeId, sessionId, status: "checked_in", createdAt: new Date().toISOString() };
       this.db.registrations.push(reg);
-    } else {
+      this.save();
+    } else if (reg.status !== "checked_in") {
       reg.status = "checked_in";
+      this.save();
     }
-    this.save();
     return reg;
   }
 
