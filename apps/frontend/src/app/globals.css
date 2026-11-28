@@ -124,7 +124,11 @@
   --sidebar-ring: var(--accent-text);
 }
 
-/* Inter is loaded via next/font; TeleNeo wins once the licensed files are added. */
+/* Inter comes from @fontsource-variable/inter (imported in app/layout.tsx), bundled with the app;
+   TeleNeo wins once the licensed files are added. */
+:root {
+  --font-inter: "Inter Variable";
+}
 :root {
   /*
    * Sonner uses the same names (--success-bg …) on its toaster element, so
