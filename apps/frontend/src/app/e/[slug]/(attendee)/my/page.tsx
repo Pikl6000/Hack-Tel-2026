@@ -10,6 +10,7 @@ import { Time, TzToggle } from "@/components/tz";
 import { cn } from "@/lib/utils";
 import { loadEvent } from "@/lib/event-context";
 import { formatDate, formatTicketCode } from "@hacktel/shared";
+import { getT } from "@/lib/i18n/server";
 import type { SessionWithStats } from "@hacktel/shared";
 
 const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }) => a.start < b.end && b.start < a.end;
@@ -33,6 +34,8 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
   const roomById = new Map(rooms.map((r) => [r.id, r]));
   const speakerById = new Map(speakers.map((p) => [p.id, p]));
   const t = now.getTime();
+  // `tr`, not `t`: `t` is the current time in this page.
+  const { t: tr, tn, locale } = await getT();
 
   const timeline = [...sessions]
     .filter((s) => statusById.has(s.id) || s.plenary)
@@ -53,10 +56,10 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
     const status = statusById.get(s.id);
     const live = t >= Date.parse(s.start) && t < Date.parse(s.end);
     const out: Badge[] = [];
-    if (live && s.type !== "break") out.push({ key: "live", label: "LIVE", className: "bg-tf-accent text-[var(--on-accent)] tracking-[0.08em]" });
-    if (s.plenary && s.type !== "break") out.push({ key: "everyone", label: "Everyone", className: "bg-tf-sunken text-tf-text-2" });
-    if (status === "checked_in") out.push({ key: "checked", label: "✓ Checked in", className: "bg-tf-success-bg text-tf-success-text" });
-    if (status === "waitlist") out.push({ key: "wait", label: "On waitlist", className: "bg-tf-warning-bg text-tf-warning-text" });
+    if (live && s.type !== "break") out.push({ key: "live", label: tr("common.live"), className: "bg-tf-accent text-[var(--on-accent)] tracking-[0.08em]" });
+    if (s.plenary && s.type !== "break") out.push({ key: "everyone", label: tr("my.everyone"), className: "bg-tf-sunken text-tf-text-2" });
+    if (status === "checked_in") out.push({ key: "checked", label: tr("my.checkedIn"), className: "bg-tf-success-bg text-tf-success-text" });
+    if (status === "waitlist") out.push({ key: "wait", label: tr("my.waitlist"), className: "bg-tf-warning-bg text-tf-warning-text" });
     if (status && !s.plenary) {
       const clash = going.find((m) => m.id !== s.id && !m.plenary && overlaps(m, s));
       if (clash)
@@ -65,29 +68,29 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
           // <Time> follows the event/my-time toggle like the rest of the timeline.
           label: (
             <>
-              Overlaps <Time iso={clash.start} />
+              {tr("my.overlaps")} <Time iso={clash.start} />
             </>
           ),
           className: "border border-tf-warning-line bg-tf-surface text-tf-warning-text" });
     }
-    if (s.teamsJoinUrl) out.push({ key: "teams", label: "Also on Teams", className: "bg-tf-teams-bg text-tf-teams-text" });
+    if (s.teamsJoinUrl) out.push({ key: "teams", label: tr("my.teams"), className: "bg-tf-teams-bg text-tf-teams-text" });
     return out;
   };
 
   const ticket = (
-    <section aria-label="Your ticket" data-theme="dark" className="tf-ticket">
+    <section aria-label={tr("my.ticket")} data-theme="dark" className="tf-ticket">
       <HeroArt size={260} style={{ right: -90, top: -90 }} />
       <div className="tf-ticket__top">
         <div className="flex items-center gap-2">
           <span className="flex size-7 items-center justify-center rounded-[8px] bg-tf-accent text-[11px] font-extrabold text-[var(--on-accent)]">{initials(event.name) || "TF"}</span>
           <span className="text-xs font-bold tracking-[0.08em] text-tf-text-2 uppercase">
-            {event.name} · {formatDate(event.start, event.timezone).replace(/^\w+\s/, "")}
+            {event.name} · {formatDate(event.start, event.timezone, locale).replace(/^\S+\s/, "")}
           </span>
         </div>
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="tf-ticket__name">{me.name}</span>
-            {me.isExternal && <span className="tf-tag-guest">Guest</span>}
+            {me.isExternal && <span className="tf-tag-guest">{tr("my.guest")}</span>}
           </div>
           <span className="tf-ticket__org">{[me.company, me.country].filter(Boolean).join(" · ")}</span>
         </div>
@@ -96,9 +99,9 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
         <span />
       </div>
       <div className="tf-ticket__bottom">
-        <div className="tf-ticket__qr" role="img" aria-label="Ticket QR code" dangerouslySetInnerHTML={{ __html: qr }} />
+        <div className="tf-ticket__qr" role="img" aria-label={tr("my.ticketQr")} dangerouslySetInnerHTML={{ __html: qr }} />
         <span className="tf-ticket__id">{me.id.toUpperCase()}</span>
-        <span className="tf-ticket__hint">Show this at the entrance · {event.venue.name}</span>
+        <span className="tf-ticket__hint">{tr("my.showAtEntrance", { venue: event.venue.name })}</span>
       </div>
     </section>
   );
@@ -111,19 +114,19 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
         </span>
         <div className="flex flex-col gap-0.5">
           <strong id="cal-title" className="text-base">
-            Keep your calendar in sync
+            {tr("my.calSync")}
           </strong>
-          <span className="text-sm leading-5 text-tf-text-2">Subscribing updates Outlook or Google automatically when a room or time changes.</span>
+          <span className="text-sm leading-5 text-tf-text-2">{tr("my.calSyncText")}</span>
         </div>
       </div>
       <a href={webcal} className="tf-btn tf-btn--inverse tf-btn--block min-h-12">
-        <CalendarSync aria-hidden /> Subscribe to calendar
+        <CalendarSync aria-hidden /> {tr("my.subscribe")}
       </a>
       <a href={feedPath} className="tf-btn tf-btn--quiet tf-btn--block text-sm">
-        <Download aria-hidden /> Download .ics (one-off)
+        <Download aria-hidden /> {tr("my.download")}
       </a>
       <p className="text-xs leading-4 break-all text-tf-text-3">
-        Google Calendar: “Other calendars → From URL”, then paste <code className="text-tf-text-2">{httpsFeed}</code>
+        {tr("my.googleHint")} <code className="text-tf-text-2">{httpsFeed}</code>
       </p>
     </section>
   );
@@ -133,17 +136,17 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-0.5 min-[900px]:gap-1">
           <h1 className="text-[30px] leading-9 font-extrabold tracking-[-0.02em] min-[900px]:text-[40px] min-[900px]:leading-[44px] min-[900px]:tracking-[-0.03em]">
-            My day
+            {tr("my.title")}
           </h1>
           <span className="text-sm text-tf-text-3 min-[900px]:text-[15px]">
-            {formatDate(event.start, event.timezone).replace(/\s\d{4}$/, "")} · {picked} {picked === 1 ? "session" : "sessions"} picked
-            {waiting > 0 && ` · ${waiting} on a waitlist`}
+            {formatDate(event.start, event.timezone, locale).replace(/\s\d{4}$/, "")} · {tn("my.picked", picked)}
+            {waiting > 0 && ` · ${tr("my.onWaitlist", { n: waiting })}`}
           </span>
         </div>
         <div className="flex w-full flex-wrap items-center gap-3 min-[900px]:w-auto">
           <TzToggle at={event.start} className="flex-1 min-[900px]:flex-none" />
           <Link href={`/e/${slug}/agenda`} className="tf-btn tf-btn--quiet hidden min-[900px]:inline-flex">
-            Edit in agenda
+            {tr("my.editInAgenda")}
           </Link>
         </div>
       </header>
@@ -151,21 +154,21 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
       <div className="flex flex-col-reverse gap-6 min-[900px]:flex-row min-[900px]:items-start min-[900px]:gap-8">
         <section className="min-w-0 min-[900px]:flex-[999_1_560px]" aria-labelledby="timeline-title">
           <h2 id="timeline-title" className="mb-3 text-xl leading-[26px] font-bold min-[900px]:sr-only">
-            Timeline
+            {tr("my.timeline")}
           </h2>
 
           {registrations.length === 0 && (
             <EmptyState
               className="mb-4"
               icon={<CalendarPlus />}
-              title="No breakout sessions yet"
+              title={tr("my.noBreakouts")}
               action={
                 <Link href={`/e/${slug}/agenda`} className="tf-btn tf-btn--primary">
-                  Browse the agenda
+                  {tr("my.browse")}
                 </Link>
               }
             >
-              The sessions for everyone are already here. Pick your breakouts — workshop seats go first.
+              {tr("my.noBreakoutsText")}
             </EmptyState>
           )}
 
@@ -184,7 +187,7 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
                 const badges = badgesFor(s);
                 return (
                   <li key={s.id} className="contents">
-                    {i === nowIndex && <NowMarker at={now.toISOString()} />}
+                    {i === nowIndex && <NowMarker at={now.toISOString()} label={tr("my.now")} />}
                     <div className="relative flex">
                       <Time iso={s.start} className="w-12 shrink-0 pt-[18px] text-sm font-extrabold min-[900px]:w-[70px] min-[900px]:text-[15px]" />
                       <span
@@ -226,7 +229,7 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
               })}
               {nowIndex === -1 && t >= Date.parse(event.start) && t <= Date.parse(event.end) && (
                 <li className="contents">
-                  <NowMarker at={now.toISOString()} />
+                  <NowMarker at={now.toISOString()} label={tr("my.now")} />
                 </li>
               )}
             </ol>
@@ -243,14 +246,14 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
 }
 
 /** Accent "Now" line; the time follows the event/my-time toggle. */
-function NowMarker({ at }: { at: string }) {
+function NowMarker({ at, label }: { at: string; label: string }) {
   return (
     <div className="relative flex min-h-6 items-center" role="note">
       <span aria-hidden className="absolute left-14 size-3.5 rounded-full bg-tf-accent shadow-[0_0_0_5px_color-mix(in_srgb,var(--accent)_20%,transparent)] min-[900px]:left-[78px]" />
       <div className="ml-[82px] flex flex-1 items-center gap-2.5 min-[900px]:ml-[108px]">
         <span className="h-0.5 flex-1 bg-tf-accent" />
         <span className="text-[13px] font-extrabold text-tf-accent-text tabular-nums">
-          Now <Time iso={at} />
+          {label} <Time iso={at} />
         </span>
       </div>
     </div>
