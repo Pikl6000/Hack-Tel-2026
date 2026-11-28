@@ -12,8 +12,11 @@
     "build": "npm run build -w @hacktel/backend && npm run build -w @hacktel/frontend",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "smoke": "scripts/smoke.sh",
     "docker:dev": "docker compose up --build",
-    "docker:prod": "docker compose -f docker-compose.prod.yml up --build -d",
+    "docker:dev:detached": "docker compose up --build -d --wait",
+    "docker:prod": "docker compose -f docker-compose.prod.yml up --build -d --wait",
     "docker:down": "docker compose down && docker compose -f docker-compose.prod.yml down",
     "docker:reset-data": "docker compose down -v && docker compose -f docker-compose.prod.yml down -v"
   },
