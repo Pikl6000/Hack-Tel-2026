@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 import L from "leaflet";
-import "leaflet/dist/leaflet.css";
 
 type Props = {
   lat: number;
@@ -109,7 +108,18 @@ export default function VenueMapCanvas({
     });
     markerRef.current = marker;
 
+    const rafId = requestAnimationFrame(() => map.invalidateSize());
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            map.invalidateSize();
+          })
+        : null;
+    resizeObserver?.observe(container);
+
     return () => {
+      cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
       markerRef.current = null;
       mapRef.current = null;
       map.remove();
@@ -127,7 +137,7 @@ export default function VenueMapCanvas({
   }
 
   return (
-    <div className="relative h-[240px] w-full bg-tf-surface-2 min-[900px]:h-[280px]">
+    <div className="relative h-[240px] w-full overflow-hidden bg-tf-surface-2 min-[900px]:h-[280px]">
       <div
         ref={containerRef}
         className="h-full w-full"

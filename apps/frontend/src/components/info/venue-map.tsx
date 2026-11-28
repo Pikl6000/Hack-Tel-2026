@@ -41,7 +41,7 @@ export function VenueMapCard({ venue, brandColor }: Props) {
   return (
     <div className="tf-card overflow-hidden p-0">
       {coords && nav && (
-        <div className="relative isolate border-b border-tf-line">
+        <div className="relative isolate overflow-hidden border-b border-tf-line">
           <VenueMapCanvas
             lat={venue.lat}
             lng={venue.lng}
