@@ -7,11 +7,13 @@ import { Clock, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Presenter tool: jump the app clock to moments of the event day. */
-export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratislava", onChange }: {
+export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratislava", canReset = false, onChange }: {
   day: string;
   current: string;
   overridden: boolean;
   timeZone?: string;
+  /** Only organizers get the destructive "reset demo" button. */
+  canReset?: boolean;
   onChange?: () => void;
 }) {
   const router = useRouter();
@@ -81,15 +83,17 @@ export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratisl
       <button type="button" disabled={pending} onClick={() => set(null)} className={cn("min-h-9 rounded-[9px] px-2.5 text-tf-text-2 hover:bg-tf-sunken disabled:opacity-60", !overridden && "bg-tf-text !text-tf-surface hover:bg-tf-text")}>
         Real time
       </button>
-      <button
-        type="button"
-        disabled={pending}
-        onClick={resetDemo}
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-[9px] border border-tf-line-strong px-2.5 text-tf-text hover:bg-tf-sunken disabled:opacity-60"
-      >
-        <RotateCcw className="size-3.5" aria-hidden />
-        Reset demo
-      </button>
+      {canReset && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={resetDemo}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-[9px] border border-tf-line-strong px-2.5 text-tf-text hover:bg-tf-sunken disabled:opacity-60"
+        >
+          <RotateCcw className="size-3.5" aria-hidden />
+          Reset demo
+        </button>
+      )}
       {errorMsg && <span role="status" className="px-1 text-tf-warning-text">{errorMsg}</span>}
     </div>
   );

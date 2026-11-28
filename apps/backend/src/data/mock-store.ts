@@ -4,7 +4,17 @@ import { randomBytes } from "node:crypto";
 import type { DataAdapter, NewPhoto, RegisterResult, SessionWithStats } from "./adapter";
 import { createSeed, type DbState, type StoredQuestion } from "./seed";
 import { getSeedPhotoBuffer } from "./seed-photos";
-import type { Attendee, Registration, Session } from "@hacktel/shared";
+import type {
+  Admin,
+  Attendee,
+  AttendeeRole,
+  EventConfig,
+  Registration,
+  Room,
+  Session,
+  Speaker,
+  Track,
+} from "@hacktel/shared";
 
 const id = (prefix: string) => `${prefix}-${randomBytes(6).toString("hex")}`;
 const overlaps = (a: Session, b: Session) => a.start < b.end && b.start < a.end;
@@ -37,9 +47,10 @@ export class MockStore implements DataAdapter {
   private load(): DbState {
     try {
       if (fs.existsSync(this.file)) {
-        const stored = JSON.parse(fs.readFileSync(this.file, "utf8")) as Omit<DbState, "questions"> &
-          Partial<Pick<DbState, "questions">>;
-        return { ...stored, questions: stored.questions ?? [] };
+        const stored = JSON.parse(fs.readFileSync(this.file, "utf8")) as Omit<DbState, "questions" | "admins"> &
+          Partial<Pick<DbState, "questions" | "admins">>;
+        // db.json files from before admins existed get the seeded demo admin.
+        return { ...stored, questions: stored.questions ?? [], admins: stored.admins ?? createSeed().admins };
       }
     } catch (e) {
       console.warn("[MockStore] could not read db.json, reseeding", e);
@@ -367,5 +378,165 @@ export class MockStore implements DataAdapter {
   async listEventFeedback(eventId: string) {
     const sessionIds = new Set(this.db.sessions.filter((s) => s.eventId === eventId).map((s) => s.id));
     return this.db.feedback.filter((f) => sessionIds.has(f.sessionId));
+  }
+
+  /* ---------- Platform admin ---------- */
+
+  async listAdmins() {
+    return [...this.db.admins].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  async getAdminByEmail(email: string) {
+    const e = email.toLowerCase();
+    return this.db.admins.find((a) => a.email.toLowerCase() === e) ?? null;
+  }
+  async getAdminByToken(token: string) {
+    return this.db.admins.find((a) => a.token === token) ?? null;
+  }
+  async createAdmin(input: Pick<Admin, "email" | "name">) {
+    const admin: Admin = {
+      ...input,
+      email: input.email.toLowerCase(),
+      id: id("adm"),
+      token: randomBytes(16).toString("hex"),
+      createdAt: new Date().toISOString(),
+    };
+    this.db.admins.push(admin);
+    this.save();
+    return admin;
+  }
+  async deleteAdmin(adminId: string) {
+    const before = this.db.admins.length;
+    this.db.admins = this.db.admins.filter((a) => a.id !== adminId);
+    if (this.db.admins.length === before) return false;
+    this.save();
+    return true;
+  }
+
+  async createEvent(input: Omit<EventConfig, "id">) {
+    const event: EventConfig = { ...input, id: id("ev") };
+    this.db.events.push(event);
+    this.save();
+    return event;
+  }
+  async updateEvent(eventId: string, patch: Partial<Omit<EventConfig, "id" | "slug">>) {
+    const i = this.db.events.findIndex((e) => e.id === eventId);
+    if (i === -1) return null;
+    this.db.events[i] = { ...this.db.events[i], ...patch, id: this.db.events[i].id, slug: this.db.events[i].slug };
+    this.save();
+    return this.db.events[i];
+  }
+
+  async listAttendees(eventId: string) {
+    return this.db.attendees.filter((a) => a.eventId === eventId);
+  }
+  async setAttendeeRole(attendeeId: string, role: AttendeeRole) {
+    const attendee = this.db.attendees.find((a) => a.id === attendeeId);
+    if (!attendee) return null;
+    attendee.role = role;
+    this.save();
+    return attendee;
+  }
+
+  /* ---------- Program editor ---------- */
+
+  /** Moves waitlisted people to "going" (first come, first served) while seats are free. */
+  private fillFromWaitlist(session: Session) {
+    const { capacity } = this.withStats(session).stats;
+    let { going } = this.withStats(session).stats;
+    const waiting = this.db.registrations
+      .filter((r) => r.sessionId === session.id && r.status === "waitlist")
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    let changed = false;
+    for (const r of waiting) {
+      if (going >= capacity) break;
+      r.status = "going";
+      going++;
+      changed = true;
+    }
+    if (changed) this.save();
+  }
+
+  /** Replaces the editable fields of an item in `list`, keeping id and eventId. */
+  private replaceIn<T extends { id: string; eventId: string }>(list: T[], itemId: string, input: Omit<T, "id" | "eventId">) {
+    const i = list.findIndex((x) => x.id === itemId);
+    if (i === -1) return null;
+    list[i] = { ...input, id: list[i].id, eventId: list[i].eventId } as T;
+    this.save();
+    return list[i];
+  }
+
+  private removeFrom<K extends "rooms" | "tracks" | "speakers">(key: K, itemId: string) {
+    const list = this.db[key] as { id: string }[];
+    const i = list.findIndex((x) => x.id === itemId);
+    if (i === -1) return false;
+    list.splice(i, 1);
+    this.save();
+    return true;
+  }
+
+  async createRoom(input: Omit<Room, "id">) {
+    const room: Room = { ...input, id: id("r") };
+    this.db.rooms.push(room);
+    this.save();
+    return room;
+  }
+  async updateRoom(roomId: string, input: Omit<Room, "id" | "eventId">) {
+    const room = this.replaceIn(this.db.rooms, roomId, input);
+    // A bigger room frees seats in sessions that use its capacity.
+    if (room) this.db.sessions.filter((s) => s.roomId === roomId).forEach((s) => this.fillFromWaitlist(s));
+    return room;
+  }
+  async deleteRoom(roomId: string) {
+    return this.removeFrom("rooms", roomId);
+  }
+
+  async createTrack(input: Omit<Track, "id">) {
+    const track: Track = { ...input, id: id("tr") };
+    this.db.tracks.push(track);
+    this.save();
+    return track;
+  }
+  async updateTrack(trackId: string, input: Omit<Track, "id" | "eventId">) {
+    return this.replaceIn(this.db.tracks, trackId, input);
+  }
+  async deleteTrack(trackId: string) {
+    return this.removeFrom("tracks", trackId);
+  }
+
+  async createSpeaker(input: Omit<Speaker, "id">) {
+    const speaker: Speaker = { ...input, id: id("sp") };
+    this.db.speakers.push(speaker);
+    this.save();
+    return speaker;
+  }
+  async updateSpeaker(speakerId: string, input: Omit<Speaker, "id" | "eventId">) {
+    return this.replaceIn(this.db.speakers, speakerId, input);
+  }
+  async deleteSpeaker(speakerId: string) {
+    return this.removeFrom("speakers", speakerId);
+  }
+
+  async createSession(input: Omit<Session, "id">) {
+    const session: Session = { ...input, id: id("s") };
+    this.db.sessions.push(session);
+    this.save();
+    return this.withStats(session);
+  }
+  async updateSession(sessionId: string, input: Omit<Session, "id" | "eventId">) {
+    const session = this.replaceIn(this.db.sessions, sessionId, input);
+    if (!session) return null;
+    this.fillFromWaitlist(session);
+    return this.withStats(session);
+  }
+  async deleteSession(sessionId: string) {
+    const before = this.db.sessions.length;
+    this.db.sessions = this.db.sessions.filter((s) => s.id !== sessionId);
+    if (this.db.sessions.length === before) return false;
+    this.db.registrations = this.db.registrations.filter((r) => r.sessionId !== sessionId);
+    this.db.questions = this.db.questions.filter((q) => q.sessionId !== sessionId);
+    this.db.feedback = this.db.feedback.filter((f) => f.sessionId !== sessionId);
+    this.db.photos = this.db.photos.map((p) => (p.sessionId === sessionId ? { ...p, sessionId: undefined } : p));
+    this.save();
+    return true;
   }
 }

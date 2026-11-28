@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
-import { data } from "../data";
+import { bootstrapAdmins, data } from "../data";
 import { CLOCK_COOKIE, HttpError, getNow, parseJson, publicBaseUrl, requireOrganizer } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
 import type { MockStore } from "../data/mock-store";
@@ -71,9 +71,13 @@ demo.post("/clock", async (c) => {
   return c.json({ at });
 });
 
-demo.post("/reset", (c) => {
+demo.post("/reset", async (c) => {
+  // Destructive: wipe the whole store. Only an organizer may do it.
+  await requireOrganizer(c);
   if ((process.env.DATA_PROVIDER ?? "mock") !== "mock") throw new HttpError(400, "Only for mock data");
   (data as MockStore).reset();
   deleteCookie(c, CLOCK_COOKIE, { path: "/" });
+  // The seed only has the demo admin: bring back the ones from ADMIN_EMAILS too.
+  await bootstrapAdmins();
   return c.json({ ok: true });
 });

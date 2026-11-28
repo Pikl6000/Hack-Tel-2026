@@ -11,6 +11,7 @@ import { AddToCalendarButton, CheckInButton, FeedbackForm } from "@/components/s
 import { SessionClockRefresh } from "@/components/session-clock-refresh";
 import { SessionTime } from "@/components/session/session-time";
 import { SessionQuestions } from "@/components/session-questions";
+import { SlidesButton, SlidesCard } from "@/components/session/session-materials";
 import { LivePill, TrackBadge, TypeBadge } from "@/components/tf/badges";
 import { HeroArt } from "@/components/tf/hero-art";
 import { initials, trackKey } from "@/components/tf/track";
@@ -61,7 +62,7 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
               <div><dt>Time</dt><dd><SessionTime start={s.start} end={s.end} /></dd></div>
               <div><dt>Room</dt><dd className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{room?.name ?? "[ROOM]"}</dd><dd><span className="text-xs font-normal text-tf-text-2">{room?.floor ?? "[FLOOR]"}</span></dd></div>
               <div><dt>Language</dt><dd>{({ EN: "English", SK: "Slovak", DE: "German" } as Record<string, string>)[s.language] ?? s.language}</dd></div>
-              {!s.plenary && <div><dt>Seats</dt><dd><CapacityBar stats={s.stats} /></dd></div>}
+              {!s.plenary && !ended && <div><dt>Seats</dt><dd><CapacityBar stats={s.stats} /></dd></div>}
             </dl>
           </div>
         </div>
@@ -89,6 +90,12 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
                       </article>
                     ))}
                   </div>
+                </section>
+              )}
+              {s.slidesUrl && (
+                <section className={styles.section}>
+                  <h2>Materials</h2>
+                  <SlidesCard url={s.slidesUrl} />
                 </section>
               )}
               {live && <SessionQuestions key={`${s.id}:${me?.id ?? ""}`} sessionId={s.id} slug={slug} loggedIn={!!me} isOrganizer={isOrganizer} />}
@@ -121,11 +128,14 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
                 <p className={live ? "text-sm font-bold text-tf-accent-text" : "text-sm font-semibold text-tf-text-2"}>
                   {live ? <>Live now · ends <Time iso={s.end} /></> : ended ? <>Session ended at <Time iso={s.end} /></> : <>Starts at <Time iso={s.start} /></>}
                 </p>
-                {!s.plenary && <div className={ended ? styles.endedRegister : undefined}><RegisterButton sessionId={s.id} status={status} loggedIn={!!me} slug={slug} full={s.stats.going >= s.stats.capacity} size="lg" /></div>}
+                {/* After the end only show the attendee's own status; "Add to my agenda" makes no sense then. */}
+                {!s.plenary && (!ended || status) && <div className={ended ? styles.endedRegister : undefined}><RegisterButton sessionId={s.id} status={status} loggedIn={!!me} slug={slug} full={s.stats.going >= s.stats.capacity} size="lg" /></div>}
                 {s.plenary && <p className="flex items-center gap-2 text-sm text-tf-text-2"><Check className="size-4" aria-hidden />Open to everyone · no registration needed</p>}
-                {!s.plenary && <CapacityBar stats={s.stats} />}
-                {live && <CheckInButton sessionId={s.id} loggedIn={!!me} checkedIn={status === "checked_in"} primary={(!!status && status !== "waitlist") || s.plenary} />}
+                {!s.plenary && !ended && <CapacityBar stats={s.stats} />}
+                {/* Once checked in, RegisterButton already says "Checked in"; avoid a second identical button. */}
+                {live && (s.plenary || status !== "checked_in") && <CheckInButton sessionId={s.id} loggedIn={!!me} checkedIn={status === "checked_in"} primary={(!!status && status !== "waitlist") || s.plenary} />}
                 {ended && <a href="#feedback" className="tf-btn tf-btn--secondary">Rate this session</a>}
+                {ended && <SlidesButton url={s.slidesUrl} />}
                 <AddToCalendarButton sessionId={s.id} />
                 {s.teamsJoinUrl && <><a href={s.teamsJoinUrl} className="tf-btn tf-btn--secondary"><Video aria-hidden />Join on Teams</a><span className="tf-badge tf-badge--teams self-start">Online attendance · Microsoft Teams</span></>}
                 {parallel.length > 0 && <div className="mt-2 space-y-2 border-t border-tf-line pt-4"><h2 className="tf-overline">Also in this slot</h2>{parallel.map((other) => <Link key={other.id} href={`/e/${slug}/sessions/${other.id}`} className="flex min-h-11 items-center gap-2 text-sm hover:underline"><span className="tf-dot" data-track={trackKey(other.trackId)} aria-hidden /><span>{other.title} · {rooms.find((r) => r.id === other.roomId)?.name}</span></Link>)}</div>}

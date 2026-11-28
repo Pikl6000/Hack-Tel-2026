@@ -10,11 +10,12 @@ Jednoduchý, súvislý príbeh jedného účastníka naprieč tromi fázami even
 ## Príprava pred pitchom (~15 s, mimo stopiek)
 
 1. Otvorte `http://localhost:3000` (automaticky presmeruje na `/e/tech-forward`).
-2. V spodnej časti stránky nájdite lištu **„Demo clock“** a kliknite na **„Reset demo“**.
+2. Prihláste sa ako **organizátor**: `/e/tech-forward/login` → **„Organizer“** (`petra@techforward.example`).
+   Tlačidlo **„Reset demo“** vidí len organizátor.
+3. V spodnej časti stránky nájdite lištu **„Demo clock“** a kliknite na **„Reset demo“**.
    - Tlačidlo vymaže všetky testovacie registrácie, otázky, oznamy, nahrané fotky aj cookie hodín (`ba_now`) a obnoví pôvodné seed dáta vrátane avatarov speakrov a ukážkových fotiek v galérii.
-   - *(Alternatíva cez terminál: `curl -X POST http://localhost:3000/api/demo/reset`)*
-3. V **„Demo clock“** kliknite na **„A week before“** (`2027-05-05 08:00` CEST).
-4. Ak nie ste odhlásení, otvorte menu účtu vpravo hore a kliknite na **„Sign out“**.
+   - *(Alternatíva cez terminál: `curl -c jar -H 'content-type: application/json' -d '{"email":"petra@techforward.example"}' localhost:4000/api/auth/login && curl -b jar -X POST localhost:4000/api/demo/reset`)*
+4. V **„Demo clock“** kliknite na **„A week before“** (`2027-05-05 08:00` CEST).
 
 ### Rýchle demo účty (bez hesla)
 | Tlačidlo na `/login` | E-mail | Rola | Využitie v deme |
@@ -94,4 +95,4 @@ Jednoduchý, súvislý príbeh jedného účastníka naprieč tromi fázami even
 ## Záver pitchu (~15 s) + upratanie
 
 - **Znovupoužiteľnosť (20 % hodnotenia):** Celý obsah (event, miestnosti, tracky, speakri, program, Wi-Fi aj praktické info) je čisto dátová konfigurácia bez hardkódovania pre TECH FORWARD — ďalší event stačí pridať ako konfiguráciu.
-- Po prezentácii kliknite v **„Demo clock“** na **„Reset demo“**, aby aplikácia zostala čistá pre porotu.
+- Po prezentácii sa prihláste ako **organizátor** (`petra@techforward.example`) a kliknite v **„Demo clock“** na **„Reset demo“**, aby aplikácia zostala čistá pre porotu. Tlačidlo vidí len organizátor.

@@ -1,11 +1,12 @@
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import type { z } from "zod";
-import type { Attendee } from "@hacktel/shared";
+import type { Admin, Attendee, EventConfig } from "@hacktel/shared";
 import { data } from "../data";
 
 export const SESSION_COOKIE = "ba_session";
 export const CLOCK_COOKIE = "ba_now";
+export const ADMIN_COOKIE = "ba_admin";
 
 /** Thrown from handlers, turned into a JSON error by app.onError. */
 export class HttpError extends Error {
@@ -82,4 +83,41 @@ export function toMe(a: Attendee) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { token, ...rest } = a;
   return { ...rest, calendarPath: `/api/calendar/${token}.ics` };
+}
+
+/** Platform admin from the separate admin session cookie (mock login, Entra ID later). */
+export async function currentAdmin(c: Context): Promise<Admin | null> {
+  const token = getCookie(c, ADMIN_COOKIE);
+  return token ? data.getAdminByToken(token) : null;
+}
+
+export async function requireAdmin(c: Context) {
+  const admin = await currentAdmin(c);
+  if (!admin) throw new HttpError(401, "Admin sign-in required");
+  return admin;
+}
+
+export function toAdminMe(a: Admin) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { token, ...rest } = a;
+  return rest;
+}
+
+export function toPerson(a: Attendee) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { token, ...rest } = a;
+  return rest;
+}
+
+/**
+ * Who may edit an event's program: a platform admin, or an organizer of that
+ * event. Returns a display name for the actor.
+ */
+export async function requireEventEditor(c: Context, event: EventConfig) {
+  const admin = await currentAdmin(c);
+  if (admin) return { name: admin.name };
+  const me = await currentAttendee(c);
+  if (!me) throw new HttpError(401, "Not signed in");
+  if (me.role !== "organizer" || me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  return { name: me.name };
 }

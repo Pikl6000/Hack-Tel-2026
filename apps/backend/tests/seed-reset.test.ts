@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
-import { MockStore } from "./data/mock-store";
-import { createSeed } from "./data/seed";
+import { MockStore } from "../src/data/mock-store";
+import { createSeed } from "../src/data/seed";
 
 const tmpRoot = path.join(process.cwd(), `.test-tmp-${process.pid}`);
 
@@ -18,12 +18,12 @@ function removeTree(target: string) {
 }
 
 describe("seed data and demo reset", () => {
-  let app: (typeof import("./app"))["app"];
+  let app: (typeof import("../src/app"))["app"];
 
   before(async () => {
     fs.mkdirSync(tmpRoot, { recursive: true });
     process.env.DATA_DIR = path.join(tmpRoot, "app-data");
-    ({ app } = await import("./app"));
+    ({ app } = await import("../src/app"));
   });
 
   after(() => {
@@ -94,7 +94,25 @@ describe("seed data and demo reset", () => {
     assert.ok(restoredFile.data.length > 0);
   });
 
-  it("POST /api/demo/reset restores API state and clears the ba_now demo-clock cookie", async () => {
+  it("POST /api/demo/reset is organizer-only, restores API state and clears the ba_now demo-clock cookie", async () => {
+    // Anonymous and attendee callers must be rejected before anything is wiped.
+    const anonReset = await app.request("/api/demo/reset", { method: "POST" });
+    assert.equal(anonReset.status, 401);
+
+    const attendeeLogin = await app.request("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "jana@techforward.example" }),
+    });
+    assert.equal(attendeeLogin.status, 200);
+    const attendeeCookie = attendeeLogin.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(attendeeCookie);
+    const attendeeReset = await app.request("/api/demo/reset", {
+      method: "POST",
+      headers: { Cookie: attendeeCookie },
+    });
+    assert.equal(attendeeReset.status, 403);
+
     const loginRes = await app.request("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -135,10 +153,10 @@ describe("seed data and demo reset", () => {
     const missingAfterDelete = await app.request(photos[0].url);
     assert.equal(missingAfterDelete.status, 404);
 
-    // Trigger reset with ba_now cookie set
+    // Trigger reset as the organizer, with ba_now cookie set
     const resetRes = await app.request("/api/demo/reset", {
       method: "POST",
-      headers: { Cookie: "ba_now=2027-05-12T10:40:00%2B02%3A00" },
+      headers: { Cookie: `${sessionCookie}; ba_now=2027-05-12T10:40:00%2B02%3A00` },
     });
     assert.equal(resetRes.status, 200);
     assert.deepEqual(await resetRes.json(), { ok: true });

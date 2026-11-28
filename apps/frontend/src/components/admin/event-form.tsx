@@ -1,0 +1,297 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Plus, Save } from "lucide-react";
+import { type EventConfig, isoToZoned, zonedToIso } from "@hacktel/shared";
+import { Field, fieldErrors, inputClass, textareaClass } from "./fields";
+
+const DEFAULT_COLOR = "#e20074";
+const DEFAULT_TZ = "Europe/Bratislava";
+
+const slugify = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+
+function initialState(event?: EventConfig) {
+  const tz = event?.timezone ?? DEFAULT_TZ;
+  const start = event ? isoToZoned(event.start, tz) : { date: "", time: "09:00" };
+  const end = event ? isoToZoned(event.end, tz) : { date: "", time: "17:00" };
+  return {
+    name: event?.name ?? "",
+    slug: event?.slug ?? "",
+    tagline: event?.tagline ?? "",
+    description: event?.description ?? "",
+    startDate: start.date,
+    startTime: start.time,
+    endDate: end.date,
+    endTime: end.time,
+    timezone: tz,
+    venueName: event?.venue.name ?? "",
+    venueAddress: event?.venue.address ?? "",
+    venueLat: event?.venue.lat !== undefined ? String(event.venue.lat) : "",
+    venueLng: event?.venue.lng !== undefined ? String(event.venue.lng) : "",
+    mapUrl: event?.venue.mapUrl ?? "",
+    brandColor: event?.brandColor ?? DEFAULT_COLOR,
+    logoUrl: event?.logoUrl ?? "",
+    languages: (event?.languages ?? ["EN"]).join(", "),
+  };
+}
+
+/** Create (no `event`) or edit an event's core settings and branding. */
+export function EventForm({ event }: { event?: EventConfig }) {
+  const router = useRouter();
+  const editing = Boolean(event);
+  const [f, setF] = useState(() => initialState(event));
+  const [slugTouched, setSlugTouched] = useState(editing);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  // New events default to the organizer's own zone (after hydration, so server and client HTML match).
+  useEffect(() => {
+    if (editing) return;
+    const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (local) setF((prev) => (prev.timezone === DEFAULT_TZ ? { ...prev, timezone: local } : prev));
+  }, [editing]);
+  const zones = useMemo(() => {
+    try {
+      return Intl.supportedValuesOf("timeZone");
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const set = (key: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    const value = e.target.value;
+    setF((prev) => {
+      const next = { ...prev, [key]: value };
+      if (key === "name" && !slugTouched) next.slug = slugify(value);
+      // A one-day event is the common case: keep the end date in step until it is changed.
+      if (key === "startDate" && (!prev.endDate || prev.endDate === prev.startDate)) next.endDate = value;
+      return next;
+    });
+  };
+
+  const err = (key: string) => errors[key];
+  const aria = (key: string, id: string) => ({
+    "aria-invalid": err(key) ? true : undefined,
+    "aria-describedby": err(key) ? `${id}-error` : `${id}-hint`,
+  });
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const local: Record<string, string> = {};
+    if (!f.startDate || !f.startTime) local.start = "Pick a start date and time";
+    if (!f.endDate || !f.endTime) local.end = "Pick an end date and time";
+    const latRaw = f.venueLat.trim();
+    const lngRaw = f.venueLng.trim();
+    let lat: number | undefined;
+    let lng: number | undefined;
+    if (latRaw || lngRaw) {
+      if (!latRaw || !lngRaw) {
+        local["venue.lat"] = "Provide both latitude and longitude";
+      } else {
+        const parsedLat = Number(latRaw);
+        const parsedLng = Number(lngRaw);
+        if (!Number.isFinite(parsedLat) || parsedLat < -90 || parsedLat > 90) {
+          local["venue.lat"] = "Latitude must be between -90 and 90";
+        }
+        if (!Number.isFinite(parsedLng) || parsedLng < -180 || parsedLng > 180) {
+          local["venue.lng"] = "Longitude must be between -180 and 180";
+        }
+        lat = parsedLat;
+        lng = parsedLng;
+      }
+    }
+    if (Object.keys(local).length) return setErrors(local);
+
+    let start: string, end: string;
+    try {
+      start = zonedToIso(f.startDate, f.startTime, f.timezone);
+      end = zonedToIso(f.endDate, f.endTime, f.timezone);
+    } catch {
+      return setErrors({ timezone: "Unknown time zone" });
+    }
+
+    const payload = {
+      ...(editing ? {} : { slug: f.slug }),
+      name: f.name,
+      tagline: f.tagline,
+      description: f.description,
+      start,
+      end,
+      timezone: f.timezone,
+      venue: {
+        name: f.venueName,
+        address: f.venueAddress,
+        ...(lat !== undefined ? { lat } : {}),
+        ...(lng !== undefined ? { lng } : {}),
+        placeQuery: event?.venue.placeQuery,
+        mapUrl: f.mapUrl,
+        floorPlanUrl: event?.venue.floorPlanUrl,
+      },
+      brandColor: f.brandColor,
+      logoUrl: f.logoUrl,
+      languages: f.languages
+        .split(/[,\s]+/)
+        .map((l) => l.trim().toUpperCase())
+        .filter(Boolean),
+    };
+
+    setBusy(true);
+    setErrors({});
+    try {
+      const res = await fetch(editing ? `/api/admin/events/${event!.slug}` : "/api/admin/events", {
+        method: editing ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        const fields = fieldErrors(body);
+        if (res.status === 409) fields.slug = body.error;
+        setErrors(fields);
+        toast.error(res.status === 422 ? "Check the highlighted fields" : body.error);
+        return;
+      }
+      if (editing) {
+        toast.success("Event saved");
+        router.refresh();
+      } else {
+        toast.success(`${body.event.name} created. Now add an organizer.`);
+        router.push(`/admin/events/${body.event.slug}`);
+        router.refresh();
+      }
+    } catch {
+      toast.error("Could not reach the server");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="flex flex-col gap-6" onSubmit={submit} noValidate>
+      <fieldset className="flex flex-col gap-4">
+        <legend className="mb-3 text-lg font-bold">Basics</legend>
+        <Field id="ev-name" label="Event name" error={err("name")}>
+          <input id="ev-name" required maxLength={120} value={f.name} onChange={set("name")} className={inputClass} {...aria("name", "ev-name")} />
+        </Field>
+        <Field
+          id="ev-slug"
+          label="Web address"
+          error={err("slug")}
+          hint={editing ? "The address cannot change once the event exists." : "Lowercase letters, digits and dashes."}
+        >
+          <div className="flex items-center gap-2">
+            <span className="shrink-0 text-[15px] text-tf-text-3">/e/</span>
+            <input
+              id="ev-slug"
+              required
+              disabled={editing}
+              maxLength={60}
+              value={f.slug}
+              onChange={(e) => {
+                setSlugTouched(true);
+                set("slug")(e);
+              }}
+              className={`${inputClass} disabled:bg-tf-sunken disabled:text-tf-text-2`}
+              {...aria("slug", "ev-slug")}
+            />
+          </div>
+        </Field>
+        <Field id="ev-tagline" label="Tagline" error={err("tagline")} hint="One line under the event name.">
+          <input id="ev-tagline" maxLength={200} value={f.tagline} onChange={set("tagline")} className={inputClass} {...aria("tagline", "ev-tagline")} />
+        </Field>
+        <Field id="ev-description" label="Description" error={err("description")}>
+          <textarea id="ev-description" rows={4} maxLength={5000} value={f.description} onChange={set("description")} className={textareaClass} />
+        </Field>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-4">
+        <legend className="mb-3 text-lg font-bold">Date &amp; time</legend>
+        <div className="grid grid-cols-2 gap-3">
+          <Field id="ev-start-date" label="Starts" error={err("start")}>
+            <input id="ev-start-date" type="date" required value={f.startDate} onChange={set("startDate")} className={inputClass} {...aria("start", "ev-start-date")} />
+          </Field>
+          <Field id="ev-start-time" label="Start time">
+            <input id="ev-start-time" type="time" required value={f.startTime} onChange={set("startTime")} className={inputClass} />
+          </Field>
+          <Field id="ev-end-date" label="Ends" error={err("end")}>
+            <input id="ev-end-date" type="date" required value={f.endDate} onChange={set("endDate")} className={inputClass} {...aria("end", "ev-end-date")} />
+          </Field>
+          <Field id="ev-end-time" label="End time">
+            <input id="ev-end-time" type="time" required value={f.endTime} onChange={set("endTime")} className={inputClass} />
+          </Field>
+        </div>
+        <Field id="ev-tz" label="Time zone" error={err("timezone")} hint="Times on the agenda are shown in this zone.">
+          <input id="ev-tz" list="ev-tz-list" required value={f.timezone} onChange={set("timezone")} className={inputClass} {...aria("timezone", "ev-tz")} />
+          <datalist id="ev-tz-list">
+            {zones.map((z) => (
+              <option key={z} value={z} />
+            ))}
+          </datalist>
+        </Field>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-4">
+        <legend className="mb-3 text-lg font-bold">Venue</legend>
+        <Field id="ev-venue" label="Venue name" error={err("venue.name")}>
+          <input id="ev-venue" required maxLength={120} value={f.venueName} onChange={set("venueName")} className={inputClass} {...aria("venue.name", "ev-venue")} />
+        </Field>
+        <Field id="ev-address" label="Address" error={err("venue.address")}>
+          <input id="ev-address" maxLength={300} value={f.venueAddress} onChange={set("venueAddress")} className={inputClass} />
+        </Field>
+        <div className="grid gap-4 min-[640px]:grid-cols-2">
+          <Field id="ev-lat" label="Latitude" error={err("venue.lat")} hint="Optional, e.g. 48.1419 for the venue map pin.">
+            <input id="ev-lat" type="number" step="any" min={-90} max={90} value={f.venueLat} onChange={set("venueLat")} className={inputClass} {...aria("venue.lat", "ev-lat")} />
+          </Field>
+          <Field id="ev-lng" label="Longitude" error={err("venue.lng")} hint="Optional, e.g. 17.0906 for the venue map pin.">
+            <input id="ev-lng" type="number" step="any" min={-180} max={180} value={f.venueLng} onChange={set("venueLng")} className={inputClass} {...aria("venue.lng", "ev-lng")} />
+          </Field>
+        </div>
+        <Field id="ev-map" label="Map link" error={err("venue.mapUrl")} hint="Optional custom override link.">
+          <input id="ev-map" type="url" maxLength={500} value={f.mapUrl} onChange={set("mapUrl")} className={inputClass} {...aria("venue.mapUrl", "ev-map")} />
+        </Field>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-4">
+        <legend className="mb-3 text-lg font-bold">Branding &amp; languages</legend>
+        <Field id="ev-color" label="Accent colour" error={err("brandColor")} hint="Buttons, highlights and the logo tile. White text must stay readable on it.">
+          <div className="flex items-center gap-3">
+            <input
+              type="color"
+              aria-label="Pick accent colour"
+              value={/^#[0-9a-f]{6}$/i.test(f.brandColor) ? f.brandColor : DEFAULT_COLOR}
+              onChange={set("brandColor")}
+              className="h-12 w-14 shrink-0 cursor-pointer rounded-[12px] border-[1.5px] border-tf-line-strong bg-tf-surface p-1"
+            />
+            <input id="ev-color" value={f.brandColor} onChange={set("brandColor")} className={inputClass} {...aria("brandColor", "ev-color")} />
+            <span
+              className="inline-flex h-12 shrink-0 items-center rounded-[12px] px-4 text-sm font-bold text-white"
+              style={{ background: /^#[0-9a-f]{6}$/i.test(f.brandColor) ? f.brandColor : DEFAULT_COLOR }}
+              aria-hidden
+            >
+              Preview
+            </span>
+          </div>
+        </Field>
+        <Field id="ev-logo" label="Logo URL" error={err("logoUrl")} hint="Optional square image. Without it the logo shows the event’s initials.">
+          <input id="ev-logo" type="url" maxLength={500} value={f.logoUrl} onChange={set("logoUrl")} className={inputClass} {...aria("logoUrl", "ev-logo")} />
+        </Field>
+        <Field id="ev-langs" label="Languages" error={err("languages")} hint="Comma separated, e.g. EN, SK.">
+          <input id="ev-langs" value={f.languages} onChange={set("languages")} className={inputClass} {...aria("languages", "ev-langs")} />
+        </Field>
+      </fieldset>
+
+      <button type="submit" className="tf-btn tf-btn--primary tf-btn--lg tf-btn--block" disabled={busy}>
+        {editing ? <Save aria-hidden /> : <Plus aria-hidden />}
+        {busy ? "Saving…" : editing ? "Save changes" : "Create event"}
+      </button>
+    </form>
+  );
+}

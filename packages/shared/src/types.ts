@@ -1,4 +1,5 @@
 import type {
+  Admin,
   Announcement,
   Attendee,
   EventConfig,
@@ -75,3 +76,24 @@ export type EventFeedbackResponse = {
 };
 
 export type ApiError = { error: string; details?: unknown };
+
+/* ---------- Platform admin ---------- */
+
+export type AdminMe = Omit<Admin, "token">;
+export type AdminMeResponse = { admin: AdminMe | null };
+export type AdminsResponse = { admins: AdminMe[] };
+export type AdminEventSummary = EventConfig & {
+  counts: { attendees: number; organizers: number; sessions: number };
+};
+export type AdminEventsResponse = { events: AdminEventSummary[] };
+export type AdminEventResponse = { event: EventConfig };
+/** A person in an event as the admin sees them (no secret token). */
+export type Person = Omit<Attendee, "token">;
+export type PeopleResponse = { people: Person[] };
+export type PersonResponse = { person: Person };
+
+/* ---------- Program editor ---------- */
+
+export type RoomResponse = { room: Room };
+export type TrackResponse = { track: Track };
+export type SpeakerResponse = { speaker: Speaker };

@@ -29,11 +29,13 @@ const loadSessions = cache(async (slug: string) =>
 /** Everything a page needs about the event, fetched from the backend once per request. */
 export const loadEvent = cache(async (slug: string) => {
   const eventRes = await loadEventDetails(slug);
-  const [sessions, { attendee: me }, clock] = await Promise.all([
+  const [sessions, { attendee }, clock] = await Promise.all([
     loadSessions(slug),
     api<MeResponse>("/api/me"),
     api<ClockResponse>("/api/demo/clock"),
   ]);
+  // Accounts are per event: someone signed in to another event is signed out here.
+  const me = attendee?.eventId === eventRes.event.id ? attendee : null;
   const registrations = me ? (await api<RegistrationsResponse>("/api/me/registrations")).registrations : [];
   return {
     ...eventRes,

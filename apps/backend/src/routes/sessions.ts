@@ -17,6 +17,7 @@ sessions.get("/:id", async (c) => c.json({ session: await sessionOr404(c.req.par
 /** Called when an attendee scans the QR code at the room door. */
 sessions.post("/:id/checkin", async (c) => {
   const me = await requireAttendee(c);
+  await sessionOr404(c.req.param("id"), me.eventId);
   const reg = await data.checkIn(me.id, c.req.param("id"));
   if (!reg) throw new HttpError(404, "Session not found");
   return c.json({ registration: reg });
@@ -50,7 +51,7 @@ sessions.get("/:id/feedback", async (c) => {
 
 sessions.post("/:id/feedback", async (c) => {
   const me = await requireAttendee(c);
-  const sessionId = (await sessionOr404(c.req.param("id"))).id;
+  const sessionId = (await sessionOr404(c.req.param("id"), me.eventId)).id;
   const body = await parseJson(c, FeedbackInput);
   const feedback = await data.addFeedback({ sessionId, attendeeId: me.id, ...body });
   return c.json({ feedback }, 201);

@@ -11,20 +11,23 @@ const DEMO = [
   { email: "petra@techforward.example", label: "Petra · organizer", short: "Organizer" },
 ];
 
-export function LoginForm({ next }: { next: string }) {
+export function LoginForm({ next, slug }: { next: string; slug: string }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [needsName, setNeedsName] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  async function submit(addr = email) {
+  // Quick demo accounts pass withName=false: they always exist, and an empty name from the
+  // register step would make the backend reject the login (422).
+  async function submit(addr = email, withName = true) {
     setBusy(true);
     try {
+      const trimmed = name.trim();
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: addr, name: needsName ? name : undefined }),
+        body: JSON.stringify({ email: addr, name: withName && needsName && trimmed ? trimmed : undefined, eventSlug: slug }),
       });
       const body = await res.json();
       if (res.status === 404 && body.details?.needsName) {
@@ -97,7 +100,7 @@ export function LoginForm({ next }: { next: string }) {
               key={d.email}
               type="button"
               disabled={busy}
-              onClick={() => submit(d.email)}
+              onClick={() => submit(d.email, false)}
               title={d.email}
               aria-label={`Sign in as ${d.label}`}
               className="flex min-h-11 items-center justify-center rounded-[12px] bg-tf-sunken px-2 text-[13px] font-bold text-tf-text hover:bg-tf-line disabled:opacity-50"

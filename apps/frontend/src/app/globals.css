@@ -5,6 +5,7 @@
 /* Layered so Tailwind utilities (hidden, pt-*, min-h-* …) can override tf-* classes. */
 @import "../styles/tf-tokens.css" layer(base);
 @import "../styles/tf-components.css" layer(components);
+@import "leaflet/dist/leaflet.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -124,7 +125,11 @@
   --sidebar-ring: var(--accent-text);
 }
 
-/* Inter is loaded via next/font; TeleNeo wins once the licensed files are added. */
+/* Inter comes from @fontsource-variable/inter (imported in app/layout.tsx), bundled with the app;
+   TeleNeo wins once the licensed files are added. */
+:root {
+  --font-inter: "Inter Variable";
+}
 :root {
   /*
    * Sonner uses the same names (--success-bg …) on its toaster element, so
@@ -152,6 +157,15 @@
   }
   html {
     @apply font-sans;
+    /* Keep the focused element clear of the sticky top bar and the fixed phone tab bar
+       when focus moves (WCAG 2.4.11 Focus Not Obscured). The tab bar is 76px + 20px padding. */
+    scroll-padding-top: calc(var(--topbar-height) + 8px);
+    scroll-padding-bottom: calc(var(--bottomnav-height) + 28px + env(safe-area-inset-bottom));
+  }
+  @media (min-width: 900px) {
+    html {
+      scroll-padding-bottom: 0;
+    }
   }
   :focus-visible {
     outline: 3px solid var(--accent-text);
