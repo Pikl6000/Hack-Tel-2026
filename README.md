@@ -16,7 +16,7 @@ docs/
 
 ```
 Browser ──► frontend :3000 ──/api/* proxy──► backend :4000 ──► DataAdapter
-            (server components fetch           ├─ MockStore  (now: JSON + photos in apps/backend/.data)
+            (server components fetch           ├─ MockStore  (now: JSON + photo files in apps/backend/.data)
              the backend directly)             └─ GraphStore (later: SharePoint + Teams via Microsoft Graph)
 ```
 
@@ -130,8 +130,8 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | GET/POST | `/api/events/:slug/announcements` | POST = organizer only · pinned first, drafts and future `publishAt` hidden |
 | GET | `/api/events/:slug/announcements/all` | organizer only · includes drafts and scheduled |
 | PUT/DELETE | `/api/events/:slug/announcements/:id` | organizer only · edit or delete an announcement |
-| GET/POST | `/api/events/:slug/photos` | POST = organizer only, multipart, ≤ 4 MB (client resizes) |
-| GET/DELETE | `/api/photos/:id` | image proxy · DELETE = organizer only |
+| GET/POST | `/api/events/:slug/photos` | POST = organizer only, multipart JPEG/PNG/WebP ≤ 10 MB (client resizes); stored as WebP ≤ 1600 px |
+| GET/DELETE | `/api/photos/:id` | photo file · `?size=thumb` = WebP preview ≤ 640 px · DELETE = organizer only |
 | GET | `/api/tiles/:z/:x/:y.png` | venue map tile proxy (OpenStreetMap, cached) · 404 = invalid tile, 503 = tile server down |
 | GET | `/api/sessions/:id` · `/ics` | detail · add to calendar |
 | POST | `/api/sessions/:id/checkin` | attendee self check-in (e.g. room-door QR) |
