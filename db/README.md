@@ -11,7 +11,8 @@ Schema design and rules: [docs/DATABASE.md](../docs/DATABASE.md), source schema:
 
 ## Run
 
-`npm run docker:dev` (or `docker:dev:detached`) also starts `postgres` on `localhost:5432`
+`npm run docker:dev` (or `docker:dev:detached`) also starts `postgres` on `localhost:5433`
+(host port 5433, so it does not clash with a locally installed PostgreSQL on 5432; inside the Docker network it is `postgres:5432`)
 (db / user / password: `hacktel` / `hacktel` / `hacktel`, dev only). On the **first** start of an
 empty volume, Postgres runs `init/*.sql` in order: schema, then seed.
 
