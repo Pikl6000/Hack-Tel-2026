@@ -114,8 +114,9 @@ function SiteMenu({ base, me }: { base: string; me: { name: string; role: string
           onClick={() => setOpen((o) => !o)}
           className="flex size-11 items-center justify-center rounded-full"
         >
-          <span className="tf-avatar tf-avatar--me" aria-hidden>{initials(me.name)}</span>
-          <span className="sr-only">Account: {me.name}</span>
+          {/* The visible initials start the accessible name ("JH, account: Jana Horváthová"), WCAG 2.5.3. */}
+          <span className="tf-avatar tf-avatar--me">{initials(me.name)}</span>
+          <span className="sr-only">, account: {me.name}</span>
         </button>
       ) : (
         <button
