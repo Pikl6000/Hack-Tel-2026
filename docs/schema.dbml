@@ -1,0 +1,426 @@
+// Beyond the Agenda (Hack-Tel-2026): database schema
+// Format: DBML (https://dbml.dbdiagram.io). Generate SQL with
+//   npx -p @dbml/cli dbml2sql docs/schema.dbml --postgres -o schema.sql
+// or paste into https://dbdiagram.io for an ER diagram.
+//
+// Target database: PostgreSQL running in Docker (decided 2026-11-28).
+// Files (photos, presentations) are NOT stored in the DB: only metadata +
+// a storageKey = relative path in the backend's Docker volume (e.g. photos/{eventId}/{photoId}.jpg).
+// DB access: plain SQL generated from this file + node-postgres (pg) in a PostgresStore.
+// Field names mirror the Zod schemas in packages/shared/src/schemas.ts 1:1
+// (camelCase), so the API contract does not change. Markers:
+//   [existing]  already in schemas.ts today
+//   [new]       to be added (additive only, see AGENTS.md hotspot rules)
+// Story IDs refer to docs/DESIGN.md.
+
+Project hacktel {
+  database_type: 'PostgreSQL'
+  Note: 'Event portal: events, agenda, venue map, participants, live, archive, AI chat context.'
+}
+
+//////////////////////////////////////////////////////////////
+// Enums
+//////////////////////////////////////////////////////////////
+
+Enum event_status {          // [new] O-03, O-27
+  draft
+  published
+  archived                   // also derived: now > event.end
+}
+
+Enum attendee_role {         // [existing]
+  attendee
+  speaker
+  organizer
+}
+
+Enum session_type {          // [existing]
+  keynote
+  talk
+  workshop
+  panel
+  break
+  networking
+}
+
+Enum registration_status {   // [existing]
+  going
+  waitlist
+  checked_in                 // QR entry at the room (P-24a), feeds occupancy (P-17b)
+}
+
+Enum announcement_level {    // [existing]
+  info
+  warning
+}
+
+Enum map_feature_kind {      // [new] what a shape on the floor plan is
+  room                       // clickable room, linked to rooms.id
+  poi                        // point of interest (icon marker)
+}
+
+Enum poi_kind {              // [new] P-18 (icon on the map)
+  entrance
+  toilet
+  canteen
+  cloakroom
+  info_desk
+  elevator
+  stairs
+  other
+}
+
+Enum photo_status {          // [new] O-22a, O-22b
+  pending_check              // uploaded, marker detection not finished
+  published                  // visible in gallery (until retention ends)
+  flagged                    // "do not photograph" marker detected, hidden
+  discarded                  // organizer deleted it after review (file deleted)
+  expired                    // retention period over, file deleted
+}
+
+Enum photo_source {          // [new]
+  upload                     // uploaded by an admin
+  sharepoint                 // imported from a SharePoint / OneDrive folder link
+  google_drive               // imported from a public Google Drive folder link
+  local                      // imported from a local folder (demo fallback)
+}
+
+Enum import_status {         // [new] photo import job (Google Drive / SharePoint / local)
+  running
+  done
+  failed
+}
+
+Enum material_kind {         // [new] O-24
+  slides
+  document
+  other
+}
+
+//////////////////////////////////////////////////////////////
+// Platform
+//////////////////////////////////////////////////////////////
+
+Table admins {               // [existing] global admins; they create events and add organizers (attendees.role = organizer)
+  id varchar [pk]
+  email varchar [not null, unique]
+  name varchar [not null]
+  token varchar [not null, unique, note: 'admin session secret']
+  createdAt timestamptz [not null]
+}
+
+//////////////////////////////////////////////////////////////
+// Event structure
+//////////////////////////////////////////////////////////////
+
+Table events {               // [existing] EventConfig
+  id varchar [pk]
+  slug varchar [not null, unique, note: 'public URL /e/{slug}, immutable']
+  name varchar [not null]
+  tagline varchar [not null, default: '']
+  description text [not null, default: '']
+  start timestamptz [not null, note: 'ISO with offset']
+  end timestamptz [not null]
+  timezone varchar [not null, note: 'IANA, e.g. Europe/Bratislava']
+  venue jsonb [not null, note: '{name, address, lat?, lng?, placeQuery?, mapUrl?, floorPlanUrl?}']
+  wifi jsonb [note: '{ssid, password}']
+  info jsonb [not null, note: 'practical info [{title, body}] (P-12, O-09)']
+  brandColor varchar [not null, note: 'primary colour, #rrggbb (O-17)']
+  languages jsonb [not null, note: 'kept for compatibility; UI is English only']
+  logoUrl varchar
+
+  // [new]
+  status event_status [not null, default: 'draft', note: 'O-03; draft events hidden from participants; seed/existing events = published']
+  secondaryColor varchar [note: '#rrggbb (O-17)']
+  coverImageUrl varchar [note: 'P-02']
+  checkInEnabled boolean [not null, default: false, note: 'event-level check-in on/off (O-21, P-24)']
+  photoRetentionDays int [default: 14, note: 'days after event.end before photo files are deleted; null = keep (O-22c, P-26b)']
+  sourceEventId varchar [ref: > events.id, note: 'set when duplicated from another event / template (O-10)']
+  isTemplate boolean [not null, default: false, note: 'O-10; templates are not listed publicly']
+  photoSourceUrl varchar [note: 'folder link the admin pasted for photo import (SharePoint / Google Drive) (O-23)']
+
+  Note: 'Archive mode (O-27) = status archived OR now > end. Archive content: photos imported from a folder link (Google Drive for the demo), presentations uploaded manually. Photo files are deleted at end + photoRetentionDays.'
+}
+
+Table tracks {               // [existing]
+  id varchar [pk]
+  eventId varchar [not null, ref: > events.id]
+  name varchar [not null]
+  color varchar [not null]
+}
+
+// MAP: decided 2026-11-28. Real floor plan images + GeoJSON overlay
+// features in image pixel coordinates. Positions come from demo data for the hackathon;
+// a drawing editor in the admin area is a later idea.
+// Rendering: Leaflet, L.CRS.Simple + L.imageOverlay per floor; shapes/POIs in image pixel coords.
+Table floors {               // [new] map layer (P-16, O-07)
+  id varchar [pk]
+  eventId varchar [not null, ref: > events.id]
+  name varchar [not null, note: 'e.g. "Ground floor"']
+  level int [not null, note: 'sort order, 0 = ground']
+  planImageUrl varchar [not null, note: 'real floor plan image (PNG/JPG/SVG) in the Docker volume']
+  planWidth int [not null, note: 'image width in px = map bounds']
+  planHeight int [not null, note: 'image height in px']
+
+  Indexes {
+    (eventId, level) [unique]
+  }
+}
+
+Table rooms {                // [existing]
+  id varchar [pk]
+  eventId varchar [not null, ref: > events.id]
+  name varchar [not null]
+  capacity int [not null, note: '> 0']
+  floor varchar [note: 'existing free-text floor label; map position lives in map_features']
+
+  // [new]
+  description varchar [note: 'how to find it, e.g. "next to the lifts"']
+
+  Note: '''
+  Live status (P-17a) is computed, not stored, with three values:
+    idle      = no sessions planned in this room
+    scheduled = sessions planned later, nothing running now
+    live      = a session is running now
+  Occupancy (P-17b): before start = going / capacity; while running = checked_in / capacity.
+  '''
+}
+
+Table map_features {         // [new] active elements drawn on a floor plan (P-16, P-17, P-18)
+  id varchar [pk]
+  floorId varchar [not null, ref: > floors.id]
+  kind map_feature_kind [not null]
+  roomId varchar [ref: > rooms.id, note: 'required when kind = room (one feature per room)']
+  poiKind poi_kind [note: 'required when kind = poi']
+  label varchar [note: 'shown on the map; for rooms defaults to rooms.name']
+  geometry jsonb [not null, note: '''GeoJSON geometry in IMAGE PIXELS of the floor plan, origin top-left (x right, y down).
+room: {"type":"Polygon","coordinates":[[[x,y],...,[x,y]]]}
+poi: {"type":"Point","coordinates":[x,y]}
+Leaflet (L.CRS.Simple) converts a point to latLng [planHeight - y, x].''']
+
+  Indexes {
+    (floorId)
+    (roomId) [unique]
+  }
+  Note: 'Served per floor as a GeoJSON FeatureCollection and rendered with L.geoJSON. Room colour = live status + occupancy (computed).'
+}
+
+Table speakers {             // [existing] lightweight entity PER EVENT (O-08, P-13), decided 2026-11-28
+  id varchar [pk, note: 'created once per event, then picked from a list for each of their sessions']
+  eventId varchar [not null, ref: > events.id]
+  name varchar [not null]
+  title varchar [not null]
+  company varchar [not null]
+  country varchar [not null]
+  bio text [not null]
+  photoUrl varchar
+}
+
+Table sessions {             // [existing]
+  id varchar [pk]
+  eventId varchar [not null, ref: > events.id]
+  title varchar [not null]
+  description text [not null]
+  type session_type [not null]
+  start timestamptz [not null]
+  end timestamptz [not null, note: 'end > start (O-05)']
+  roomId varchar [not null, ref: > rooms.id]
+  trackId varchar [ref: > tracks.id]
+  capacity int [note: 'overrides room capacity']
+  language varchar [not null, default: 'EN']
+  plenary boolean [not null, default: false, note: 'no registration needed']
+  teamsJoinUrl varchar
+  slidesUrl varchar [note: 'legacy link; uploaded files live in materials']
+  recordingUrl varchar [note: 'out of scope (video removed), kept for compatibility']
+
+  // [new]
+  bookingRequired boolean [not null, default: false, note: 'only then a registration takes a seat / can be waitlisted (P-07); otherwise it is a bookmark']
+
+  Indexes {
+    (roomId, start)
+    (eventId, start)
+  }
+  Note: '''
+  O-06 hard rule: no two sessions in the same room may overlap
+  (a.start < b.end AND b.start < a.end). Enforced in DataAdapter on create/update;
+  in Postgres: EXCLUDE USING gist (roomId WITH =, tstzrange(start, end) WITH &&).
+  '''
+}
+
+Table session_speakers {     // relational form of sessions.speakerIds[] [existing]
+  sessionId varchar [ref: > sessions.id]
+  speakerId varchar [ref: > speakers.id]
+  sortOrder int [not null, default: 0]
+
+  Indexes {
+    (sessionId, speakerId) [pk]
+  }
+}
+
+//////////////////////////////////////////////////////////////
+// Participants
+//////////////////////////////////////////////////////////////
+
+Table attendees {            // [existing] person in ONE event (pseudo-registration P-06)
+  id varchar [pk]
+  eventId varchar [not null, ref: > events.id]
+  email varchar [not null]
+  name varchar [not null]
+  company varchar
+  country varchar [not null]
+  isExternal boolean [not null]
+  role attendee_role [not null, note: 'organizer = manages this event, added by an admin']
+  timezone varchar
+  token varchar [not null, unique, note: 'magic link, personal QR, calendar feed']
+
+  // [new]
+  checkInCode varchar [unique, note: 'one-time event check-in code (P-24), generated by the backend, scanned by an organizer; reuse rejected']
+  checkedInAt timestamptz [note: 'event-level check-in when event.checkInEnabled (P-24, O-21)']
+  createdAt timestamptz [note: 'registration time (O-14)']
+
+  Indexes {
+    (eventId, email) [unique]
+  }
+}
+
+Table registrations {        // [existing] personal agenda + seat + room QR entry
+  id varchar [pk]
+  attendeeId varchar [not null, ref: > attendees.id]
+  sessionId varchar [not null, ref: > sessions.id]
+  status registration_status [not null]
+  createdAt timestamptz [not null]
+
+  // [new]
+  checkedInAt timestamptz [note: 'time of QR scan at the room (P-24a); walk-ins create a row directly']
+
+  Indexes {
+    (attendeeId, sessionId) [unique]
+    (sessionId, status)
+  }
+}
+
+//////////////////////////////////////////////////////////////
+// Live
+//////////////////////////////////////////////////////////////
+
+Table announcements {        // [existing] O-18, P-21
+  id varchar [pk]
+  eventId varchar [not null, ref: > events.id]
+  message varchar [not null]
+  level announcement_level [not null]
+  author varchar [not null]
+  createdAt timestamptz [not null]
+}
+
+Table questions {            // [existing] Q&A (P-22, O-20)
+  id varchar [pk]
+  sessionId varchar [not null, ref: > sessions.id]
+  text varchar [not null]
+  author varchar [not null]
+  answered boolean [not null, default: false]
+  createdAt timestamptz [not null]
+}
+
+Table question_votes {       // relational form of StoredQuestion.voterIds[] [existing]
+  questionId varchar [ref: > questions.id]
+  attendeeId varchar [ref: > attendees.id]
+
+  Indexes {
+    (questionId, attendeeId) [pk]
+  }
+}
+
+//////////////////////////////////////////////////////////////
+// After / archive
+//////////////////////////////////////////////////////////////
+
+Table photos {               // [existing] O-22, P-26
+  id varchar [pk]
+  eventId varchar [not null, ref: > events.id]
+  sessionId varchar [ref: > sessions.id]
+  uploaderId varchar [not null, note: 'attendee (organizer) id']
+  uploaderName varchar [not null]
+  caption varchar
+  contentType varchar [not null]
+  createdAt timestamptz [not null]
+
+  // [new]
+  source photo_source [not null, default: 'upload']
+  importId varchar [ref: > photo_imports.id, note: 'import job that brought it in (source = sharepoint)']
+  externalId varchar [note: 'file id at the provider (SharePoint driveItem / Google Drive file id), avoids importing the same photo twice']
+  storageKey varchar [note: 'path/key of the stored copy in file storage; null after the file is deleted']
+  fileDeletedAt timestamptz
+  status photo_status [not null, default: 'published', note: 'existing photos = published']
+  markerDetected boolean [note: 'result of "do not photograph" marker check (O-22a)']
+  markerConfidence decimal [note: '0..1 from the vision model']
+  markerId varchar [ref: > photo_markers.id, note: 'which reference marker matched (O-22d)']
+  reviewedBy varchar [note: 'organizer/admin who kept/deleted it (O-22b)']
+  reviewedAt timestamptz
+
+  Indexes {
+    (eventId, status)
+    (eventId, externalId) [unique]
+  }
+  Note: 'Public gallery = status published AND now < event.end + photoRetentionDays. Discarded / expired = file deleted, row kept for audit.'
+}
+
+Table photo_markers {        // [new] reference images of the "do not photograph" marker (O-22d)
+  id varchar [pk]
+  eventId varchar [not null, ref: > events.id]
+  label varchar [not null, note: 'e.g. "NO PHOTO sticker"']
+  storageKey varchar [not null, note: 'reference image in the file volume (photo-markers/<eventId>/<id>.<ext>)']
+  contentType varchar [not null]
+  sizeBytes int [not null]
+  active boolean [not null, default: true, note: 'only active markers are used by the classifier']
+  uploadedBy varchar [not null, note: 'organizer/admin id']
+  createdAt timestamptz [not null]
+  Note: 'Uploaded by the organizer from the frontend; the classifier compares each new photo with the event\'s active markers. Copied on event duplication.'
+}
+
+Table photo_imports {        // [new] one photo import run from an external folder (O-23)
+  id varchar [pk]
+  eventId varchar [not null, ref: > events.id]
+  provider photo_source [not null, note: 'sharepoint | google_drive | local (never upload)']
+  sourceUrl varchar [not null, note: 'folder link (or local path for provider local)']
+  status import_status [not null]
+  photosFound int [not null, default: 0]
+  photosImported int [not null, default: 0]
+  photosFlagged int [not null, default: 0]
+  error varchar
+  startedBy varchar [not null, note: 'organizer/admin id']
+  startedAt timestamptz [not null]
+  finishedAt timestamptz
+}
+
+Table materials {            // [new] presentations & files (O-24, O-24a, P-26, P-26a, P-31)
+  id varchar [pk]
+  eventId varchar [not null, ref: > events.id]
+  sessionId varchar [ref: > sessions.id, note: 'optional link to a session']
+  kind material_kind [not null, default: 'slides']
+  title varchar [not null]
+  description text [note: 'short description, used for AI recommendations (P-20a)']
+  fileName varchar [not null]
+  storageKey varchar [not null, note: 'path/key of the original PDF/PPTX in file storage']
+  contentType varchar [not null, note: 'application/pdf, pptx, ...']
+  sizeBytes int [not null]
+  uploaderId varchar [not null]
+  createdAt timestamptz [not null]
+  extractedText text [note: 'cache: plain text the AI extracted from the PDF/PPTX the first time it was needed (X-03, P-31). AI summaries are NOT stored: generated in the chat reply on request (decided 2026-11-28)']
+
+  Indexes {
+    (eventId, sessionId)
+  }
+}
+
+Table feedback {             // [existing] P-30, O-26
+  id varchar [pk]
+  sessionId varchar [not null, ref: > sessions.id]
+  attendeeId varchar [not null, ref: > attendees.id]
+  rating int [not null, note: '1..5']
+  comment varchar
+  createdAt timestamptz [not null]
+
+  Indexes {
+    (sessionId, attendeeId) [unique]
+  }
+}

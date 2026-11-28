@@ -1,4 +1,7 @@
+"use client";
+
 import { ArrowUpRight, FileText } from "lucide-react";
+import { useT } from "@/components/i18n";
 import { cn } from "@/lib/utils";
 
 const isPdf = (url: string) => /\.pdf($|[?#])/i.test(url);
@@ -10,6 +13,7 @@ const isSafe = (url: string) => /^(https?:\/\/[^\s]+|\/(?!\/)[^\s]*)$/i.test(url
  * Renders nothing when the event has no slides for this session.
  */
 export function SlidesCard({ url }: { url?: string }) {
+  const { t } = useT();
   if (!url || !isSafe(url)) return null;
   return (
     <a
@@ -22,8 +26,8 @@ export function SlidesCard({ url }: { url?: string }) {
         <FileText className="size-5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-bold text-tf-text">Slides</span>
-        <span className="block text-sm text-tf-text-3">{isPdf(url) ? "PDF" : "Presentation"} · opens in a new tab</span>
+        <span className="block font-bold text-tf-text">{t("slides.label")}</span>
+        <span className="block text-sm text-tf-text-3">{isPdf(url) ? t("slides.pdf") : t("slides.web")}</span>
       </span>
       <ArrowUpRight className="size-5 shrink-0 text-tf-text-3" aria-hidden />
     </a>
@@ -32,10 +36,11 @@ export function SlidesCard({ url }: { url?: string }) {
 
 /** Compact "Slides" button for the session side panel. */
 export function SlidesButton({ url, className }: { url?: string; className?: string }) {
+  const { t } = useT();
   if (!url || !isSafe(url)) return null;
   return (
     <a href={url} target="_blank" rel="noreferrer" className={cn("tf-btn tf-btn--secondary", className)}>
-      <FileText aria-hidden /> Slides
+      <FileText aria-hidden /> {t("slides.label")}
     </a>
   );
 }

@@ -110,4 +110,20 @@ export interface DataAdapter {
   listNotifications(attendeeId: string): Promise<NotificationDto[]>;
   /** Returns false when the notification does not exist or belongs to someone else. */
   dismissNotification(attendeeId: string, notificationId: string): Promise<boolean>;
+  // E-mail authentication; admission and consumption must be atomic.
+  reserveAuthMail(emailHash: string, limits: AuthMailLimits): Promise<boolean>;
+  storeMagicLink(link: StoredMagicLink, now: number): Promise<void>;
+  consumeMagicLink(hash: string, now: number): Promise<StoredMagicLink | null>;
+  deleteMagicLink(hash: string): Promise<void>;
+  createAuthSession(session: StoredAuthSession, now: number): Promise<void>;
+  getAuthSession(hash: string, now: number): Promise<AuthIdentity | null>;
+  deleteAuthSession(hash: string): Promise<void>;
+
 }
+
+/** Authentication credentials are independent of QR/calendar tokens. Only hashes are stored. */
+export type AuthIdentity = { kind: "attendee" | "admin"; id: string };
+export type StoredMagicLink = AuthIdentity & { hash: string; expiresAt: number; next: string; used?: boolean };
+export type StoredAuthSession = AuthIdentity & { hash: string; expiresAt: number };
+
+export type AuthMailLimits = { perEmail: number; total: number; windowMs: number };

@@ -4,6 +4,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { MockStore } from "../src/data/mock-store";
 import { createSeed } from "../src/data/seed";
+import { authenticatedCookie } from "./helpers/auth";
 
 const tmpRoot = path.join(process.cwd(), `.test-tmp-${process.pid}`);
 
@@ -23,6 +24,7 @@ describe("seed data and demo reset", () => {
   before(async () => {
     fs.mkdirSync(tmpRoot, { recursive: true });
     process.env.DATA_DIR = path.join(tmpRoot, "app-data");
+    process.env.DEMO_NOW = "2027-05-12T10:40:00+02:00";
     ({ app } = await import("../src/app"));
   });
 
@@ -99,28 +101,14 @@ describe("seed data and demo reset", () => {
     const anonReset = await app.request("/api/demo/reset", { method: "POST" });
     assert.equal(anonReset.status, 401);
 
-    const attendeeLogin = await app.request("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "jana@techforward.example" }),
-    });
-    assert.equal(attendeeLogin.status, 200);
-    const attendeeCookie = attendeeLogin.headers.get("set-cookie")?.split(";")[0];
-    assert.ok(attendeeCookie);
+    const attendeeCookie = await authenticatedCookie("jana@techforward.example", "2027-05-12T10:40:00+02:00");
     const attendeeReset = await app.request("/api/demo/reset", {
       method: "POST",
       headers: { Cookie: attendeeCookie },
     });
     assert.equal(attendeeReset.status, 403);
 
-    const loginRes = await app.request("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "petra@techforward.example" }),
-    });
-    assert.equal(loginRes.status, 200);
-    const sessionCookie = loginRes.headers.get("set-cookie")?.split(";")[0];
-    assert.ok(sessionCookie);
+    const sessionCookie = await authenticatedCookie("petra@techforward.example", "2027-05-12T10:40:00+02:00");
 
     const clockRes = await app.request("/api/demo/clock", {
       method: "POST",
@@ -163,6 +151,9 @@ describe("seed data and demo reset", () => {
 
     const setCookieHeader = resetRes.headers.get("set-cookie") ?? "";
     assert.match(setCookieHeader, /ba_now=;/, "reset should clear ba_now cookie");
+
+    const meAfterReset = await app.request("/api/me", { headers: { Cookie: sessionCookie } });
+    assert.equal((await meAfterReset.json()).attendee, null, "reset invalidates old sessions");
 
     // Seeded photo is back to 200 and temporary announcement is gone
     const restoredPhoto = await app.request(photos[0].url);

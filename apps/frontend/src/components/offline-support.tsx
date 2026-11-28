@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
+import { useT } from "@/components/i18n";
 import { WifiOff } from "lucide-react";
 
 const canSave = (path: string) => /^\/e\/[^/]+\/(agenda|my|info)\/?$/.test(path);
@@ -11,6 +12,12 @@ export function OfflineSupport() {
   const path = usePathname();
   const [offline, setOffline] = useState(false);
   const announcedPath = useRef<string | null>(null);
+  const { t } = useT();
+  // The service-worker listener is set up once; read the toast text through a ref so it follows the language.
+  const savedText = useRef(t("offline.saved"));
+  useEffect(() => {
+    savedText.current = t("offline.saved");
+  }, [t]);
 
   useEffect(() => {
     const update = () => setOffline(!navigator.onLine);
@@ -35,7 +42,7 @@ export function OfflineSupport() {
     const message = (event: MessageEvent) => {
       if (event.data?.type === "PAGE_SAVED" && event.data.path === path && announcedPath.current !== path) {
         announcedPath.current = path;
-        toast.success("Saved for offline reading on this device.", { id: "offline-saved", duration: 3000 });
+        toast.success(savedText.current, { id: "offline-saved", duration: 3000 });
       }
       if (event.data?.type === "PAGES_CLEARED") {
         announcedPath.current = null;
@@ -78,7 +85,7 @@ export function OfflineSupport() {
     <div role="status" className="border-b border-tf-warning-line bg-tf-warning-bg text-tf-warning-text">
       <p className="tf-container flex items-start gap-2 py-2.5 text-sm">
         <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden />
-        <span>You’re offline. Saved pages are read-only; bookings and live updates need a connection.</span>
+        <span>{t("offline.banner")}</span>
       </p>
     </div>
   );

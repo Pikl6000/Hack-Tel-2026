@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import type { DataAdapter, NewPhoto, RegisterResult, SessionWithStats } from "./adapter";
+import type { DataAdapter, NewPhoto, RegisterResult, SessionWithStats, StoredMagicLink, StoredAuthSession, AuthMailLimits } from "./adapter";
 import { createSeed, type DbState, type StoredQuestion } from "./seed";
 import { getSeedPhotoBuffer } from "./seed-photos";
 import type {
@@ -33,11 +33,13 @@ function toQuestion({ voterIds, ...question }: StoredQuestion) {
  * GraphStore (SharePoint) is the real persistence.
  */
 export class MockStore implements DataAdapter {
-  private db: DbState;
+  private db: DbState & { magicLinks?: StoredMagicLink[]; authSessions?: StoredAuthSession[] };
   private dir: string;
   private file: string;
   private persistable = true;
   private photoBlobs = new Map<string, Buffer>();
+
+  private authMailWindow?: { count: number; emails: Map<string, number> };
 
   constructor(dataDir: string) {
     this.dir = dataDir;
@@ -168,7 +170,8 @@ export class MockStore implements DataAdapter {
   /* ---------- Attendees ---------- */
 
   async getAttendeeById(attendeeId: string) {
-    return this.db.attendees.find((a) => a.id === attendeeId) ?? null;
+    const idLower = attendeeId.toLowerCase();
+    return this.db.attendees.find((a) => a.id.toLowerCase() === idLower) ?? null;
   }
   async getAttendeeByEmail(eventId: string, email: string) {
     const e = email.toLowerCase();
@@ -239,10 +242,11 @@ export class MockStore implements DataAdapter {
       // Walk-in (or plenary session): record attendance anyway
       reg = { id: id("reg"), attendeeId, sessionId, status: "checked_in", createdAt: new Date().toISOString() };
       this.db.registrations.push(reg);
-    } else {
+      this.save();
+    } else if (reg.status !== "checked_in") {
       reg.status = "checked_in";
+      this.save();
     }
-    this.save();
     return reg;
   }
 
@@ -586,4 +590,49 @@ export class MockStore implements DataAdapter {
     }
     return true;
   }
+  async reserveAuthMail(emailHash: string, limits: AuthMailLimits) {
+    if (!this.authMailWindow) {
+      const window = { count: 0, emails: new Map<string, number>() };
+      this.authMailWindow = window;
+      // Infrastructure timer, independent of the caller-controlled demo clock.
+      // MockStore is a single-process adapter; shared deployments need shared admission.
+      setTimeout(() => {
+        if (this.authMailWindow === window) this.authMailWindow = undefined;
+      }, limits.windowMs).unref?.();
+    }
+    const window = this.authMailWindow;
+    const used = window.emails.get(emailHash) ?? 0;
+    if (window.count >= limits.total || used >= limits.perEmail) return false;
+    window.count++;
+    window.emails.set(emailHash, used + 1);
+    return true;
+  }
+  async storeMagicLink(link: StoredMagicLink, now: number) {
+    this.db.magicLinks = [...(this.db.magicLinks ?? []).filter((l) => l.expiresAt > now), link];
+    this.save();
+  }
+  async consumeMagicLink(hash: string, now: number) {
+    // No await between lookup and marking as used: concurrent requests cannot consume it twice.
+    const link = this.db.magicLinks?.find((l) => l.hash === hash && !l.used && l.expiresAt > now);
+    if (!link) return null;
+    link.used = true;
+    this.save();
+    return link;
+  }
+  async deleteMagicLink(hash: string) {
+    this.db.magicLinks = (this.db.magicLinks ?? []).filter((l) => l.hash !== hash);
+    this.save();
+  }
+  async createAuthSession(session: StoredAuthSession, now: number) {
+    this.db.authSessions = [...(this.db.authSessions ?? []).filter((s) => s.expiresAt > now), session];
+    this.save();
+  }
+  async getAuthSession(hash: string, now: number) {
+    return this.db.authSessions?.find((s) => s.hash === hash && s.expiresAt > now) ?? null;
+  }
+  async deleteAuthSession(hash: string) {
+    this.db.authSessions = (this.db.authSessions ?? []).filter((s) => s.hash !== hash);
+    this.save();
+  }
+
 }

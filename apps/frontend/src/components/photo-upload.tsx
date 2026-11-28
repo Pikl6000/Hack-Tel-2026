@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useT } from "@/components/i18n";
 import { Camera, Upload } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -24,6 +25,7 @@ async function resize(file: File): Promise<Blob> {
 }
 
 export function PhotoUpload({ slug, sessionId, variant = "inline" }: { slug: string; sessionId?: string; variant?: "inline" | "gallery" }) {
+  const { t } = useT();
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const captionId = useId();
@@ -41,12 +43,12 @@ export function PhotoUpload({ slug, sessionId, variant = "inline" }: { slug: str
       if (sessionId) form.set("sessionId", sessionId);
       const res = await fetch(`/api/events/${slug}/photos`, { method: "POST", body: form });
       if (!res.ok) throw new Error((await res.json()).error);
-      toast.success("Photo shared");
+      toast.success(t("photos.shared"));
       setCaption("");
       setOpen(false);
       router.refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Upload failed");
+      toast.error(e instanceof Error ? e.message : t("photos.uploadFailed"));
     } finally {
       setBusy(false);
       if (input.current) input.current.value = "";
@@ -64,29 +66,29 @@ export function PhotoUpload({ slug, sessionId, variant = "inline" }: { slug: str
           ? "tf-btn tf-btn--primary fixed right-4 bottom-[calc(96px+env(safe-area-inset-bottom))] z-20 min-h-14 rounded-full shadow-[var(--shadow-fab)] min-[900px]:static min-[900px]:z-auto min-[900px]:min-h-[52px] min-[900px]:rounded-[var(--radius-md)] min-[900px]:shadow-none"
           : "tf-btn tf-btn--secondary self-start"}
       >
-        <Camera aria-hidden /> Share a photo
+        <Camera aria-hidden /> {t("photos.share")}
       </button>
       <input
         ref={input}
         type="file"
         accept="image/*"
-        aria-label="Choose a photo to share"
+        aria-label={t("photos.choose")}
         className="hidden"
         onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
       />
       <DialogContent className="p-6" showCloseButton={!busy}>
         <DialogHeader>
-          <DialogTitle className="pr-6 text-[22px] leading-7 font-extrabold">Share a photo</DialogTitle>
-          <DialogDescription>{sessionId ? "Add a moment from this session." : "Add a moment from the event."} Choose a photo to upload it.</DialogDescription>
+          <DialogTitle className="pr-6 text-[22px] leading-7 font-extrabold">{t("photos.share")}</DialogTitle>
+          <DialogDescription>{sessionId ? t("photos.fromSession") : t("photos.fromEvent")} {t("photos.chooseToUpload")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
-          <label htmlFor={captionId} className="text-sm font-semibold">Caption <span className="font-normal text-tf-text-3">(optional)</span></label>
-          <Input id={captionId} placeholder="What’s happening?" className="min-h-11" value={caption} disabled={busy} onChange={(e) => setCaption(e.target.value)} maxLength={200} />
+          <label htmlFor={captionId} className="text-sm font-semibold">{t("photos.caption")} <span className="font-normal text-tf-text-3">{t("photos.optional")}</span></label>
+          <Input id={captionId} placeholder={t("photos.captionPlaceholder")} className="min-h-11" value={caption} disabled={busy} onChange={(e) => setCaption(e.target.value)} maxLength={200} />
         </div>
         <button type="button" onClick={() => input.current?.click()} disabled={busy} className="tf-btn tf-btn--primary tf-btn--block" aria-busy={busy}>
-          <Upload aria-hidden /> {busy ? "Uploading…" : "Choose a photo"}
+          <Upload aria-hidden /> {busy ? t("photos.uploading") : t("photos.choosePhoto")}
         </button>
-        <p className="text-xs leading-relaxed text-tf-text-3" role="status">{busy ? "Sharing your photo. This may take a moment." : "Photos are resized before upload. Use a format your browser can open, such as JPG or PNG."}</p>
+        <p className="text-xs leading-relaxed text-tf-text-3" role="status">{busy ? t("photos.sharing") : t("photos.hint")}</p>
       </DialogContent>
     </Dialog>
   );

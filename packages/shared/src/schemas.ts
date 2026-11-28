@@ -106,7 +106,7 @@ export const AttendeeSchema = z.object({
   isExternal: z.boolean(),
   role: AttendeeRoleSchema,
   timezone: z.string().optional(),
-  /** Secret used for magic link, QR ticket and calendar feed. */
+  /** Secret used for QR ticket and calendar feed; never a login credential. */
   token: z.string(),
 });
 export type Attendee = z.infer<typeof AttendeeSchema>;
@@ -376,3 +376,17 @@ export const AttendeeNotificationSchema = z.object({
   dismissedAt: z.string().optional(),
 });
 export type AttendeeNotification = z.infer<typeof AttendeeNotificationSchema>;
+export const OrganizerCheckInInput = z
+  .object({
+    ticket: z.string().trim().min(1).max(200).optional(),
+    attendeeId: z.string().trim().min(1).max(100).optional(),
+  })
+  .refine((v) => Boolean(v.ticket || v.attendeeId), {
+    message: "Either ticket or attendeeId is required",
+  });
+
+/* ---------- E-mail authentication ---------- */
+
+export const MagicLinkVerifyInput = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) });
+export const MagicLinkLoginInput = LoginInput.extend({ next: z.string().max(1000).optional() });
+export const AdminMagicLinkLoginInput = AdminLoginInput.extend({ next: z.string().max(1000).optional() });

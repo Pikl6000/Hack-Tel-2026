@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import L from "leaflet";
+import { useT } from "@/components/i18n";
 
 type Props = {
   lat: number;
@@ -57,7 +58,7 @@ function buildPopupHtml(name: string, address: string, navUrl: string, navLabel:
         target="_blank"
         rel="noreferrer"
         style="display:inline-flex;align-items:center;gap:4px;margin-top:6px;font-weight:700;font-size:12px;color:${accent};text-decoration:none;"
-      >Open in ${escapeHtml(navLabel)} ↗</a>
+      >${escapeHtml(navLabel)} ↗</a>
     </div>
   `;
 }
@@ -71,6 +72,8 @@ export default function VenueMapCanvas({
   primaryNavUrl,
   primaryNavLabel,
 }: Props) {
+  const { t } = useT();
+  const openLabel = t("map.openIn", { app: primaryNavLabel });
   const containerRef = useRef<HTMLDivElement>(null);
   const markerRef = useRef<L.Marker | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -99,7 +102,7 @@ export default function VenueMapCanvas({
       alt: `${name} location pin`,
     }).addTo(map);
 
-    marker.bindPopup(buildPopupHtml(name, address, primaryNavUrl, primaryNavLabel, brandColor), {
+    marker.bindPopup(buildPopupHtml(name, address, primaryNavUrl, openLabel, brandColor), {
       closeButton: true,
       maxWidth: 220,
       autoPan: true,
@@ -129,8 +132,8 @@ export default function VenueMapCanvas({
   }, [lat, lng, name, address, brandColor]);
 
   useEffect(() => {
-    markerRef.current?.setPopupContent(buildPopupHtml(name, address, primaryNavUrl, primaryNavLabel, brandColor));
-  }, [name, address, primaryNavUrl, primaryNavLabel, brandColor]);
+    markerRef.current?.setPopupContent(buildPopupHtml(name, address, primaryNavUrl, openLabel, brandColor));
+  }, [name, address, primaryNavUrl, openLabel, brandColor]);
 
   function recenter() {
     mapRef.current?.setView([lat, lng], 16, { animate: true });
@@ -142,15 +145,15 @@ export default function VenueMapCanvas({
         ref={containerRef}
         className="h-full w-full"
         role="region"
-        aria-label={`Interactive map showing ${name}`}
+        aria-label={t("map.interactive", { name })}
       />
       <button
         type="button"
         onClick={recenter}
         className="absolute top-3 right-3 z-[450] inline-flex min-h-9 items-center rounded-[10px] border border-tf-line bg-tf-surface/95 px-2.5 text-xs font-semibold text-tf-text shadow-sm backdrop-blur-xs hover:bg-tf-surface"
-        aria-label={`Center map on ${name}`}
+        aria-label={t("map.center", { name })}
       >
-        Re-center
+        {t("map.recenter")}
       </button>
     </div>
   );
