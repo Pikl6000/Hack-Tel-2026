@@ -39,7 +39,7 @@ export async function parseJson<S extends z.ZodType>(c: Context, schema: S): Pro
 export async function currentAttendee(c: Context): Promise<Attendee | null> {
   const token = getCookie(c, SESSION_COOKIE);
   if (!token) return null;
-  const session = await data.getAuthSession(hashToken(token), getNow(c).now.getTime());
+  const session = await data.getAuthSession(hashToken(token), authNow());
   return session?.kind === "attendee" ? data.getAttendeeById(session.id) : null;
 }
 
@@ -68,6 +68,16 @@ export function getNow(c: Context) {
   return { now: new Date(), overridden: false };
 }
 
+/**
+ * Clock for sign-in links and sessions. Follows the server-wide DEMO_NOW (tests, frozen demo
+ * server) but NOT the per-browser demo-clock cookie: moving the demo clock to the event day
+ * (months ahead) must not expire everyone's 14-day session or 15-minute link.
+ */
+export function authNow() {
+  const fixed = process.env.DEMO_NOW ? Date.parse(process.env.DEMO_NOW) : NaN;
+  return Number.isNaN(fixed) ? Date.now() : fixed;
+}
+
 /** Public URL of the frontend, used for links inside .ics files. */
 export function publicBaseUrl(c: Context) {
   if (process.env.FRONTEND_URL) return process.env.FRONTEND_URL.replace(/\/$/, "");
@@ -92,7 +102,7 @@ export function toMe(a: Attendee) {
 export async function currentAdmin(c: Context): Promise<Admin | null> {
   const token = getCookie(c, ADMIN_COOKIE);
   if (!token) return null;
-  const session = await data.getAuthSession(hashToken(token), getNow(c).now.getTime());
+  const session = await data.getAuthSession(hashToken(token), authNow());
   return session?.kind === "admin" ? (await data.listAdmins()).find((a) => a.id === session.id) ?? null : null;
 }
 

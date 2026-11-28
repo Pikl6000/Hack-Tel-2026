@@ -21,6 +21,7 @@
     "docker:prod": "docker compose -f docker-compose.prod.yml up --build -d --wait",
     "docker:down": "docker compose down && docker compose -f docker-compose.prod.yml down",
     "docker:reset-data": "docker compose down -v && docker compose -f docker-compose.prod.yml down -v",
+    "db:seed-sql": "tsx db/seed/generate-seed-sql.ts",
     "e2e": "playwright test -c e2e",
     "e2e:install": "playwright install --with-deps chromium",
     "e2e:report": "playwright show-report e2e/playwright-report"
@@ -29,6 +30,7 @@
     "@playwright/test": "1.65.1",
     "@types/node": "^22",
     "concurrently": "^9.1.2",
+    "tsx": "^4.19.0",
     "typescript": "^5"
   }
 }

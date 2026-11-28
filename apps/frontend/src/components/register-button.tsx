@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, Clock, Plus } from "lucide-react";
+import { useT } from "@/components/i18n";
 import { cn } from "@/lib/utils";
 import type { RegistrationStatus } from "@hacktel/shared";
 
@@ -34,6 +35,7 @@ export function RegisterButton({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [busy, setBusy] = useState(false);
+  const { t } = useT();
 
   async function toggle() {
     if (!loggedIn) {
@@ -45,7 +47,7 @@ export function RegisterButton({
       if (status) {
         const res = await fetch(`/api/me/registrations?sessionId=${sessionId}`, { method: "DELETE" });
         if (!res.ok) throw new Error((await res.json()).error);
-        toast(status === "waitlist" ? "You left the waitlist" : "Removed from your agenda");
+        toast(status === "waitlist" ? t("reg.toastLeftWaitlist") : t("reg.toastRemoved"));
       } else {
         const res = await fetch("/api/me/registrations", {
           method: "POST",
@@ -54,15 +56,15 @@ export function RegisterButton({
         });
         const body = await res.json();
         if (!res.ok) throw new Error(body.error);
-        if (body.registration.status === "waitlist") toast.warning("Session is full — you’re on the waitlist");
-        else toast.success("Added to your agenda");
+        if (body.registration.status === "waitlist") toast.warning(t("reg.toastWaitlisted"));
+        else toast.success(t("reg.toastAdded"));
         if (body.conflicts?.length) {
-          toast.warning(`Overlaps with ${body.conflicts.map((c: { title: string }) => `‘${c.title}’`).join(", ")}`);
+          toast.warning(t("reg.toastOverlap", { titles: body.conflicts.map((c: { title: string }) => `‘${c.title}’`).join(", ") }));
         }
       }
       startTransition(() => router.refresh());
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Something went wrong");
+      toast.error(e instanceof Error ? e.message : t("reg.toastError"));
     } finally {
       setBusy(false);
     }
@@ -74,30 +76,30 @@ export function RegisterButton({
   if (status === "checked_in")
     return (
       <button type="button" className={cls("tf-btn--checked")} disabled aria-disabled>
-        <Check /> Checked in
+        <Check /> {t("reg.checkedIn")}
       </button>
     );
   if (status === "waitlist")
     return (
-      <button type="button" className={cls("tf-btn--waitlisted")} onClick={toggle} disabled={loading} aria-label="On waitlist — leave waitlist">
-        <Clock /> On waitlist · leave
+      <button type="button" className={cls("tf-btn--waitlisted")} onClick={toggle} disabled={loading} aria-label={t("reg.waitlistLabel")}>
+        <Clock /> {t("reg.waitlist")}
       </button>
     );
   if (status === "going")
     return (
-      <button type="button" className={cls("tf-btn--added")} onClick={toggle} disabled={loading} aria-pressed="true" aria-label="In my agenda — remove">
-        <Check /> In my agenda
+      <button type="button" className={cls("tf-btn--added")} onClick={toggle} disabled={loading} aria-pressed="true" aria-label={t("reg.addedLabel")}>
+        <Check /> {t("reg.added")}
       </button>
     );
   if (full)
     return (
       <button type="button" className={cls("tf-btn--secondary")} onClick={toggle} disabled={loading}>
-        <Clock /> Session full — join waitlist
+        <Clock /> {t("reg.full")}
       </button>
     );
   return (
     <button type="button" className={cls("tf-btn--primary")} onClick={toggle} disabled={loading}>
-      <Plus /> Add to my agenda
+      <Plus /> {t("reg.add")}
     </button>
   );
 }

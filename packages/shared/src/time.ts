@@ -4,12 +4,12 @@ export function formatTime(iso: string, timeZone: string) {
   return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone }).format(new Date(iso));
 }
 
-/** "Wed 12 May 2027" (design-system date format). */
-export function formatDate(iso: string, timeZone: string) {
-  return new Intl.DateTimeFormat("en-GB", {
+/** "Wed 12 May 2027" (design-system date format); Slovak: "st 12. mája 2027". */
+export function formatDate(iso: string, timeZone: string, locale: "en" | "sk" = "en") {
+  return new Intl.DateTimeFormat(locale === "sk" ? "sk-SK" : "en-GB", {
     weekday: "short",
     day: "numeric",
-    month: "short",
+    month: locale === "sk" ? "long" : "short",
     year: "numeric",
     timeZone,
   })
@@ -41,8 +41,8 @@ export function tzLabel(timeZone: string, at: Date = new Date()) {
   return part?.value ?? timeZone;
 }
 
-/** Human "in …" label: "8 min", "3 h 20 min", "12 days". */
-export function formatIn(minutes: number) {
+/** Human "in …" label: "8 min", "3 h 20 min", "12 days" (Slovak: "12 dní", "3 dni", "1 deň"). */
+export function formatIn(minutes: number, locale: "en" | "sk" = "en") {
   if (minutes < 60) return `${minutes} min`;
   if (minutes < 24 * 60) {
     const h = Math.floor(minutes / 60);
@@ -50,6 +50,7 @@ export function formatIn(minutes: number) {
     return m ? `${h} h ${m} min` : `${h} h`;
   }
   const d = Math.round(minutes / 1440);
+  if (locale === "sk") return `${d} ${d === 1 ? "deň" : d >= 2 && d <= 4 ? "dni" : "dní"}`;
   return `${d} day${d === 1 ? "" : "s"}`;
 }
 

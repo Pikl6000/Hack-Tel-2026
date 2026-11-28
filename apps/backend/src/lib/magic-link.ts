@@ -3,7 +3,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { MagicLinkSentResponse } from "@hacktel/shared";
 import { data } from "../data";
 import type { AuthIdentity } from "../data/adapter";
-import { ADMIN_COOKIE, HttpError, SESSION_COOKIE, getNow } from "./http";
+import { ADMIN_COOKIE, HttpError, SESSION_COOKIE, authNow } from "./http";
 import { sendSignInMail } from "./mail";
 import { hashToken, newToken } from "./tokens";
 
@@ -37,7 +37,7 @@ export async function requestMagicLink(c: Context, identity: AuthIdentity, email
   const hash = hashToken(token);
   const url = new URL("/auth/verify", base);
   url.hash = new URLSearchParams({ token }).toString();
-  const now = getNow(c).now.getTime();
+  const now = authNow();
   await data.storeMagicLink({ ...identity, hash, next, expiresAt: now + MAGIC_LINK_TTL_MS }, now);
   try {
     await sendSignInMail(email, url.toString());
@@ -50,7 +50,7 @@ export async function requestMagicLink(c: Context, identity: AuthIdentity, email
 
 export async function issueSession(c: Context, identity: AuthIdentity) {
   const token = newToken();
-  const now = getNow(c).now.getTime();
+  const now = authNow();
   await data.createAuthSession({ kind: identity.kind, id: identity.id, hash: hashToken(token), expiresAt: now + AUTH_SESSION_SECONDS * 1000 }, now);
   setCookie(c, identity.kind === "admin" ? ADMIN_COOKIE : SESSION_COOKIE, token, {
     httpOnly: true, sameSite: "Lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: AUTH_SESSION_SECONDS,

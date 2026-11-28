@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useT } from "@/components/i18n";
 import { Clock, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +20,10 @@ export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratisl
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const presets = useMemo(() => clockPresets(day, timeZone), [day, timeZone]);
+  const { t } = useT();
+  const weekBefore = t("demo.weekBefore");
+  const dayAfter = t("demo.dayAfter");
+  const presets = useMemo(() => clockPresets(day, timeZone, { weekBefore, dayAfter }), [day, timeZone, weekBefore, dayAfter]);
 
   async function set(at: string | null) {
     setPending(true);
@@ -31,11 +35,11 @@ export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratisl
         body: JSON.stringify({ at }),
         signal: AbortSignal.timeout(10_000),
       });
-      if (!response.ok) throw new Error("Could not set the demo clock.");
+      if (!response.ok) throw new Error(t("demo.clockFailed"));
       if (onChange) onChange();
       else router.refresh();
     } catch {
-      setErrorMsg("Could not set the demo clock.");
+      setErrorMsg(t("demo.clockFailed"));
     } finally {
       setPending(false);
     }
@@ -49,13 +53,13 @@ export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratisl
         method: "POST",
         signal: AbortSignal.timeout(10_000),
       });
-      if (!response.ok) throw new Error("Could not reset the demo.");
-      toast.success("Demo data and clock reset");
+      if (!response.ok) throw new Error(t("demo.resetFailed"));
+      toast.success(t("demo.resetDone"));
       if (onChange) onChange();
       else router.refresh();
     } catch {
-      setErrorMsg("Could not reset the demo.");
-      toast.error("Could not reset the demo.");
+      setErrorMsg(t("demo.resetFailed"));
+      toast.error(t("demo.resetFailed"));
     } finally {
       setPending(false);
     }
@@ -64,7 +68,7 @@ export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratisl
   return (
     <div className="flex flex-wrap items-center gap-1.5 rounded-[12px] border-[1.5px] border-dashed border-tf-line-strong bg-tf-surface p-2 text-[13px] font-semibold tabular-nums">
       <span className="tf-overline flex items-center gap-1 px-1">
-        <Clock className="size-3.5" /> Demo clock
+        <Clock className="size-3.5" /> {t("demo.clock")}
       </span>
       {presets.map((p) => (
         <button
@@ -81,7 +85,7 @@ export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratisl
         </button>
       ))}
       <button type="button" disabled={pending} onClick={() => set(null)} className={cn("min-h-9 rounded-[9px] px-2.5 text-tf-text-2 hover:bg-tf-sunken disabled:opacity-60", !overridden && "bg-tf-text !text-tf-surface hover:bg-tf-text")}>
-        Real time
+        {t("demo.realTime")}
       </button>
       {canReset && (
         <button
@@ -91,7 +95,7 @@ export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratisl
           className="inline-flex min-h-9 items-center gap-1.5 rounded-[9px] border border-tf-line-strong px-2.5 text-tf-text hover:bg-tf-sunken disabled:opacity-60"
         >
           <RotateCcw className="size-3.5" aria-hidden />
-          Reset demo
+          {t("demo.reset")}
         </button>
       )}
       {errorMsg && <span role="status" className="px-1 text-tf-warning-text">{errorMsg}</span>}
@@ -99,7 +103,7 @@ export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratisl
   );
 }
 
-function clockPresets(day: string, timeZone: string) {
+function clockPresets(day: string, timeZone: string, labels: { weekBefore: string; dayAfter: string }) {
   const formatter = new Intl.DateTimeFormat("en-GB", { timeZone, timeZoneName: "longOffset" });
   const offsetAt = (at: Date) =>
     formatter.formatToParts(at).find((part) => part.type === "timeZoneName")?.value.slice(3) || "Z";
@@ -114,8 +118,8 @@ function clockPresets(day: string, timeZone: string) {
   }
 
   return [
-    { label: "A week before", at: atTime("08:00", -7) },
+    { label: labels.weekBefore, at: atTime("08:00", -7) },
     ...["08:30", "10:40", "13:20", "15:40"].map((time) => ({ label: time, at: atTime(time) })),
-    { label: "Day after", at: atTime("10:00", 1) },
+    { label: labels.dayAfter, at: atTime("10:00", 1) },
   ];
 }
