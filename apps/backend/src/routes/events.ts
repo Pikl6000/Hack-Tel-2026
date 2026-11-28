@@ -57,6 +57,7 @@ events.get("/:slug/photos", async (c) => {
 events.post("/:slug/photos", async (c) => {
   const me = await requireOrganizer(c);
   const event = await eventOr404(c.req.param("slug"));
+  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
   const form = await c.req.formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof File)) throw new HttpError(400, "Missing file");

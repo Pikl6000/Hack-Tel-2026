@@ -16,7 +16,7 @@ import { loadEvent, loadPhotos } from "@/lib/event-context";
 
 export default async function SessionPage({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
-  const { sessions, rooms, tracks, speakers, me, now, registrations } = await loadEvent(slug);
+  const { event, sessions, rooms, tracks, speakers, me, now, registrations } = await loadEvent(slug);
   const s = sessions.find((x) => x.id === id);
   if (!s) notFound();
 
@@ -30,7 +30,7 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
   const started = renderedAt >= startsAt;
   const ended = renderedAt >= endsAt;
   const photos = (await loadPhotos(slug)).filter((p) => p.sessionId === s.id);
-  const isOrganizer = me?.role === "organizer";
+  const isOrganizer = me?.role === "organizer" && me.eventId === event.id;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">

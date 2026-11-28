@@ -17,13 +17,14 @@ photos.get("/:id", async (c) => {
   if (!file) throw new HttpError(404, "Photo not found");
   return c.body(new Uint8Array(file.data), 200, {
     "Content-Type": file.photo.contentType,
-    "Cache-Control": "public, max-age=31536000, immutable",
+    // Short TTL, not immutable: organizers can delete photos.
+    "Cache-Control": "public, max-age=300",
   });
 });
 
 photos.delete("/:id", async (c) => {
-  await requireOrganizer(c);
-  if (!(await data.deletePhoto(c.req.param("id")))) throw new HttpError(404, "Photo not found");
+  const me = await requireOrganizer(c);
+  if (!(await data.deletePhoto(c.req.param("id"), me.eventId))) throw new HttpError(404, "Photo not found");
   return c.json({ ok: true });
 });
 

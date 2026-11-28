@@ -300,9 +300,9 @@ export class MockStore implements DataAdapter {
     return { photo, data };
   }
 
-  async deletePhoto(photoId: string) {
+  async deletePhoto(photoId: string, eventId: string) {
     const before = this.db.photos.length;
-    this.db.photos = this.db.photos.filter((p) => p.id !== photoId);
+    this.db.photos = this.db.photos.filter((p) => !(p.id === photoId && p.eventId === eventId));
     if (this.db.photos.length === before) return false;
     this.photoBlobs.delete(photoId);
     try {

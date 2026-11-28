@@ -4,9 +4,9 @@ import { loadEvent, loadPhotos } from "@/lib/event-context";
 
 export default async function GalleryPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { me } = await loadEvent(slug);
+  const { event, me } = await loadEvent(slug);
   const photos = await loadPhotos(slug);
-  const isOrganizer = me?.role === "organizer";
+  const isOrganizer = me?.role === "organizer" && me.eventId === event.id;
 
   return (
     <div className="space-y-6">
