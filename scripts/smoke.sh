@@ -32,6 +32,10 @@ check() {
 
 check "home lists the events"               200 --body '/e/tech-forward' "$BASE/"
 check "event page"                          200 "$BASE/e/tech-forward"
+check "PWA manifest"                        200 --body '"display":"standalone"' "$BASE/manifest.webmanifest"
+check "PWA service worker"                  200 --body 'SAVE_PAGE' "$BASE/sw.js"
+check "PWA install icon"                    200 "$BASE/icons/icon-192.png"
+check "PWA offline fallback"                200 --body 'This page isn’t saved yet' "$BASE/offline.html"
 check "agenda page"                         200 "$BASE/e/tech-forward/agenda"
 check "API via proxy: events"               200 --body '"slug":"tech-forward"' "$BASE/api/events"
 check "API via proxy: now & next"           200 "$BASE/api/events/tech-forward/now"
