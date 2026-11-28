@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SessionInput, checkSchedule, type ScheduleContext } from "@hacktel/shared";
+import { SessionInput, checkSchedule, toEventZoneIso, type ScheduleContext } from "@hacktel/shared";
 
 const t = (hhmm: string) => `2027-05-12T${hhmm}:00+02:00`;
 const ctx: ScheduleContext = {
@@ -56,4 +56,18 @@ test("SessionInput rejects end before start and clears empty optional fields", (
   assert.equal(SessionInput.safeParse({ ...base, slidesUrl: "javascript:alert(1)" }).success, false);
   assert.equal(SessionInput.safeParse({ ...base, slidesUrl: "//evil.example/x.pdf" }).success, false);
   assert.equal(SessionInput.parse({ ...base, slidesUrl: "/slides/talk.pdf" }).slidesUrl, "/slides/talk.pdf");
+});
+
+test("effective seats may not drop below people already booked", () => {
+  // Own limit, inherited room limit, and plenary sessions (no seats) are all handled.
+  assert.deepEqual(codes({ id: "s-1", start: t("10:30"), end: t("11:15"), roomId: "r-a", capacity: 20, booked: 25 }), ["below_booked"]);
+  assert.deepEqual(codes({ id: "s-1", start: t("10:30"), end: t("11:15"), roomId: "r-b", booked: 31 }), ["below_booked"]);
+  assert.deepEqual(codes({ id: "s-1", start: t("10:30"), end: t("11:15"), roomId: "r-b", booked: 31, plenary: true }), []);
+  assert.deepEqual(codes({ id: "s-1", start: t("10:30"), end: t("11:15"), roomId: "r-a", capacity: 25, booked: 25 }), []);
+});
+
+test("toEventZoneIso rewrites any offset to the event zone, same instant", () => {
+  assert.equal(toEventZoneIso("2027-05-12T08:30:00Z", "Europe/Bratislava"), "2027-05-12T10:30:00+02:00");
+  assert.equal(toEventZoneIso("2027-01-12T08:30:00Z", "Europe/Bratislava"), "2027-01-12T09:30:00+01:00");
+  assert.equal(toEventZoneIso(t("09:00"), "Europe/Bratislava"), t("09:00"));
 });

@@ -394,6 +394,23 @@ export class MockStore implements DataAdapter {
 
   /* ---------- Program editor ---------- */
 
+  /** Moves waitlisted people to "going" (first come, first served) while seats are free. */
+  private fillFromWaitlist(session: Session) {
+    const { capacity } = this.withStats(session).stats;
+    let { going } = this.withStats(session).stats;
+    const waiting = this.db.registrations
+      .filter((r) => r.sessionId === session.id && r.status === "waitlist")
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    let changed = false;
+    for (const r of waiting) {
+      if (going >= capacity) break;
+      r.status = "going";
+      going++;
+      changed = true;
+    }
+    if (changed) this.save();
+  }
+
   /** Replaces the editable fields of an item in `list`, keeping id and eventId. */
   private replaceIn<T extends { id: string; eventId: string }>(list: T[], itemId: string, input: Omit<T, "id" | "eventId">) {
     const i = list.findIndex((x) => x.id === itemId);
@@ -419,7 +436,10 @@ export class MockStore implements DataAdapter {
     return room;
   }
   async updateRoom(roomId: string, input: Omit<Room, "id" | "eventId">) {
-    return this.replaceIn(this.db.rooms, roomId, input);
+    const room = this.replaceIn(this.db.rooms, roomId, input);
+    // A bigger room frees seats in sessions that use its capacity.
+    if (room) this.db.sessions.filter((s) => s.roomId === roomId).forEach((s) => this.fillFromWaitlist(s));
+    return room;
   }
   async deleteRoom(roomId: string) {
     return this.removeFrom("rooms", roomId);
@@ -459,7 +479,9 @@ export class MockStore implements DataAdapter {
   }
   async updateSession(sessionId: string, input: Omit<Session, "id" | "eventId">) {
     const session = this.replaceIn(this.db.sessions, sessionId, input);
-    return session ? this.withStats(session) : null;
+    if (!session) return null;
+    this.fillFromWaitlist(session);
+    return this.withStats(session);
   }
   async deleteSession(sessionId: string) {
     const before = this.db.sessions.length;

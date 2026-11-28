@@ -53,6 +53,7 @@ function initialDraft(program: ProgramData, session?: SessionWithStats | null) {
       type: session.type,
       date: start.date,
       startTime: start.time,
+      endDate: isoToZoned(session.end, tz).date,
       endTime: isoToZoned(session.end, tz).time,
       roomId: session.roomId,
       trackId: session.trackId ?? "",
@@ -72,6 +73,7 @@ function initialDraft(program: ProgramData, session?: SessionWithStats | null) {
     type: "talk" as SessionType,
     date: start.date,
     startTime: start.time,
+    endDate: start.date,
     endTime: addMinutes(start.time, 45),
     roomId: program.rooms[0]?.id ?? "",
     trackId: "",
@@ -90,9 +92,9 @@ type Draft = ReturnType<typeof initialDraft>;
 
 /** Draft → ISO start/end in the event's zone, or null while the times are incomplete. */
 function draftTimes(d: Draft, tz: string) {
-  if (!d.date || !d.startTime || !d.endTime) return null;
+  if (!d.date || !d.startTime || !d.endDate || !d.endTime) return null;
   try {
-    return { start: zonedToIso(d.date, d.startTime, tz), end: zonedToIso(d.date, d.endTime, tz) };
+    return { start: zonedToIso(d.date, d.startTime, tz), end: zonedToIso(d.endDate, d.endTime, tz) };
   } catch {
     return null;
   }
@@ -123,34 +125,47 @@ export function SessionDialog({
   const set =
     <K extends keyof Draft>(key: K) =>
     (value: Draft[K]) => {
-      setD((prev) => ({ ...prev, [key]: value }));
-      setErrors((prev) => ({ ...prev, [key === "date" || key === "startTime" ? "start" : key === "endTime" ? "end" : key]: "" }));
+      setD((prev) => {
+        const next = { ...prev, [key]: value };
+        // Most sessions end on the day they start: keep the end date in step until it is changed.
+        if (key === "date" && prev.endDate === prev.date) next.endDate = value as string;
+        return next;
+      });
+      setErrors((prev) => ({ ...prev, [key === "date" || key === "startTime" ? "start" : key === "endTime" || key === "endDate" ? "end" : key]: "" }));
     };
   const onInput = (key: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     set(key)(e.target.value as never);
 
   const times = draftTimes(d, tz);
   const capacity = d.capacity.trim() ? Number(d.capacity) : undefined;
-  const timeError = times && Date.parse(times.end) <= Date.parse(times.start) ? "End must be after start" : undefined;
+  const multiDay = isoToZoned(event.start, tz).date !== isoToZoned(event.end, tz).date;
+  const showEndDate = multiDay || d.endDate !== d.date;
+  const timeError =
+    times && Date.parse(times.end) <= Date.parse(times.start)
+      ? showEndDate && d.endDate === d.date
+        ? "End must be after start. Ends the next day? Change the end date."
+        : "End must be after start"
+      : undefined;
+  // People who already have a seat: the effective limit may not drop below them.
+  const seat = { id: session?.id, booked: session?.stats.going ?? 0, plenary: d.plenary, capacity };
+  const SEAT_CODES = ["room_conflict", "over_capacity", "below_booked"];
 
   // Same rules as the backend, evaluated on every change.
   const issues = useMemo(() => {
     if (!times || timeError || !d.roomId) return [];
-    return checkSchedule({ id: session?.id, ...times, roomId: d.roomId, capacity }, { event, rooms, sessions });
-  }, [times?.start, times?.end, timeError, d.roomId, capacity, session?.id, event, rooms, sessions]); // eslint-disable-line react-hooks/exhaustive-deps
+    return checkSchedule({ ...seat, ...times, roomId: d.roomId }, { event, rooms, sessions });
+  }, [times?.start, times?.end, timeError, d.roomId, capacity, d.plenary, session, event, rooms, sessions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const issue = (path: string) => issues.find((i) => i.path[0] === path)?.message;
   const blocking = issues.length > 0 || Boolean(timeError);
 
   // Rooms that are free in this slot and big enough: one tap fixes a conflict.
   const freeRooms = useMemo(() => {
-    if (!times || timeError || !issues.some((i) => i.code === "room_conflict" || i.code === "over_capacity")) return [];
+    if (!times || timeError || !issues.some((i) => SEAT_CODES.includes(i.code))) return [];
     return rooms.filter(
       (r) =>
         r.id !== d.roomId &&
-        !checkSchedule({ id: session?.id, ...times, roomId: r.id, capacity }, { event, rooms, sessions }).some(
-          (i) => i.code === "room_conflict" || i.code === "over_capacity",
-        ),
+        !checkSchedule({ ...seat, ...times, roomId: r.id }, { event, rooms, sessions }).some((i) => SEAT_CODES.includes(i.code)),
     );
   }, [issues]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -267,8 +282,8 @@ export function SessionDialog({
 
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-2 text-sm font-bold">When</legend>
-        <div className="grid grid-cols-2 gap-3 min-[480px]:grid-cols-[1.4fr_1fr_1fr]">
-          <Field id="se-date" label="Date" className="col-span-2 min-[480px]:col-span-1" error={err("start")}>
+        <div className={showEndDate ? "grid grid-cols-[1.4fr_1fr] gap-3" : "grid grid-cols-2 gap-3 min-[480px]:grid-cols-[1.4fr_1fr_1fr]"}>
+          <Field id="se-date" label={showEndDate ? "Start date" : "Date"} className={showEndDate ? undefined : "col-span-2 min-[480px]:col-span-1"} error={err("start")}>
             <input
               id="se-date"
               type="date"
@@ -284,6 +299,21 @@ export function SessionDialog({
           <Field id="se-start" label="Starts">
             <input id="se-start" type="time" required step={300} value={d.startTime} onChange={onInput("startTime")} className={inputClass} {...aria("start", "se-start", issue("start"))} />
           </Field>
+          {showEndDate && (
+            <Field id="se-end-date" label="End date">
+              <input
+                id="se-end-date"
+                type="date"
+                required
+                min={d.date || isoToZoned(event.start, tz).date}
+                max={isoToZoned(event.end, tz).date}
+                value={d.endDate}
+                onChange={onInput("endDate")}
+                className={inputClass}
+                {...aria("end", "se-end-date", timeError)}
+              />
+            </Field>
+          )}
           <Field id="se-end" label="Ends" error={err("end") ?? timeError}>
             <input id="se-end" type="time" required step={300} value={d.endTime} onChange={onInput("endTime")} className={inputClass} {...aria("end", "se-end", timeError)} />
           </Field>

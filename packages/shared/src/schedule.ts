@@ -1,12 +1,12 @@
 import type { Room, Session } from "./schemas";
-import { formatDate, formatRange, formatTime } from "./time";
+import { formatDate, formatRange, formatTime, isoToZoned, zonedToIso } from "./time";
 
 /**
  * Schedule rules for the program editor. Pure, so the backend enforces them
  * and the session form shows the same messages before saving.
  */
 
-export type ScheduleIssueCode = "room_conflict" | "over_capacity" | "outside_event";
+export type ScheduleIssueCode = "room_conflict" | "over_capacity" | "below_booked" | "outside_event";
 
 export type ScheduleIssue = {
   /** Form field the issue belongs to (zod-issue style, so `fieldErrors` can read it). */
@@ -21,6 +21,9 @@ export type ScheduleDraft = Pick<Session, "start" | "end" | "roomId"> & {
   /** The session being edited, so it does not collide with itself. */
   id?: string;
   capacity?: number;
+  plenary?: boolean;
+  /** Seats already taken (going + checked in). The effective limit may not drop below it. */
+  booked?: number;
 };
 
 export type ScheduleContext = {
@@ -72,5 +75,24 @@ export function checkSchedule(draft: ScheduleDraft, { event, rooms, sessions }: 
       message: `${room.name} has only ${room.capacity} seats. Lower the capacity or pick a bigger room.`,
     });
   }
+
+  const limit = draft.capacity ?? room.capacity;
+  if (!draft.plenary && draft.booked && draft.booked > limit && !issues.some((i) => i.code === "over_capacity")) {
+    issues.push({
+      path: ["capacity"],
+      code: "below_booked",
+      message: `${draft.booked} people already have a seat. Keep at least ${draft.booked} seats${draft.capacity === undefined ? " or pick a bigger room" : ""}.`,
+    });
+  }
   return issues;
+}
+
+/**
+ * Same instant, written with the event zone's offset ("…T09:00:00+02:00").
+ * Agenda code groups and compares session times as text, so every session of
+ * an event has to use one format, whatever offset the client sent.
+ */
+export function toEventZoneIso(iso: string, timeZone: string) {
+  const { date, time } = isoToZoned(iso, timeZone);
+  return zonedToIso(date, time, timeZone);
 }

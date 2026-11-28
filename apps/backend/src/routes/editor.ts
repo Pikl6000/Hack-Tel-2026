@@ -6,6 +6,7 @@ import {
   SpeakerInput,
   TrackInput,
   checkSchedule,
+  toEventZoneIso,
   type EventConfig,
   type ScheduleIssue,
   type Session,
@@ -52,11 +53,18 @@ async function checkRoom(event: EventConfig, input: z.infer<typeof RoomInput>, r
   if (rooms.some((r) => r.id !== roomId && sameName(r.name, input.name)))
     issues.push({ path: ["name"], message: `There is already a room called ${input.name}` });
   if (roomId) {
-    const tooBig = sessions.filter((s) => s.roomId === roomId && s.capacity !== undefined && s.capacity > input.capacity);
-    if (tooBig.length)
+    const here = sessions.filter((s) => s.roomId === roomId);
+    const tooBig = here.filter((s) => s.capacity !== undefined && s.capacity > input.capacity);
+    // Sessions without their own limit use the room's: it must still fit everyone already booked.
+    const overbooked = here.filter((s) => s.capacity === undefined && !s.plenary && s.stats.going > input.capacity);
+    const need = [...tooBig.map((s) => s.capacity!), ...overbooked.map((s) => s.stats.going)];
+    if (need.length)
       issues.push({
         path: ["capacity"],
-        message: `Keep at least ${Math.max(...tooBig.map((s) => s.capacity!))} seats: ${tooBig.map((s) => `“${s.title}” has ${s.capacity}`).join(", ")}.`,
+        message: `Keep at least ${Math.max(...need)} seats: ${[
+          ...tooBig.map((s) => `“${s.title}” has ${s.capacity}`),
+          ...overbooked.map((s) => `“${s.title}” has ${s.stats.going} booked`),
+        ].join(", ")}.`,
       });
   }
   if (issues.length) throw conflict(issues);
@@ -154,7 +162,7 @@ editor.delete("/:slug/speakers/:id", async (c) => {
 /* ---------- Sessions ---------- */
 
 /** References must belong to this event (422); schedule rules give 409 "conflict". */
-async function checkSession(event: EventConfig, input: z.infer<typeof SessionInput>, sessionId?: string) {
+async function checkSession(event: EventConfig, input: z.infer<typeof SessionInput>, existing?: { id: string; booked: number }) {
   const [rooms, tracks, speakers, sessions] = await Promise.all([
     data.listRooms(event.id),
     data.listTracks(event.id),
@@ -169,18 +177,23 @@ async function checkSession(event: EventConfig, input: z.infer<typeof SessionInp
     invalid.push({ path: ["speakerIds"], message: "Pick speakers of this event" });
   if (invalid.length) throw new HttpError(422, "Validation failed", invalid);
 
-  const issues: ScheduleIssue[] = checkSchedule({ ...input, id: sessionId }, { event, rooms, sessions });
+  const issues: ScheduleIssue[] = checkSchedule(
+    { ...input, id: existing?.id, booked: existing?.booked ?? 0 },
+    { event, rooms, sessions },
+  );
   if (issues.length) throw conflict(issues);
 }
 
-const normalizeSession = (input: z.infer<typeof SessionInput>) => ({
+const normalizeSession = (event: EventConfig, input: z.infer<typeof SessionInput>) => ({
   ...input,
+  start: toEventZoneIso(input.start, event.timezone),
+  end: toEventZoneIso(input.end, event.timezone),
   speakerIds: [...new Set(input.speakerIds)],
 });
 
 editor.post("/:slug/sessions", async (c) => {
   const event = await editableEvent(c);
-  const input = normalizeSession(await parseJson(c, SessionInput));
+  const input = normalizeSession(event, await parseJson(c, SessionInput));
   await checkSession(event, input);
   return c.json({ session: await data.createSession({ ...input, eventId: event.id }) }, 201);
 });
@@ -189,8 +202,8 @@ editor.put("/:slug/sessions/:id", async (c) => {
   const event = await editableEvent(c);
   const existing = await data.getSession(c.req.param("id"));
   if (!existing || existing.eventId !== event.id) throw new HttpError(404, "Session not found");
-  const input = normalizeSession(await parseJson(c, SessionInput));
-  await checkSession(event, input, existing.id);
+  const input = normalizeSession(event, await parseJson(c, SessionInput));
+  await checkSession(event, input, { id: existing.id, booked: existing.stats.going });
   return c.json({ session: await data.updateSession(existing.id, input) });
 });
 
