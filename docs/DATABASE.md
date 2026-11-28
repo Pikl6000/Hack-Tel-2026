@@ -10,11 +10,10 @@ Status: **v7, 2026-11-28**. Schema file: [`schema.dbml`](schema.dbml). User stor
 - The backend accesses storage only through the `DataAdapter` interface (`apps/backend/src/data/adapter.ts`). Its only implementation is `MockStore`, a JSON file at `apps/backend/.data/db.json`, with photo files in `.data/photos/`. `GraphStore` (SharePoint) is a plan only.
 
 ### Target (decided 2026-11-28)
-- **PostgreSQL running in Docker.** The schema is `schema.dbml`. Generate the SQL with:
-  `npx -p @dbml/cli dbml2sql docs/schema.dbml --postgres -o schema.sql`
+- **PostgreSQL running in Docker.** The schema is `schema.dbml`. The SQL is **hand-written** in `db/init/01_schema.sql` from `schema.dbml`; keep both in sync. `dbml2sql` (`npx -p @dbml/cli dbml2sql docs/schema.dbml --postgres`) may be used for a draft or diagram only.
   For an ER diagram, paste the file into https://dbdiagram.io.
-- **Access: plain SQL (decided 2026-11-28).** The SQL migration is generated from `schema.dbml`, and the backend uses `pg` (node-postgres) in a new `PostgresStore` that implements `DataAdapter` next to `MockStore` (`DATA_PROVIDER=postgres`). Routes and the frontend do not change. No ORM.
-- Postgres is not yet in the repo's compose files: a `postgres` service (+ volume, `DATABASE_URL` in `.env.example`) has to be added to `docker-compose.yml` and `docker-compose.prod.yml`.
+- **Access: plain SQL (decided 2026-11-28).** The schema is `db/init/01_schema.sql`, and the backend uses `pg` (node-postgres) in a new `PostgresStore` that implements `DataAdapter` next to `MockStore` (`DATA_PROVIDER=postgres`). Routes and the frontend do not change. No ORM.
+- A `postgres` service is in `docker-compose.yml` (**dev only**, host port `127.0.0.1:5433`, schema + seed from `db/init` on the first start of an empty volume; see `db/README.md`). The prod service in `docker-compose.prod.yml` and `DATABASE_URL` in `.env.example` come together with `PostgresStore`.
 - **Files: Docker volume (decided 2026-11-28).** Photos, presentations and images (logo, cover, speaker photos, floor plans; stored path goes into the existing `...Url` field) are stored as files in the backend's data volume (as `MockStore` already does with `.data/photos/`), e.g. `files/photos/{eventId}/{photoId}.jpg` and `files/materials/{eventId}/{materialId}.pptx`. The database keeps only metadata and `storageKey` (the relative path). Limits: photos ≤ 10 MB (the client already resizes uploads to ≤ 4 MB), presentations ≤ 50 MB.
 
 ### Conventions
@@ -27,6 +26,11 @@ Status: **v7, 2026-11-28**. Schema file: [`schema.dbml`](schema.dbml). User stor
 | Scope | Everything belongs to one event (`eventId`), except `admins`. |
 | Derived data | Room live status, occupancy, archive mode and photo visibility are **computed**, not stored. |
 | Secrets | `token` fields are never returned by the API. |
+
+### Notes for PostgresStore
+- **`events.status` default:** the DB defaults to `draft`, but Zod treats a missing `status` as published. When migrating or mapping existing events, set `published` explicitly.
+- **Types from `pg`:** `numeric` columns (`markerConfidence`) come back as strings and `timestamptz` as `Date`; convert them in the store (`Number(...)`, ISO strings).
+- **Event-scoped FKs are not tied together:** `sessions.roomId`, `map_features.floorId` / `roomId`, `registrations.attendeeId` / `sessionId` could point to rows of another event. The app must check that both rows have the same `eventId` (composite FKs are possible later).
 
 Legend: **E** = existing in `schemas.ts`, **N** = new.
 
@@ -368,3 +372,4 @@ _No open questions right now (2026-11-28)._ New ones go here, at the top.
 | 2026-11-28 | v5: Q3 resolved: map_features with kinds room / poi only, GeoJSON in image pixels. No open questions left. |
 | 2026-11-28 | v6: AI summaries are no longer stored (removed `sessions.summary`, `materials.summary`, `materials.summaryStatus`, enum `summary_status`); the AI writes them in the chat reply, `extractedText` stays as a cache (R14). |
 | 2026-11-28 | v7 (demo data): real floor plans (NTK Prague, floors 1-4) replace the placeholders, rooms and POIs traced in pixels; photo gallery with 10 CC0 conference photos (published) and 4 team photos with the "NO PHOTO" sticker (flagged, in the review queue); marker described as a magenta "NO PHOTO" sticker. New table `photo_markers` + `photos.markerId`: the organizer uploads the marker's reference photo from the frontend (O-22d). Q26 resolved the same day: the seeded venue stays "Danube Hall, Bratislava"; the NTK plans are illustrative only. |
+| 2026-11-28 | Review of PR #73: docs aligned with the hand-written SQL and dev-only compose service; notes for PostgresStore (status default, numeric/Date types, event-scoped FKs). |
