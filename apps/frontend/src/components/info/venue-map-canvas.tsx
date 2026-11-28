@@ -91,7 +91,8 @@ export default function VenueMapCanvas({
     });
     mapRef.current = map;
 
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    // Same-origin proxy: OSM blocks browsers that send no Referer (privacy settings, blockers).
+    L.tileLayer("/api/tiles/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map);
