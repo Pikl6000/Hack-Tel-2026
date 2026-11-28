@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Info, LayoutDashboard, LogOut, Menu, Ticket, Users } from "lucide-react";
+import { Info, LayoutDashboard, LayoutGrid, LogOut, Menu, Ticket, Users } from "lucide-react";
 import { LanguageSwitch, useT } from "@/components/i18n";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TopNav } from "@/components/nav-link";
@@ -157,6 +157,10 @@ function SiteMenu({ base, me }: { base: string; me: { name: string; role: string
             </Link>
             <Link role="menuitem" href={`${base}/info`} className={item}>
               <Info aria-hidden /> {t("top.info")}
+            </Link>
+            {/* Way out of this event to the list of all events (the logo only goes to this event's home). */}
+            <Link role="menuitem" href="/" className={item}>
+              <LayoutGrid aria-hidden /> {t("top.allEvents")}
             </Link>
             <LanguageSwitch variant="menu" className={cn(item, "w-full")} onSwitched={() => setOpen(false)} />
             <ThemeToggle variant="menu" className={cn(item, "w-full")} onSwitched={() => setOpen(false)} />
