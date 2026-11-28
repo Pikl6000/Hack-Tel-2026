@@ -10,14 +10,14 @@
 
 <!-- Presné kroky, ktoré reviewer zopakuje: príkaz, demo účet (jana@ / alex@ / petra@), demo clock, curl s očakávaným status kódom. -->
 
-1. `npm run dev`
+1. `npm run docker:dev:detached`
 2.
 
 ## Overené
 
-- [ ] `npm run lint && npm run typecheck && npm run build` prešli lokálne
-- [ ] Zmenu som vyskúšal naozaj (UI v prehliadači / API cez curl vrátane 401/403/404)
-- [ ] Ak sa menil Docker, env premenné alebo závislosti: `npm run docker:prod && npm run smoke`
+- [ ] `npm run lint && npm run typecheck && npm test && npm run build` prešli lokálne
+- [ ] Zmenu som vyskúšal vo vlastnom Dockeri (`npm run docker:dev:detached`): UI v prehliadači, API cez curl vrátane 401/403/404
+- [ ] `npm run docker:prod && npm run smoke` prešli
 - [ ] Nový endpoint je v tabuľke API v README, nová env premenná v `.env.example`
 - [ ] Kód písal AI agent (uveď ktorý) a ja som ho prečítal
 
@@ -25,4 +25,4 @@
 
 <!-- Čo nie je overené, známe obmedzenia, follow-up issues. -->
 
-Closes #
+<!-- Ak PR rieši issue: Closes #<číslo> -->

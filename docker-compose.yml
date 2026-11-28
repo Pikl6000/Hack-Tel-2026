@@ -46,6 +46,14 @@ services:
       BACKEND_URL: http://backend:4000
     ports:
       - "3000:3000"
+    # Lets `docker compose up -d --wait` (npm run docker:dev:detached) return only once
+    # Next.js serves pages; the first request also warms up the dev compiler.
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/e/tech-forward/info"]
+      interval: 5s
+      timeout: 60s
+      start_period: 120s
+      retries: 20
     depends_on:
       backend:
         condition: service_healthy
