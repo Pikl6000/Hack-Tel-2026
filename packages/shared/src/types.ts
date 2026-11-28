@@ -91,3 +91,17 @@ export type AdminEventResponse = { event: EventConfig };
 export type Person = Omit<Attendee, "token">;
 export type PeopleResponse = { people: Person[] };
 export type PersonResponse = { person: Person };
+
+/* ---------- Organizer check-in ---------- */
+
+export type PublicAttendee = Pick<
+  Attendee,
+  "id" | "name" | "email" | "company" | "country" | "isExternal" | "role"
+>;
+
+export type OrganizerCheckInResponse = {
+  registration: Registration;
+  attendee: PublicAttendee;
+  alreadyCheckedIn: boolean;
+  session: SessionWithStats;
+};

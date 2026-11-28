@@ -9,7 +9,7 @@ import { initials, trackKey } from "@/components/tf/track";
 import { Time, TzToggle } from "@/components/tz";
 import { cn } from "@/lib/utils";
 import { loadEvent } from "@/lib/event-context";
-import { formatDate } from "@hacktel/shared";
+import { formatDate, formatTicketCode } from "@hacktel/shared";
 import type { SessionWithStats } from "@hacktel/shared";
 
 const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }) => a.start < b.end && b.start < a.end;
@@ -28,7 +28,7 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
   const webcal = `webcal://${host}${feedPath}`;
   const httpsFeed = `${proto}://${host}${feedPath}`;
 
-  const qr = await QRCode.toString(`TF:${event.slug}:${me.id}`, { type: "svg", margin: 0, width: 184, color: { dark: "#0a0a0f", light: "#ffffff" } });
+  const qr = await QRCode.toString(formatTicketCode(event.slug, me.id), { type: "svg", margin: 0, width: 184, color: { dark: "#0a0a0f", light: "#ffffff" } });
   const statusById = new Map(registrations.map((r) => [r.sessionId, r.status]));
   const roomById = new Map(rooms.map((r) => [r.id, r]));
   const speakerById = new Map(speakers.map((p) => [p.id, p]));

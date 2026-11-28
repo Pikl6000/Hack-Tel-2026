@@ -8,6 +8,7 @@
     "build": "tsup",
     "start": "node --env-file-if-exists=.env dist/index.js",
     "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "seed:reset": "rm -rf .data"
   },
   "dependencies": {

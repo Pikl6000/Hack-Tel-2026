@@ -290,3 +290,12 @@ export const PersonInput = z.object({
 });
 
 export const RoleInput = z.object({ role: AttendeeRoleSchema });
+
+export const OrganizerCheckInInput = z
+  .object({
+    ticket: z.string().trim().min(1).max(200).optional(),
+    attendeeId: z.string().trim().min(1).max(100).optional(),
+  })
+  .refine((v) => Boolean(v.ticket || v.attendeeId), {
+    message: "Either ticket or attendeeId is required",
+  });

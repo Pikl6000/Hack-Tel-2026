@@ -1,9 +1,10 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CalendarPlus, Check, ScanLine, Star } from "lucide-react";
+import { AlertCircle, CalendarPlus, Check, CheckCircle2, ScanLine, Star } from "lucide-react";
+import type { RegistrationStatus } from "@hacktel/shared";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +51,118 @@ export function CheckInButton({ sessionId, loggedIn, checkedIn = false, primary 
       {done ? <Check aria-hidden /> : <ScanLine aria-hidden />}
       {done ? "Checked in" : busy ? "Checking in…" : "Check in"}
     </button>
+  );
+}
+
+export function DoorCheckInBanner({
+  sessionId,
+  slug,
+  initialStatus,
+  autoCheckIn,
+}: {
+  sessionId: string;
+  slug: string;
+  initialStatus?: RegistrationStatus;
+  autoCheckIn: boolean;
+}) {
+  const router = useRouter();
+  const startedRef = useRef(false);
+  const [phase, setPhase] = useState<"idle" | "checking" | "checked_in" | "already" | "error">(() => {
+    if (!autoCheckIn) return "idle";
+    return initialStatus === "checked_in" ? "already" : "checking";
+  });
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const runCheckIn = useCallback(async () => {
+    setPhase("checking");
+    setErrorMsg(null);
+    try {
+      const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/checkin`, {
+        method: "POST",
+      });
+      if (res.status === 401) {
+        const nextUrl = `/e/${slug}/sessions/${sessionId}?checkin=1`;
+        router.replace(`/e/${slug}/login?next=${encodeURIComponent(nextUrl)}`);
+        return;
+      }
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? "Check-in failed");
+      }
+      setPhase("checked_in");
+      toast.success("Checked in — enjoy the session!");
+      router.refresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not check in. Try again.");
+      setPhase("error");
+    }
+  }, [router, sessionId, slug]);
+
+  useEffect(() => {
+    if (!autoCheckIn || startedRef.current) return;
+    startedRef.current = true;
+
+    // Strip ?checkin=1 while keeping local banner state visible.
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("checkin")) {
+        url.searchParams.delete("checkin");
+        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+      }
+    }
+
+    if (initialStatus === "checked_in") {
+      setPhase("already");
+      return;
+    }
+
+    void runCheckIn();
+  }, [autoCheckIn, initialStatus, runCheckIn]);
+
+  if (phase === "idle") return null;
+
+  if (phase === "checking") {
+    return (
+      <div
+        role="status"
+        className="mb-5 flex items-center gap-3 rounded-[16px] border border-tf-line bg-tf-surface p-4 text-sm font-semibold text-tf-text"
+      >
+        <ScanLine className="size-5 shrink-0 text-tf-accent-text" aria-hidden />
+        <span>Checking you in to this session…</span>
+      </div>
+    );
+  }
+
+  if (phase === "error") {
+    return (
+      <div role="alert" className="tf-conflict mb-5 flex-wrap items-center justify-between gap-3 rounded-[16px] p-4">
+        <div className="flex items-start gap-2.5">
+          <AlertCircle className="mt-0.5 size-5 shrink-0" aria-hidden />
+          <div>
+            <p className="font-bold">Door QR check-in failed</p>
+            <p>{errorMsg ?? "Please try again."}</p>
+          </div>
+        </div>
+        <button type="button" onClick={() => void runCheckIn()} className="tf-btn tf-btn--secondary">
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="status"
+      className="mb-5 flex items-center gap-3 rounded-[16px] border border-tf-success-line bg-tf-success-bg p-4 text-tf-success-text"
+    >
+      <CheckCircle2 className="size-6 shrink-0" aria-hidden />
+      <div>
+        <p className="font-bold">
+          {phase === "already" ? "You’re already checked in to this session" : "Checked in — enjoy the session!"}
+        </p>
+        <p className="text-sm opacity-90">Your attendance has been recorded via room-door QR.</p>
+      </div>
+    </div>
   );
 }
 

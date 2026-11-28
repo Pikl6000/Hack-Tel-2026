@@ -100,7 +100,8 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | GET/POST | `/api/events/:slug/photos` | POST = organizer only, multipart, ≤ 4 MB (client resizes) |
 | GET/DELETE | `/api/photos/:id` | image proxy · DELETE = organizer only |
 | GET | `/api/sessions/:id` · `/ics` | detail · add to calendar |
-| POST | `/api/sessions/:id/checkin` | |
+| POST | `/api/sessions/:id/checkin` | attendee self check-in (e.g. room-door QR) |
+| POST | `/api/sessions/:id/checkin/attendee` | organizer check-in `{ticket?, attendeeId?}` (`TF:<slug>:<id>`, ID or e-mail) |
 | GET/POST | `/api/sessions/:id/feedback` | |
 | GET | `/api/calendar/:token.ics` | personal calendar feed (webcal) |
 | GET/POST | `/api/demo/clock` · POST `/api/demo/reset` | demo only |

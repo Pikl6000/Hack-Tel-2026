@@ -138,7 +138,9 @@ export function AdminSessionsTable({ slug, sessions, roomNames, feedback }: Prop
                     )}
                   </td>
                   <td className="p-2 text-right font-bold text-tf-text-2">{s.plenary ? "—" : s.stats.waitlist}</td>
-                  <td className="p-2 text-right text-tf-text-2">{s.stats.checkedIn}</td>
+                  <td className={cn("p-2 text-right", s.stats.checkedIn > 0 ? "font-bold text-tf-success-text" : "text-tf-text-2")}>
+                    {s.stats.checkedIn}
+                  </td>
                   <td className="py-2 pr-6 pl-2 text-right">
                     {hasFeedback && fb ? (
                       <button
