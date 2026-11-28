@@ -27,7 +27,7 @@ export type SessionWithStats = Session & { stats: SessionStats };
 /** Attendee as returned to its owner (no secret token, but a personal calendar path). */
 export type Me = Omit<Attendee, "token"> & { calendarPath: string };
 
-export type PhotoDto = Photo & { url: string };
+export type PhotoDto = Photo & { url: string; thumbUrl: string };
 export type QuestionDto = Question & { voted: boolean };
 
 export type EventResponse = { event: EventConfig; rooms: Room[]; tracks: Track[]; speakers: Speaker[] };
@@ -41,6 +41,7 @@ export type RegisterResponse = {
   conflicts: Pick<Session, "id" | "title" | "start" | "end">[];
 };
 export type AnnouncementsResponse = { announcements: Announcement[] };
+export type AnnouncementResponse = { announcement: Announcement };
 export type PhotosResponse = { photos: PhotoDto[] };
 export type ClockResponse = { now: string; overridden: boolean };
 export type NowNextResponse = { now: string; current: SessionWithStats[]; next: SessionWithStats[] };

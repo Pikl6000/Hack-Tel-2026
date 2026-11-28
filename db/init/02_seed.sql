@@ -951,8 +951,8 @@ INSERT INTO registrations ("id", "attendeeId", "sessionId", "status", "createdAt
   ('reg-616', 'a-200', 's-15', 'going', '2027-04-01T10:15:00.000Z', NULL),
   ('reg-617', 'a-200', 's-19', 'going', '2027-04-01T10:16:00.000Z', NULL);
 
-INSERT INTO announcements ("id", "eventId", "message", "level", "createdAt", "author") VALUES
-  ('an-1', 'ev-techforward-2027', 'Welcome to TECH FORWARD! Wi-Fi: TECHFORWARD / forward2027. Coffee is in the foyer.', 'info', '2027-05-12T07:45:00+02:00', 'Organizers');
+INSERT INTO announcements ("id", "eventId", "message", "level", "createdAt", "author", "status", "pinned") VALUES
+  ('an-1', 'ev-techforward-2027', 'Welcome to TECH FORWARD! Wi-Fi: TECHFORWARD / forward2027. Coffee is in the foyer.', 'info', '2027-05-12T07:45:00+02:00', 'Organizers', 'published', false);
 
 INSERT INTO photo_markers ("id", "eventId", "label", "storageKey", "contentType", "sizeBytes", "active", "uploadedBy", "createdAt") VALUES
   ('pm-1', 'ev-techforward-2027', 'NO PHOTO sticker (magenta, crossed-out camera)', 'photo-markers/ev-techforward-2027/pm-1.jpg', 'image/jpeg', 22533, true, 'a-1', '2027-05-01T10:00:00+02:00');

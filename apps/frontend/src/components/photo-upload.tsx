@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 
 const MAX_EDGE = 1600;
 
-/** Downscale on the device: phone photos are 3–8 MB, Graph simple upload is ≤ 4 MB. */
+/** Downscale on the device: phone photos are 3–8 MB. The server re-encodes to WebP anyway. */
 async function resize(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
@@ -19,9 +19,13 @@ async function resize(file: File): Promise<Blob> {
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Resize failed"))), "image/jpeg", 0.85),
-  );
+  const encode = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.9));
+  // Browsers that cannot encode WebP (older Safari) silently return PNG, so check the type.
+  const webp = await encode("image/webp");
+  if (webp?.type === "image/webp") return webp;
+  const jpeg = await encode("image/jpeg");
+  if (!jpeg) throw new Error("Resize failed");
+  return jpeg;
 }
 
 export function PhotoUpload({ slug, sessionId, variant = "inline" }: { slug: string; sessionId?: string; variant?: "inline" | "gallery" }) {
@@ -38,7 +42,7 @@ export function PhotoUpload({ slug, sessionId, variant = "inline" }: { slug: str
     try {
       const blob = await resize(file);
       const form = new FormData();
-      form.set("file", new File([blob], "photo.jpg", { type: "image/jpeg" }));
+      form.set("file", new File([blob], blob.type === "image/webp" ? "photo.webp" : "photo.jpg", { type: blob.type }));
       if (caption) form.set("caption", caption);
       if (sessionId) form.set("sessionId", sessionId);
       const res = await fetch(`/api/events/${slug}/photos`, { method: "POST", body: form });
