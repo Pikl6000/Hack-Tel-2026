@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { embed, embedMany } from "ai";
 import { data } from "../data";
 import { chunkText } from "./chunking";
-import { embeddingModel, ragEnabled } from "./config";
+import { aiConfig, embeddingModel, ragEnabled } from "./config";
+import { recordUsage } from "./usage";
 import { slidesText } from "./slides";
 import {
   type Chunk,
@@ -64,11 +65,13 @@ export async function indexEvent(eventId: string) {
   const stored = await storedHashes(eventId);
   const changed = chunks.filter((c) => stored.get(chunkId(c)) !== c.contentHash);
   if (changed.length) {
-    const { embeddings } = await embedMany({
+    const started = Date.now();
+    const { embeddings, usage } = await embedMany({
       model: embeddingModel(),
       values: changed.map((c) => c.content),
       maxParallelCalls: 2,
     });
+    recordUsage("embeddings", aiConfig.embeddingModel, { inputTokens: usage.tokens }, Date.now() - started);
     await upsertChunks(changed.map((c, i) => ({ ...c, embedding: embeddings[i] })));
   }
   await deleteChunksExcept(eventId, chunks.map(chunkId));
@@ -76,7 +79,9 @@ export async function indexEvent(eventId: string) {
 }
 
 export async function embedQuery(text: string) {
-  const { embedding } = await embed({ model: embeddingModel(), value: text });
+  const started = Date.now();
+  const { embedding, usage } = await embed({ model: embeddingModel(), value: text });
+  recordUsage("embeddings", aiConfig.embeddingModel, { inputTokens: usage.tokens }, Date.now() - started);
   return embedding;
 }
 
