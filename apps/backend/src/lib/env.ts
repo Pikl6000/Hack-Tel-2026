@@ -174,6 +174,15 @@ const schema = z
     AI_DEBUG: text(),
     DATABASE_URL: text(),
     SLIDES_DIR: text(),
+    // NO PHOTO sticker check (#89) — optional; without a key photos stay in the review queue.
+    AI_VISION_MODEL: text(),
+    AI_MARKER_THRESHOLD: z.preprocess(
+      blankToUndefined,
+      z.coerce.number({ error: "must be a number between 0 and 1" }).min(0, { error: "must be a number between 0 and 1" }).max(1, { error: "must be a number between 0 and 1" }).optional(),
+    ),
+    GOOGLE_API_KEY: text(),
+    GOOGLE_DRIVE_API_URL: z.preprocess(blankToUndefined, httpUrl("must be an http(s) URL without credentials").optional()),
+    PHOTO_IMPORT_DIR: text(),
   })
   // Fields are only reported when the base object parses, so a broken API_PORT hides the Azure list
   // for one run. That is fine: the process still refuses to start, and the next run shows the rest.

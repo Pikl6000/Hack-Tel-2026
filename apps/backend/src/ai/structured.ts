@@ -1,7 +1,7 @@
-import { APICallError, NoObjectGeneratedError, Output, RetryError, generateText } from "ai";
+import { APICallError, NoObjectGeneratedError, Output, RetryError, type UserContent, generateText } from "ai";
 import type { z } from "zod";
 import { HttpError } from "../lib/http";
-import { aiConfig, aiEnabled, chatModel } from "./config";
+import { aiConfig, aiEnabled, chatModel, visionModel } from "./config";
 import { recordUsage } from "./usage";
 
 /**
@@ -15,7 +15,10 @@ export async function generateStructured<S extends z.ZodType>(options: {
   feature: string;
   schema: S;
   instructions: string;
-  prompt: string;
+  /** Text, or text and images (with `model: "vision"`). */
+  prompt: string | UserContent;
+  /** "vision" = AI_VISION_MODEL for prompts with images; default the chat model. */
+  model?: "chat" | "vision";
   timeoutMs?: number;
   /** Reasoning models spend part of this before they write; keep it generous. */
   maxOutputTokens?: number;
@@ -23,13 +26,13 @@ export async function generateStructured<S extends z.ZodType>(options: {
 }): Promise<{ object: z.infer<S>; model: string; ms: number; usage: ReturnType<typeof recordUsage> }> {
   if (!aiEnabled()) throw new HttpError(503, "AI is not configured on this server");
   const timeoutMs = options.timeoutMs ?? 30_000;
-  const model = aiConfig.chatModel;
+  const model = options.model === "vision" ? aiConfig.visionModel : aiConfig.chatModel;
   const started = Date.now();
   try {
     const r = await generateText({
-      model: chatModel(),
+      model: options.model === "vision" ? visionModel() : chatModel(),
       instructions: options.instructions,
-      prompt: options.prompt,
+      messages: [{ role: "user", content: options.prompt }],
       output: Output.object({ schema: options.schema }),
       maxOutputTokens: options.maxOutputTokens ?? 2000,
       temperature: options.temperature ?? 0.3,

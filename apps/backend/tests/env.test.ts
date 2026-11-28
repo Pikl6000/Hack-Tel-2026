@@ -82,6 +82,7 @@ test("mistyped values are reported with the variable name", () => {
   assert.deepEqual(problems({ TEAMS_WORKFLOW_URL: "not-a-url" }), ["TEAMS_WORKFLOW_URL: must be an http(s) URL without credentials"]);
   assert.deepEqual(problems({ AI_BASE_URL: "ftp://ai.example" }), ["AI_BASE_URL: must be an http(s) URL without credentials"]);
   assert.deepEqual(problems({ AI_EMBEDDING_DIM: "abc" }), ["AI_EMBEDDING_DIM: must be a whole number between 1 and 65536"]);
+  assert.deepEqual(problems({ AI_MARKER_THRESHOLD: "1.5" }), ["AI_MARKER_THRESHOLD: must be a number between 0 and 1"]);
   assert.deepEqual(problems({ AUTH_MAIL_EMAIL_LIMIT: "0" }), ["AUTH_MAIL_EMAIL_LIMIT: must be a whole number between 1 and 1000000"]);
 });
 

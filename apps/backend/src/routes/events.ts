@@ -6,6 +6,7 @@ import {
   getNowNext,
   type EventFeedbackResponse,
 } from "@hacktel/shared";
+import { checkPhoto, requireStickerPhoto } from "../ai/photo-check";
 import { data } from "../data";
 import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../lib/http";
 import { publish } from "../lib/live";
@@ -127,7 +128,8 @@ events.delete("/:slug/announcements/:id", async (c) => {
 
 events.get("/:slug/photos", async (c) => {
   const event = await eventOr404(c.req.param("slug"));
-  const photos = await data.listPhotos(event.id);
+  // Only published photos are public; flagged / unchecked ones are in the organizer's review queue (#89).
+  const photos = (await data.listPhotos(event.id)).filter((p) => !p.status || p.status === "published");
   return c.json({ photos: photos.map(photoDto) });
 });
 
@@ -148,6 +150,8 @@ events.post("/:slug/photos", async (c) => {
   });
   if (!meta.success) throw new HttpError(422, "Validation failed", meta.error.issues);
 
+  await requireStickerPhoto(event);
+
   // Every photo is stored as WebP; decoding it also proves it is a real image.
   const image = await toWebpPhoto(Buffer.from(await file.arrayBuffer())).catch(() => {
     throw new HttpError(400, "The file is not a valid image");
@@ -159,9 +163,16 @@ events.post("/:slug/photos", async (c) => {
     data: image,
     ...meta.data,
     createdAt: getNow(c).now.toISOString(),
+    // With the event's photo control on, nothing is public before the sticker check (#89).
+    ...(event.photoCheckEnabled && { status: "pending_check" as const, source: "upload" as const }),
   });
+  // Gallery clients refetch (SSE); unpublished photos stay out of the gallery anyway.
   publish(event.id, "photos");
-  return c.json({ photo: photoDto(photo) }, 201);
+  if (!event.photoCheckEnabled) return c.json({ photo: photoDto(photo) }, 201);
+  const outcome = await checkPhoto(photo);
+  if (outcome.status === "published") publish(event.id, "photos");
+  const checked = (await data.listPhotos(event.id)).find((p) => p.id === photo.id) ?? photo;
+  return c.json({ photo: photoDto(checked), check: outcome }, 201);
 });
 
 /** Organizer-only aggregated feedback summary for all sessions in an event. */

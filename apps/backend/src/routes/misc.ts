@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { bootstrapAdmins, data } from "../data";
-import { CLOCK_COOKIE, HttpError, getNow, parseJson, publicBaseUrl, requireOrganizer } from "../lib/http";
+import { CLOCK_COOKIE, HttpError, currentAttendee, getNow, parseJson, publicBaseUrl, requireOrganizer } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
 import { publish, publishAll } from "../lib/live";
 import type { MockStore } from "../data/mock-store";
@@ -17,10 +17,18 @@ photos.get("/:id", async (c) => {
   const variant = c.req.query("size") === "thumb" ? "thumb" : "full";
   const file = await data.getPhotoFile(c.req.param("id"), variant);
   if (!file) throw new HttpError(404, "Photo not found");
+  // Flagged / unchecked photos only for the organizer of their event (#89); the same 404 for everyone else.
+  const status = file.photo.status ?? "published";
+  if (status !== "published") {
+    const me = await currentAttendee(c);
+    if (!me || me.role !== "organizer" || me.eventId !== file.photo.eventId || status === "discarded" || status === "expired") {
+      throw new HttpError(404, "Photo not found");
+    }
+  }
   return c.body(new Uint8Array(file.data), 200, {
     "Content-Type": file.contentType ?? file.photo.contentType,
-    // Short TTL, not immutable: organizers can delete photos.
-    "Cache-Control": "public, max-age=300",
+    // Short TTL, not immutable: organizers can delete photos. Photos under review are never cached publicly.
+    "Cache-Control": status === "published" ? "public, max-age=300" : "private, no-store",
   });
 });
 

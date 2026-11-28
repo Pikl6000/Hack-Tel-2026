@@ -1,0 +1,47 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import type { PhotoCheckSettingsResponse, PhotoImport, PhotoReviewResponse } from "@hacktel/shared";
+import { PhotoControl } from "@/components/admin/photo-control";
+import { api } from "@/lib/api";
+import { loadEvent } from "@/lib/event-context";
+
+/** Organizer: "additional photo control" for the NO PHOTO sticker (#89, docs/PHOTO_CHECK.md). */
+export default async function AdminPhotosPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const { event, me } = await loadEvent(slug);
+  if (me?.role !== "organizer" || me.eventId !== event.id) {
+    redirect(`/e/${slug}/login?next=${encodeURIComponent(`/e/${slug}/admin/photos`)}`);
+  }
+  const [settings, review, imports] = await Promise.all([
+    api<PhotoCheckSettingsResponse>(`/api/events/${slug}/photo-check`),
+    api<PhotoReviewResponse>(`/api/events/${slug}/photos/review`),
+    api<{ imports: PhotoImport[] }>(`/api/events/${slug}/photo-imports`),
+  ]);
+
+  return (
+    <div className="tf-container flex flex-col gap-6 py-6 min-[900px]:py-8">
+      <div className="flex flex-col gap-2">
+        <Link href={`/e/${slug}/admin`} className="tf-link self-start text-sm">
+          <ArrowLeft aria-hidden className="size-4" /> Event control
+        </Link>
+        <span className="text-xs font-extrabold tracking-[0.08em] text-tf-accent-text uppercase">Organizer</span>
+        <h1 className="text-[32px] leading-[38px] font-extrabold tracking-[-0.02em] min-[900px]:text-[36px] min-[900px]:leading-[42px]">
+          Photo control
+        </h1>
+        <p className="max-w-[640px] text-[15px] text-tf-text-2">
+          Guests who do not want to be photographed wear a sticker. With additional photo control on, every new photo is checked by AI
+          before it appears in the gallery; photos with the sticker wait here for your decision.
+        </p>
+      </div>
+      <PhotoControl
+        slug={slug}
+        timezone={event.timezone}
+        initialSettings={settings}
+        initialReview={review.photos}
+        initialImport={imports.imports[0] ?? null}
+        initialSourceUrl={event.photoSourceUrl ?? ""}
+      />
+    </div>
+  );
+}
