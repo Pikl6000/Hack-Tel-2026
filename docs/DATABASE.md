@@ -70,6 +70,8 @@ events ─┬─ tracks
 | photos | `PhotoSchema` | E + N fields | P-26, P-26b, O-22, O-22a, O-22b, O-22c, O-23 |
 | materials | – | N | P-20a, P-26, P-26a, P-31, O-24, O-24a, X-03 |
 | feedback | `FeedbackSchema` | E | P-30, O-26 |
+| notifications | `AttendeeNotificationSchema` | E | waitlist promotion notices |
+| magic_links / auth_sessions / auth_mail_admissions | `StoredMagicLink` / `StoredAuthSession` | E | e-mail sign-in, opaque sessions, shared rate limits |
 
 ## 3. Entities
 

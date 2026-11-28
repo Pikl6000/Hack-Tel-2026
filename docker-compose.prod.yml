@@ -10,8 +10,9 @@ services:
     image: hacktel-backend
     environment:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
-      DATA_PROVIDER: ${DATA_PROVIDER:-mock}
+      DATA_PROVIDER: ${DATA_PROVIDER:-postgres}
       SEED_FILES_DIR: ${SEED_FILES_DIR:-/app/seed-files}
+      SEED_SQL_PATH: ${SEED_SQL_PATH:-/app/db/init/02_seed.sql}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -25,7 +26,7 @@ services:
       GEOCODER_URL: ${GEOCODER_URL:-}
       OSM_USER_AGENT: ${OSM_USER_AGENT:-}
       MAP_TILE_URL: ${MAP_TILE_URL:-}
-      # AI assistant (#23). Without DATABASE_URL (Postgres with pgvector) it answers without slide search.
+      # AI assistant (#23) + main Postgres store
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_CHAT_MODEL: ${AI_CHAT_MODEL:-deepseek-v4.1-flash}
@@ -33,13 +34,32 @@ services:
       AI_EMBEDDING_DIM: ${AI_EMBEDDING_DIM:-1024}
       AI_PRICE_INPUT_PER_1M: ${AI_PRICE_INPUT_PER_1M:-}
       AI_PRICE_OUTPUT_PER_1M: ${AI_PRICE_OUTPUT_PER_1M:-}
-      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_URL: ${DATABASE_URL:-postgres://hacktel:hacktel@postgres:5432/hacktel}
       # DEMO_NOW: 2027-05-12T10:40:00+02:00
     volumes:
       - backend-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     # Not published: the frontend proxies /api/*. Uncomment to call the API directly.
     # ports:
     #   - "${BACKEND_PORT:-4000}:4000"
+    restart: unless-stopped
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-hacktel}
+      POSTGRES_USER: ${POSTGRES_USER:-hacktel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hacktel}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-hacktel} -d ${POSTGRES_DB:-hacktel}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     restart: unless-stopped
 
   # Local e-mail inbox. Production enables it only with COMPOSE_PROFILES=mailpit.
@@ -65,3 +85,4 @@ services:
 
 volumes:
   backend-data:
+  postgres-data:

@@ -16,8 +16,9 @@ docs/
 
 ```
 Browser ──► frontend :3000 ──/api/* proxy──► backend :4000 ──► DataAdapter
-            (server components fetch           ├─ MockStore  (now: JSON + photo files in apps/backend/.data)
-             the backend directly)             └─ GraphStore (later: SharePoint + Teams via Microsoft Graph)
+            (server components fetch           ├─ PostgresStore (Docker default: PostgreSQL + files in DATA_DIR)
+             the backend directly)             ├─ MockStore     (local/unit tests: JSON + files in apps/backend/.data)
+                                               └─ GraphStore    (later: SharePoint + Teams via Microsoft Graph)
 ```
 
 - **Frontend** has no database access. It only calls the backend HTTP API. The browser goes through the `/api/*` proxy (`apps/frontend/src/app/api/[...path]/route.ts`, backend address from `BACKEND_URL` at runtime), so it stays on the same origin and the session cookie just works.

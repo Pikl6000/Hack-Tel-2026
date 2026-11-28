@@ -1,5 +1,5 @@
-import pg from "pg";
 import type { Material } from "@hacktel/shared";
+import { getPgPool } from "../data/pg-pool";
 import { aiConfig } from "./config";
 
 /**
@@ -26,12 +26,9 @@ export type Chunk = {
 
 export type ChunkHit = Omit<Chunk, "contentHash"> & { score: number };
 
-let pool: pg.Pool | undefined;
-
 function db() {
   if (!aiConfig.databaseUrl) throw new Error("DATABASE_URL is not set");
-  pool ??= new pg.Pool({ connectionString: aiConfig.databaseUrl, max: 5 });
-  return pool;
+  return getPgPool(aiConfig.databaseUrl);
 }
 
 const toVector = (v: number[]) => `[${v.join(",")}]`;

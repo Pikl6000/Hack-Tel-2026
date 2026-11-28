@@ -23,6 +23,8 @@ CREATE TYPE photo_status        AS ENUM ('pending_check', 'published', 'flagged'
 CREATE TYPE photo_source        AS ENUM ('upload', 'sharepoint', 'google_drive', 'local');
 CREATE TYPE import_status       AS ENUM ('running', 'done', 'failed');
 CREATE TYPE material_kind       AS ENUM ('slides', 'document', 'other');
+CREATE TYPE notification_type   AS ENUM ('waitlist_promoted');
+CREATE TYPE auth_identity_kind  AS ENUM ('attendee', 'admin');
 
 -------------------------------------------------------------------------------
 -- Platform
@@ -304,3 +306,42 @@ CREATE TABLE feedback (
   "createdAt"  timestamptz NOT NULL DEFAULT now(),
   UNIQUE ("sessionId", "attendeeId")
 );
+
+-------------------------------------------------------------------------------
+-- Notifications & e-mail authentication runtime tables
+-------------------------------------------------------------------------------
+CREATE TABLE notifications (
+  "id"          varchar PRIMARY KEY,
+  "attendeeId"  varchar NOT NULL REFERENCES attendees("id") ON DELETE CASCADE,
+  "type"        notification_type NOT NULL,
+  "sessionId"   varchar NOT NULL REFERENCES sessions("id") ON DELETE CASCADE,
+  "createdAt"   timestamptz NOT NULL DEFAULT now(),
+  "dismissedAt" timestamptz
+);
+CREATE INDEX notifications_attendee_idx ON notifications ("attendeeId", "createdAt" DESC);
+
+CREATE TABLE magic_links (
+  "hash"      varchar PRIMARY KEY,
+  "kind"      auth_identity_kind NOT NULL,
+  "id"        varchar NOT NULL,
+  "next"      varchar NOT NULL,
+  "expiresAt" bigint NOT NULL,
+  "used"      boolean NOT NULL DEFAULT false
+);
+CREATE INDEX magic_links_expires_idx ON magic_links ("expiresAt");
+
+CREATE TABLE auth_sessions (
+  "hash"      varchar PRIMARY KEY,
+  "kind"      auth_identity_kind NOT NULL,
+  "id"        varchar NOT NULL,
+  "expiresAt" bigint NOT NULL
+);
+CREATE INDEX auth_sessions_expires_idx ON auth_sessions ("expiresAt");
+
+CREATE TABLE auth_mail_admissions (
+  "id"        bigserial PRIMARY KEY,
+  "emailHash" varchar NOT NULL,
+  "createdAt" bigint NOT NULL
+);
+CREATE INDEX auth_mail_admissions_created_idx ON auth_mail_admissions ("createdAt");
+CREATE INDEX auth_mail_admissions_email_idx ON auth_mail_admissions ("emailHash", "createdAt");

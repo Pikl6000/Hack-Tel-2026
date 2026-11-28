@@ -133,6 +133,8 @@ export interface DataAdapter {
   /** Returns false when the announcement does not exist or belongs to another event. */
   deleteAnnouncement(announcementId: string, eventId: string): Promise<boolean>;
 
+  /** Optional demo helper: wipes mutable state and restores seed data (preserving mail admission windows). */
+  reset?(): Promise<void> | void;
 }
 
 /** Authentication credentials are independent of QR/calendar tokens. Only hashes are stored. */
