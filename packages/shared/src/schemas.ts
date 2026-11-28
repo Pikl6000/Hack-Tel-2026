@@ -311,6 +311,7 @@ export const PersonInput = z.object({
 export const RoleInput = z.object({ role: AttendeeRoleSchema });
 
 /* ---------- Program editor (event organizer or platform admin) ---------- */
+/* Uses optionalText / optionalLink defined above. */
 
 export const RoomInput = z.object({
   name: z.string().trim().min(1).max(80),

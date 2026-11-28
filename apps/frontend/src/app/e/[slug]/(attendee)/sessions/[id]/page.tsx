@@ -11,6 +11,7 @@ import { AddToCalendarButton, CheckInButton, FeedbackForm } from "@/components/s
 import { SessionClockRefresh } from "@/components/session-clock-refresh";
 import { SessionTime } from "@/components/session/session-time";
 import { SessionQuestions } from "@/components/session-questions";
+import { SlidesButton, SlidesCard } from "@/components/session/session-materials";
 import { LivePill, TrackBadge, TypeBadge } from "@/components/tf/badges";
 import { HeroArt } from "@/components/tf/hero-art";
 import { initials, trackKey } from "@/components/tf/track";
@@ -91,6 +92,12 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
                   </div>
                 </section>
               )}
+              {s.slidesUrl && (
+                <section className={styles.section}>
+                  <h2>Materials</h2>
+                  <SlidesCard url={s.slidesUrl} />
+                </section>
+              )}
               {live && <SessionQuestions key={`${s.id}:${me?.id ?? ""}`} sessionId={s.id} slug={slug} loggedIn={!!me} isOrganizer={isOrganizer} />}
               {ended && (
                 <section id="feedback" className={`tf-card scroll-mt-24 ${styles.section}`}>
@@ -128,6 +135,7 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
                 {/* Once checked in, RegisterButton already says "Checked in"; avoid a second identical button. */}
                 {live && (s.plenary || status !== "checked_in") && <CheckInButton sessionId={s.id} loggedIn={!!me} checkedIn={status === "checked_in"} primary={(!!status && status !== "waitlist") || s.plenary} />}
                 {ended && <a href="#feedback" className="tf-btn tf-btn--secondary">Rate this session</a>}
+                {ended && <SlidesButton url={s.slidesUrl} />}
                 <AddToCalendarButton sessionId={s.id} />
                 {s.teamsJoinUrl && <><a href={s.teamsJoinUrl} className="tf-btn tf-btn--secondary"><Video aria-hidden />Join on Teams</a><span className="tf-badge tf-badge--teams self-start">Online attendance · Microsoft Teams</span></>}
                 {parallel.length > 0 && <div className="mt-2 space-y-2 border-t border-tf-line pt-4"><h2 className="tf-overline">Also in this slot</h2>{parallel.map((other) => <Link key={other.id} href={`/e/${slug}/sessions/${other.id}`} className="flex min-h-11 items-center gap-2 text-sm hover:underline"><span className="tf-dot" data-track={trackKey(other.trackId)} aria-hidden /><span>{other.title} · {rooms.find((r) => r.id === other.roomId)?.name}</span></Link>)}</div>}

@@ -33,14 +33,16 @@ export function TopBar({ base, eventName, logoUrl, me }: Props) {
     // z-30: above page-level floating UI (e.g. the "Share a photo" FAB), so the open menu is never covered.
     <header className="tf-topbar z-30" data-theme={dark ? "dark" : "light"}>
       <div className="tf-topbar__in">
-        <Link href={base} className="tf-logo" aria-label={`${eventName} home`}>
+        {/* Name comes from the visible event name + hidden " home" (WCAG 2.5.3: the visible text stays part of the name). */}
+        <Link href={base} className="tf-logo">
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logoUrl} alt="" className="tf-logo__mark object-cover" />
           ) : (
-            <span className="tf-logo__mark">{logo}</span>
+            <span className="tf-logo__mark" aria-hidden>{logo}</span>
           )}
           <span>{eventName}</span>
+          <span className="sr-only"> home</span>
         </Link>
         <TopNav base={base} />
         <div className="tf-topbar__actions">
@@ -107,13 +109,14 @@ function SiteMenu({ base, me }: { base: string; me: { name: string; role: string
         <button
           ref={triggerRef}
           type="button"
-          aria-label={`Account: ${me.name}`}
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
           className="flex size-11 items-center justify-center rounded-full"
         >
+          {/* The visible initials start the accessible name ("JH, account: Jana Horváthová"), WCAG 2.5.3. */}
           <span className="tf-avatar tf-avatar--me">{initials(me.name)}</span>
+          <span className="sr-only">, account: {me.name}</span>
         </button>
       ) : (
         <button

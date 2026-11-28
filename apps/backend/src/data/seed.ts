@@ -10,6 +10,7 @@ import type {
   Speaker,
   Track,
 } from "@hacktel/shared";
+import { createSeedPhotos } from "./seed-photos";
 
 /**
  * Demo data: TECH FORWARD, 12 May 2027, ~200 attendees, 30 international
@@ -119,7 +120,16 @@ export function createSeed(): DbState {
     company: string,
     country: string,
     bio: string,
-  ): Speaker => ({ id, eventId: EVENT_ID, name, title, company, country, bio });
+  ): Speaker => ({
+    id,
+    eventId: EVENT_ID,
+    name,
+    title,
+    company,
+    country,
+    bio,
+    photoUrl: `/images/speakers/${id}.svg`,
+  });
 
   const speakers: Speaker[] = [
     sp("sp-1", "Amara Okafor", "Chief AI Officer", "Nordlight Labs", "United Kingdom", "Leads applied AI across 14 product teams. Previously built ML platforms for retail and logistics."),
@@ -162,12 +172,12 @@ export function createSeed(): DbState {
   const sessions: Session[] = [
     s("Registration & coffee", "break", "08:00", "09:00", "r-foyer", { plenary: true, description: "Pick up your badge with the QR code from 'My agenda'." }),
     s("Opening: Why we look forward", "keynote", "09:00", "09:30", "r-main", { plenary: true, speakerIds: ["sp-7"], description: "Welcome, the plan for the day, and what changed since last year." }),
-    s("Keynote: AI agents in the enterprise", "keynote", "09:30", "10:15", "r-main", { plenary: true, trackId: "tr-ai", speakerIds: ["sp-1"], description: "What works, what fails and what it takes to put agents in front of real customers." }),
+    s("Keynote: AI agents in the enterprise", "keynote", "09:30", "10:15", "r-main", { plenary: true, trackId: "tr-ai", speakerIds: ["sp-1"], description: "What works, what fails and what it takes to put agents in front of real customers.", slidesUrl: "/slides/ai-agents-in-the-enterprise.pdf" }),
     s("Coffee break", "break", "10:15", "10:30", "r-foyer", { plenary: true }),
 
-    s("From LLM prototype to production", "talk", "10:30", "11:15", "r-main", { trackId: "tr-ai", speakerIds: ["sp-5", "sp-12"], description: "Evaluation, monitoring and cost control for LLM features that survive contact with users." }),
-    s("Platform engineering developers actually love", "talk", "10:30", "11:15", "r-alpha", { trackId: "tr-cloud", speakerIds: ["sp-2"], description: "Golden paths, paved roads and why your internal platform needs a product manager." }),
-    s("Zero trust in practice", "talk", "10:30", "11:15", "r-beta", { trackId: "tr-sec", speakerIds: ["sp-3"], description: "A field report from three zero-trust rollouts, including the parts that went wrong." }),
+    s("From LLM prototype to production", "talk", "10:30", "11:15", "r-main", { trackId: "tr-ai", speakerIds: ["sp-5", "sp-12"], description: "Evaluation, monitoring and cost control for LLM features that survive contact with users.", slidesUrl: "/slides/llm-prototype-to-production.pdf" }),
+    s("Platform engineering developers actually love", "talk", "10:30", "11:15", "r-alpha", { trackId: "tr-cloud", speakerIds: ["sp-2"], description: "Golden paths, paved roads and why your internal platform needs a product manager.", slidesUrl: "/slides/platform-engineering.pdf" }),
+    s("Zero trust in practice", "talk", "10:30", "11:15", "r-beta", { trackId: "tr-sec", speakerIds: ["sp-3"], description: "A field report from three zero-trust rollouts, including the parts that went wrong.", slidesUrl: "/slides/zero-trust-in-practice.pdf" }),
     s("Workshop: Designing trustworthy AI experiences", "workshop", "10:30", "12:15", "r-lab", { trackId: "tr-product", speakerIds: ["sp-8"], capacity: 24, description: "Hands-on: sketch, prototype and test explanations and controls for an AI feature. Bring a laptop." }),
 
     s("Panel: Sovereign cloud and data in Europe", "panel", "11:30", "12:15", "r-main", { trackId: "tr-cloud", speakerIds: ["sp-2", "sp-10", "sp-4"], description: "Regulation, residency and what it means for your architecture." }),
@@ -288,7 +298,7 @@ export function createSeed(): DbState {
     registrations,
     announcements,
     questions: [],
-    photos: [],
+    photos: createSeedPhotos(EVENT_ID, "a-1", "Petra Šimková"),
     feedback: [],
     // Demo platform admin (documented in README). More come from ADMIN_EMAILS.
     admins: [

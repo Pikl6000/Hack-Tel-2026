@@ -103,7 +103,7 @@
 .tf-session__meta span { display: inline-flex; align-items: center; gap: 5px; }
 .tf-session__meta svg { width: 15px; height: 15px; }
 .tf-session__people { display: flex; align-items: center; gap: var(--space-2); font: 500 13px/18px var(--font-sans); color: var(--text-2); }
-.tf-avatar { width: 28px; height: 28px; border-radius: var(--radius-full); display: inline-flex; align-items: center; justify-content: center; background: var(--surface-sunken); color: var(--text); font: 700 11px/1 var(--font-sans); box-shadow: 0 0 0 2px var(--surface); }
+.tf-avatar { width: 28px; height: 28px; overflow: hidden; border-radius: var(--radius-full); display: inline-flex; align-items: center; justify-content: center; background: var(--surface-sunken); color: var(--text); font: 700 11px/1 var(--font-sans); box-shadow: 0 0 0 2px var(--surface); }
 .tf-avatar + .tf-avatar { margin-left: -6px; }
 .tf-avatar--me { width: 36px; height: 36px; background: var(--accent); color: var(--on-accent); font-size: 13px; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--accent-text); }
 .tf-conflict { display: flex; gap: var(--space-2); align-items: flex-start; padding: 10px 12px; border-radius: var(--radius-md); background: var(--warning-bg); border: 1px solid var(--warning-line); color: var(--warning-text); font: 400 13px/18px var(--font-sans); }
