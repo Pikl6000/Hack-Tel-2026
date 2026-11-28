@@ -123,8 +123,9 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
                 </p>
                 {!s.plenary && <div className={ended ? styles.endedRegister : undefined}><RegisterButton sessionId={s.id} status={status} loggedIn={!!me} slug={slug} full={s.stats.going >= s.stats.capacity} size="lg" /></div>}
                 {s.plenary && <p className="flex items-center gap-2 text-sm text-tf-text-2"><Check className="size-4" aria-hidden />Open to everyone · no registration needed</p>}
-                {!s.plenary && <CapacityBar stats={s.stats} />}
-                {live && <CheckInButton sessionId={s.id} loggedIn={!!me} checkedIn={status === "checked_in"} primary={(!!status && status !== "waitlist") || s.plenary} />}
+                {!s.plenary && !ended && <CapacityBar stats={s.stats} />}
+                {/* Once checked in, RegisterButton already says "Checked in"; avoid a second identical button. */}
+                {live && (s.plenary || status !== "checked_in") && <CheckInButton sessionId={s.id} loggedIn={!!me} checkedIn={status === "checked_in"} primary={(!!status && status !== "waitlist") || s.plenary} />}
                 {ended && <a href="#feedback" className="tf-btn tf-btn--secondary">Rate this session</a>}
                 <AddToCalendarButton sessionId={s.id} />
                 {s.teamsJoinUrl && <><a href={s.teamsJoinUrl} className="tf-btn tf-btn--secondary"><Video aria-hidden />Join on Teams</a><span className="tf-badge tf-badge--teams self-start">Online attendance · Microsoft Teams</span></>}
