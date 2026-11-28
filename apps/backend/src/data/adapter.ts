@@ -1,6 +1,8 @@
 import type {
+  Admin,
   Announcement,
   Attendee,
+  AttendeeRole,
   EventConfig,
   Feedback,
   Photo,
@@ -74,4 +76,16 @@ export interface DataAdapter {
   addFeedback(input: Omit<Feedback, "id" | "createdAt">): Promise<Feedback>;
   listFeedback(sessionId: string): Promise<Feedback[]>;
   listEventFeedback(eventId: string): Promise<Feedback[]>;
+
+  // Platform admin (global accounts, not tied to an event)
+  listAdmins(): Promise<Admin[]>;
+  getAdminByEmail(email: string): Promise<Admin | null>;
+  getAdminByToken(token: string): Promise<Admin | null>;
+  createAdmin(input: Pick<Admin, "email" | "name">): Promise<Admin>;
+  /** Returns false when the admin does not exist. */
+  deleteAdmin(adminId: string): Promise<boolean>;
+  createEvent(input: Omit<EventConfig, "id">): Promise<EventConfig>;
+  updateEvent(eventId: string, patch: Partial<Omit<EventConfig, "id" | "slug">>): Promise<EventConfig | null>;
+  listAttendees(eventId: string): Promise<Attendee[]>;
+  setAttendeeRole(attendeeId: string, role: AttendeeRole): Promise<Attendee | null>;
 }

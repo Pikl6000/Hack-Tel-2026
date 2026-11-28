@@ -17,11 +17,13 @@ function isHeroPage(path: string, base: string) {
 type Props = {
   base: string;
   eventName: string;
+  /** Event logo; falls back to the event's initials. */
+  logoUrl?: string;
   me: { name: string; role: string } | null;
 };
 
 /** Sticky TF top bar: logo slot + event name, desktop nav, ticket + account menu (or Sign in + "More" menu). */
-export function TopBar({ base, eventName, me }: Props) {
+export function TopBar({ base, eventName, logoUrl, me }: Props) {
   const path = usePathname();
   const dark = isHeroPage(path, base);
   const logo = initials(eventName) || "TF";
@@ -32,7 +34,12 @@ export function TopBar({ base, eventName, me }: Props) {
     <header className="tf-topbar z-30" data-theme={dark ? "dark" : "light"}>
       <div className="tf-topbar__in">
         <Link href={base} className="tf-logo" aria-label={`${eventName} home`}>
-          <span className="tf-logo__mark">{logo}</span>
+          {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logoUrl} alt="" className="tf-logo__mark object-cover" />
+          ) : (
+            <span className="tf-logo__mark">{logo}</span>
+          )}
           <span>{eventName}</span>
         </Link>
         <TopNav base={base} />
