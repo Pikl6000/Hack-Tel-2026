@@ -4,11 +4,13 @@ import { logger } from "hono/logger";
 import { HttpError } from "./lib/http";
 import { auth, me } from "./routes/auth";
 import { registrations } from "./routes/registrations";
+import { notifications } from "./routes/notifications";
 import { events } from "./routes/events";
 import { sessions } from "./routes/sessions";
 import { calendar, demo, photos } from "./routes/misc";
 import { admin } from "./routes/admin";
 import { editor } from "./routes/editor";
+import { tiles } from "./routes/tiles";
 
 export const app = new Hono();
 
@@ -28,6 +30,7 @@ app.get("/health", (c) => c.json({ ok: true }));
 const api = new Hono();
 api.route("/auth", auth);
 api.route("/me/registrations", registrations);
+api.route("/me/notifications", notifications);
 api.route("/me", me);
 api.route("/events", events);
 api.route("/events", editor);
@@ -36,6 +39,7 @@ api.route("/photos", photos);
 api.route("/calendar", calendar);
 api.route("/demo", demo);
 api.route("/admin", admin);
+api.route("/tiles", tiles);
 app.route("/api", api);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

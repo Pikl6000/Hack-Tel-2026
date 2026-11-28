@@ -520,6 +520,22 @@ export const SessionInput = z
   })
   .refine(endAfterStart, { message: "End must be after start", path: ["end"] });
 
+/* ---------- Personal notifications ---------- */
+
+export const NotificationTypeSchema = z.enum(["waitlist_promoted"]);
+export type NotificationType = z.infer<typeof NotificationTypeSchema>;
+
+/** A message for one attendee, e.g. "a seat opened up" after a waitlist promotion. */
+export const AttendeeNotificationSchema = z.object({
+  id: z.string(),
+  attendeeId: z.string(),
+  type: NotificationTypeSchema,
+  sessionId: z.string(),
+  createdAt: z.string(),
+  /** Set when the attendee closes it; a dismissed notification is never shown again. */
+  dismissedAt: z.string().optional(),
+});
+export type AttendeeNotification = z.infer<typeof AttendeeNotificationSchema>;
 export const OrganizerCheckInInput = z
   .object({
     ticket: z.string().trim().min(1).max(200).optional(),

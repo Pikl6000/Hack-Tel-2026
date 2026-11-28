@@ -10,6 +10,7 @@ import type {
   Session,
   Speaker,
   Track,
+  AttendeeNotification,
 } from "./schemas";
 
 /** Types shared by backend responses and frontend consumers (the API contract). */
@@ -99,6 +100,12 @@ export type RoomResponse = { room: Room };
 export type TrackResponse = { track: Track };
 export type SpeakerResponse = { speaker: Speaker };
 
+/* ---------- Personal notifications ---------- */
+
+export type NotificationDto = AttendeeNotification & {
+  session: Pick<Session, "id" | "title" | "start" | "end">;
+};
+export type NotificationsResponse = { notifications: NotificationDto[] };
 /* ---------- Organizer check-in ---------- */
 
 export type PublicAttendee = Pick<

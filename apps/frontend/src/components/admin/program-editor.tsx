@@ -200,7 +200,6 @@ export function ProgramEditor({ slug, program }: { slug: string; program: Progra
                                 )}
                                 {track && (
                                   <span className="inline-flex items-center gap-1.5">
-                                    <span aria-hidden>·</span>
                                     <span className="size-2.5 rounded-full" style={{ background: track.color }} aria-hidden />
                                     {track.name}
                                   </span>

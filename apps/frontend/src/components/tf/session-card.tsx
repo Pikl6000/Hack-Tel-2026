@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertTriangle, Clock, MapPin } from "lucide-react";
 import { CapacityBar } from "@/components/capacity-bar";
 import { useT } from "@/components/i18n";
+import { floorName } from "@/lib/i18n";
 import { RegisterButton } from "@/components/register-button";
 import { TimeRange } from "@/components/tz";
 import { cn } from "@/lib/utils";
@@ -45,7 +46,8 @@ export function SessionCard({
   showCapacity?: boolean;
   className?: string;
 }) {
-  const { t } = useT();
+  const tr = useT();
+  const { t } = tr;
   const mine = !!status && status !== "waitlist";
   return (
     <article
@@ -57,7 +59,7 @@ export function SessionCard({
         <TypeBadge type={s.type} />
         {track && <TrackBadge trackId={track.id} name={track.name} />}
         {s.plenary && <span className="tf-badge">{t("card.everyone")}</span>}
-        {mine && !register && <span className="tf-badge tf-badge--mine">★ In my agenda</span>}
+        {mine && !register && <span className="tf-badge tf-badge--mine">{t("common.inMyAgenda")}</span>}
         {status === "waitlist" && !register && <span className="tf-badge tf-badge--wait">{t("card.onWaitlist")}</span>}
       </div>
       <Link href={`/e/${slug}/sessions/${s.id}`} className="tf-session__title hover:underline">
@@ -72,7 +74,7 @@ export function SessionCard({
           <span>
             <MapPin aria-hidden />
             {room.name}
-            {room.floor && ` · ${room.floor}`}
+            {room.floor && ` · ${floorName(tr, room.floor)}`}
           </span>
         )}
       </div>
@@ -96,9 +98,8 @@ export function SessionCard({
       {conflict && (
         <div className="tf-conflict" role="status">
           <AlertTriangle aria-hidden />
-          <span>
-            <strong>{t("card.overlaps", { title: conflict })}</strong> {t("card.overlapsText")}
-          </span>
+          {/* One line is enough on the card; the add toast and My day explain how to resolve it. */}
+          <strong>{t("card.overlaps", { title: conflict })}</strong>
         </div>
       )}
       {register && !s.plenary && (

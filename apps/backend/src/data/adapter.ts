@@ -17,6 +17,7 @@ import type {
 
 import type { SessionStats, SessionWithStats } from "@hacktel/shared";
 export type { SessionStats, SessionWithStats };
+import type { NotificationDto } from "@hacktel/shared";
 
 export type RegisterResult =
   | { ok: true; registration: Registration; conflicts: Session[] }
@@ -29,6 +30,8 @@ export type NewPhoto = {
   sessionId?: string;
   contentType: string;
   data: Buffer;
+  /** Defaults to the real time; routes pass the (demo) clock so new posts sort with seeded ones. */
+  createdAt?: string;
 };
 
 /**
@@ -62,7 +65,7 @@ export interface DataAdapter {
   // Live
   /** Only published ones whose publishAt has come; pinned first. `nowIso` defaults to the real clock. */
   listAnnouncements(eventId: string, nowIso?: string): Promise<Announcement[]>;
-  createAnnouncement(input: Omit<Announcement, "id" | "createdAt">): Promise<Announcement>;
+  createAnnouncement(input: Omit<Announcement, "id" | "createdAt"> & { createdAt?: string }): Promise<Announcement>;
   listQuestions(sessionId: string, attendeeId?: string): Promise<QuestionDto[]>;
   addQuestion(input: Pick<Question, "sessionId" | "text" | "author">): Promise<Question>;
   voteQuestion(sessionId: string, questionId: string, attendeeId: string): Promise<Question | null>;
@@ -104,6 +107,12 @@ export interface DataAdapter {
   updateSession(sessionId: string, input: Omit<Session, "id" | "eventId">): Promise<SessionWithStats | null>;
   /** Also removes the session's registrations, questions and feedback; its photos stay in the event gallery. */
   deleteSession(sessionId: string): Promise<boolean>;
+
+  // Personal notifications (e.g. "a seat opened up" after a waitlist promotion)
+  /** Not yet dismissed and still true (the seat is still theirs), newest first. */
+  listNotifications(attendeeId: string): Promise<NotificationDto[]>;
+  /** Returns false when the notification does not exist or belongs to someone else. */
+  dismissNotification(attendeeId: string, notificationId: string): Promise<boolean>;
   // E-mail authentication; admission and consumption must be atomic.
   reserveAuthMail(emailHash: string, limits: AuthMailLimits): Promise<boolean>;
   storeMagicLink(link: StoredMagicLink, now: number): Promise<void>;

@@ -51,7 +51,7 @@ export function BottomNav({ base }: { base: string }) {
   return (
     <nav
       className="tf-bottomnav tf-bottomnav--auto fixed inset-x-0 bottom-0 z-30 box-content pb-[env(safe-area-inset-bottom)] print:hidden"
-      aria-label="Main"
+      aria-label={t("nav.main")}
     >
       {ITEMS.map(({ key, label, icon: Icon }) => (
         <Link key={key} href={href(base, key)} aria-current={active === key ? "page" : undefined}>

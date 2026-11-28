@@ -91,7 +91,8 @@ export default function VenueMapCanvas({
     });
     mapRef.current = map;
 
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    // Same-origin proxy: OSM blocks browsers that send no Referer (privacy settings, blockers).
+    L.tileLayer("/api/tiles/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map);
@@ -99,7 +100,7 @@ export default function VenueMapCanvas({
     const marker = L.marker([lat, lng], {
       icon: createPinIcon(brandColor),
       title: name,
-      alt: `${name} location pin`,
+      alt: t("map.pin", { name }),
     }).addTo(map);
 
     marker.bindPopup(buildPopupHtml(name, address, primaryNavUrl, openLabel, brandColor), {

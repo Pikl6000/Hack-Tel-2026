@@ -67,7 +67,9 @@ events.post("/:slug/announcements", async (c) => {
   if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
   const body = await parseJson(c, AnnouncementInput);
   assertPublishAt(body.status, body.publishAt);
-  const announcement = await data.createAnnouncement({ eventId: event.id, author: me.name, ...body });
+  // Stamp with the (demo) clock so a post at 10:40 on the event day is the newest one and shows as the banner.
+  const createdAt = getNow(c).now.toISOString();
+  const announcement = await data.createAnnouncement({ eventId: event.id, author: me.name, ...body, createdAt });
   // Phase 3: also post to the Teams channel via a Workflows webhook (TEAMS_WORKFLOW_URL).
   return c.json({ announcement }, 201);
 });
@@ -122,6 +124,7 @@ events.post("/:slug/photos", async (c) => {
     contentType: file.type,
     data: Buffer.from(await file.arrayBuffer()),
     ...meta.data,
+    createdAt: getNow(c).now.toISOString(),
   });
   return c.json({ photo: { ...photo, url: `/api/photos/${photo.id}` } }, 201);
 });
