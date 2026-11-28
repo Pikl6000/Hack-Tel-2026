@@ -17,6 +17,9 @@ export const EventConfigSchema = z.object({
   venue: z.object({
     name: z.string(),
     address: z.string(),
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
+    placeQuery: z.string().optional(),
     mapUrl: z.string().optional(),
     floorPlanUrl: z.string().optional(),
   }),
@@ -250,6 +253,14 @@ const HTTP_URL_OR_PATH = /^(https?:\/\/[^\s]+|\/(?!\/)[^\s]*)$/i;
 const optionalUrl = optionalLink(HTTP_URL, "Use a link starting with https://");
 const optionalImageUrl = optionalLink(HTTP_URL_OR_PATH, "Use a link starting with https:// or a path starting with /");
 
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => v || undefined);
+
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** Event fields an admin can set. id is generated, slug cannot change after creation. */
@@ -261,12 +272,20 @@ const EventFields = z.object({
   start: isoWithOffset,
   end: isoWithOffset,
   timezone: z.string().refine(isTimeZone, "Unknown time zone"),
-  venue: z.object({
-    name: z.string().trim().min(1).max(120),
-    address: z.string().trim().max(300).default(""),
-    mapUrl: optionalUrl,
-    floorPlanUrl: optionalUrl,
-  }),
+  venue: z
+    .object({
+      name: z.string().trim().min(1).max(120),
+      address: z.string().trim().max(300).default(""),
+      lat: z.number().min(-90).max(90).optional(),
+      lng: z.number().min(-180).max(180).optional(),
+      placeQuery: optionalText(200),
+      mapUrl: optionalUrl,
+      floorPlanUrl: optionalUrl,
+    })
+    .refine((v) => (v.lat === undefined) === (v.lng === undefined), {
+      message: "Provide both latitude and longitude",
+      path: ["lat"],
+    }),
   brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a hex colour like #e20074"),
   logoUrl: optionalImageUrl,
   languages: z.array(z.string().trim().min(2).max(5)).min(1),
@@ -290,6 +309,56 @@ export const PersonInput = z.object({
 });
 
 export const RoleInput = z.object({ role: AttendeeRoleSchema });
+
+/* ---------- Program editor (event organizer or platform admin) ---------- */
+/* Uses optionalText / optionalLink defined above. */
+
+export const RoomInput = z.object({
+  name: z.string().trim().min(1).max(80),
+  capacity: z.number().int().positive().max(100000),
+  floor: optionalText(60),
+});
+
+export const TrackInput = z.object({
+  name: z.string().trim().min(1).max(60),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a hex colour like #2563eb"),
+});
+
+export const SpeakerInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  title: z.string().trim().max(120).default(""),
+  company: z.string().trim().max(120).default(""),
+  country: z.string().trim().max(60).default(""),
+  bio: z.string().trim().max(2000).default(""),
+  photoUrl: optionalImageUrl,
+});
+
+/** Full replace of a session's editable fields. Schedule rules are checked by `checkSchedule`. */
+export const SessionInput = z
+  .object({
+    title: z.string().trim().min(1).max(160),
+    description: z.string().trim().max(5000).default(""),
+    type: SessionTypeSchema,
+    start: isoWithOffset,
+    end: isoWithOffset,
+    roomId: z.string().min(1, "Pick a room"),
+    trackId: optionalText(60),
+    speakerIds: z.array(z.string().min(1)).max(20).default([]),
+    /** Empty = the room's capacity. */
+    capacity: z
+      .number()
+      .int()
+      .positive()
+      .nullish()
+      .transform((v) => v ?? undefined),
+    language: z.string().trim().toUpperCase().min(2).max(5).default("EN"),
+    plenary: z.boolean().default(false),
+    teamsJoinUrl: optionalUrl,
+    /** https:// link or a file served by the app, e.g. /slides/talk.pdf. */
+    slidesUrl: optionalImageUrl,
+    recordingUrl: optionalImageUrl,
+  })
+  .refine(endAfterStart, { message: "End must be after start", path: ["end"] });
 
 export const OrganizerCheckInInput = z
   .object({

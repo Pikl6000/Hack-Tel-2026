@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { QrCode, ScanLine, Star } from "lucide-react";
+import { CalendarCog, QrCode, ScanLine, Star } from "lucide-react";
 import { AdminSessionsTable } from "@/components/admin-sessions-table";
 import { AnnouncementForm } from "@/components/announcement-form";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -41,7 +41,11 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
             Event control
           </h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-sm text-tf-text-3 tabular-nums">Live data · updated {formatTime(now.toISOString(), event.timezone)}</span>
+          <Link href={`/e/${slug}/admin/program`} className="tf-btn tf-btn--secondary">
+            <CalendarCog aria-hidden /> Edit program
+          </Link>
           <Link href={`/e/${slug}/admin/scan`} className="tf-btn tf-btn--primary">
             <ScanLine aria-hidden />
             Ticket scanner
@@ -50,7 +54,6 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
             <QrCode aria-hidden />
             Door QR codes
           </Link>
-          <span className="text-sm text-tf-text-3 tabular-nums">Live data · updated {formatTime(now.toISOString(), event.timezone)}</span>
         </div>
       </div>
 

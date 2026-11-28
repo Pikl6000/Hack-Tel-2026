@@ -4,11 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { formatTicketCode, parseTicketCode } from "@hacktel/shared";
-import { createSeed } from "../data/seed";
+import { createSeed } from "../src/data/seed";
 
 let tempDir = "";
-let app: typeof import("../app").app;
-let data: typeof import("../data").data;
+let app: typeof import("../src/app").app;
+let data: typeof import("../src/data").data;
 
 function extractSessionCookie(res: Response): string {
   const setCookies =
@@ -36,8 +36,8 @@ describe("ticket format & check-in routes", () => {
   before(async () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "hacktel-checkin-test-"));
     process.env.DATA_DIR = tempDir;
-    const mod = await import("../app");
-    const dataMod = await import("../data");
+    const mod = await import("../src/app");
+    const dataMod = await import("../src/data");
     app = mod.app;
     data = dataMod.data;
   });

@@ -83,15 +83,14 @@ export function AdminSessionsTable({ slug, sessions, roomNames, feedback }: Prop
   return (
     <>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[880px] border-collapse text-sm tabular-nums">
+        <table className="w-full min-w-[640px] border-collapse text-sm tabular-nums">
           <thead>
             <tr className="text-left text-xs tracking-[0.06em] text-tf-text-3 uppercase">
               <th scope="col" className="py-2 pr-2 pl-6 font-bold">Session</th>
-              <th scope="col" className="p-2 font-bold">Slot</th>
-              <th scope="col" className="p-2 font-bold">Room</th>
-              <th scope="col" className="w-[180px] p-2 font-bold">Fill</th>
+              <th scope="col" className="p-2 font-bold">Slot · Room</th>
+              <th scope="col" className="w-[150px] p-2 font-bold">Fill</th>
               <th scope="col" className="p-2 text-right font-bold">Waitlist</th>
-              <th scope="col" className="p-2 text-right font-bold">Checked in</th>
+              <th scope="col" className="p-2 text-right font-bold whitespace-nowrap">Checked in</th>
               <th scope="col" className="py-2 pr-6 pl-2 text-right font-bold">Feedback</th>
             </tr>
           </thead>
@@ -103,7 +102,7 @@ export function AdminSessionsTable({ slug, sessions, roomNames, feedback }: Prop
               const level = s.stats.going >= s.stats.capacity ? "full" : capacityLevel(s.stats.going, s.stats.capacity);
               return (
                 <tr key={s.id} className="border-t border-tf-line">
-                  <td className="min-w-[260px] py-2.5 pr-2 pl-6">
+                  <td className="min-w-[200px] py-2.5 pr-2 pl-6">
                     <span className="flex items-center gap-2.5">
                       <span aria-hidden className="tf-dot" data-track={trackKey(s.trackId)} />
                       <Link href={`/e/${slug}/sessions/${s.id}`} className="font-semibold text-tf-text hover:text-tf-accent-text hover:underline">
@@ -112,11 +111,12 @@ export function AdminSessionsTable({ slug, sessions, roomNames, feedback }: Prop
                       {s.plenary && <span className="tf-badge tf-badge--type shrink-0">Plenary</span>}
                     </span>
                   </td>
+                  {/* Slot and room share a column so all columns fit the card on a laptop screen. */}
                   <td className="p-2 whitespace-nowrap text-tf-text-2">
                     <TimeRange start={s.start} end={s.end} />
+                    <span className="block text-xs text-tf-text-3">{roomNames[s.roomId] ?? "—"}</span>
                   </td>
-                  <td className="p-2 whitespace-nowrap text-tf-text-2">{roomNames[s.roomId] ?? "—"}</td>
-                  <td className="min-w-[180px] p-2">
+                  <td className="min-w-[130px] p-2">
                     {s.plenary ? (
                       <span className="text-tf-text-3">—</span>
                     ) : (
@@ -131,7 +131,7 @@ export function AdminSessionsTable({ slug, sessions, roomNames, feedback }: Prop
                         >
                           <span className="tf-cap__fill block" style={{ width: `${pct}%` }} />
                         </span>
-                        <span className="tf-cap__status w-[60px] shrink-0 text-xs">
+                        <span className="tf-cap__status w-[52px] shrink-0 text-xs">
                           {s.stats.going}/{s.stats.capacity}
                         </span>
                       </span>
