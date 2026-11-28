@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ChevronDown, MapPin } from "lucide-react";
 import { detectDevicePlatform, getVenueNavigation, type DevicePlatform, type Venue } from "@/lib/venue-maps";
+import { useT } from "@/components/i18n";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -17,6 +18,7 @@ type Props = {
  */
 export function VenueNavActions({ venue, variant = "hero" }: Props) {
   const [platform, setPlatform] = useState<DevicePlatform>("other");
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const [align, setAlign] = useState<"left" | "right">("left");
   const menuRef = useRef<HTMLDivElement>(null);
@@ -72,7 +74,7 @@ export function VenueNavActions({ venue, variant = "hero" }: Props) {
         className={cn("tf-btn tf-btn--primary flex-1 min-[900px]:flex-none", btnHeight)}
       >
         <MapPin aria-hidden />
-        <span>Open in {nav.primary.label}</span>
+        <span>{t("map.openIn", { app: nav.primary.label })}</span>
         <ArrowUpRight aria-hidden />
       </a>
 
@@ -89,7 +91,7 @@ export function VenueNavActions({ venue, variant = "hero" }: Props) {
             }}
             className={cn("tf-btn", isHero ? "tf-btn--ghost" : "tf-btn--quiet", btnHeight)}
           >
-            <span>Open in…</span>
+            <span>{t("map.openInMenu")}</span>
             <ChevronDown className={cn("transition-transform duration-150", open && "rotate-180")} aria-hidden />
           </button>
 

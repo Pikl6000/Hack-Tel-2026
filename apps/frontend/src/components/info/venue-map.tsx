@@ -2,19 +2,25 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
+import { useT } from "@/components/i18n";
 import { detectDevicePlatform, getVenueNavigation, hasCoordinates, type DevicePlatform, type Venue } from "@/lib/venue-maps";
 
 const VenueMapCanvas = dynamic(() => import("./venue-map-canvas"), {
   ssr: false,
-  loading: () => (
+  loading: () => <MapLoading />,
+});
+
+function MapLoading() {
+  const { t } = useT();
+  return (
     <div
       className="flex h-[240px] w-full items-center justify-center bg-tf-surface-2 text-sm text-tf-text-3 min-[900px]:h-[280px]"
-      aria-label="Loading map"
+      aria-label={t("map.loading")}
     >
-      Loading map…
+      {t("map.loading")}…
     </div>
-  ),
-});
+  );
+}
 
 type Props = {
   venue: Venue;
