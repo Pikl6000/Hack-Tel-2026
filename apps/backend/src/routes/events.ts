@@ -41,6 +41,7 @@ events.get("/:slug/announcements", async (c) => {
 events.post("/:slug/announcements", async (c) => {
   const me = await requireOrganizer(c);
   const event = await eventOr404(c.req.param("slug"));
+  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
   const body = await parseJson(c, AnnouncementInput);
   const announcement = await data.createAnnouncement({ eventId: event.id, author: me.name, ...body });
   // Phase 3: also post to the Teams channel via a Workflows webhook (TEAMS_WORKFLOW_URL).

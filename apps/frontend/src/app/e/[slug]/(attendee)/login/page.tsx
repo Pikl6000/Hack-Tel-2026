@@ -46,7 +46,7 @@ export default async function LoginPage({
       >
         <div className="flex w-full max-w-[420px] flex-1 flex-col min-[900px]:flex-none">
           <h2 className="mb-4 hidden text-[28px] leading-[34px] font-extrabold tracking-[-0.02em] min-[900px]:block">Sign in</h2>
-          <LoginForm next={next} />
+          <LoginForm next={next} slug={slug} />
         </div>
       </section>
     </div>

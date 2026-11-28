@@ -2,9 +2,9 @@ import { Hono } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { LoginInput } from "@hacktel/shared";
 import { data } from "../data";
-import { HttpError, SESSION_COOKIE, currentAttendee, parseJson, toMe } from "../lib/http";
+import { HttpError, SESSION_COOKIE, currentAttendee, eventOr404, parseJson, toMe } from "../lib/http";
 
-const INTERNAL_DOMAIN = "techforward.example";
+export const INTERNAL_DOMAIN = "techforward.example";
 
 export const auth = new Hono();
 
@@ -14,8 +14,9 @@ export const auth = new Hono();
  * Real version: e-mail a one-time link; internal staff use Entra ID.
  */
 auth.post("/login", async (c) => {
-  const { email, name, country } = await parseJson(c, LoginInput);
-  const [event] = await data.listEvents();
+  const { email, name, country, eventSlug } = await parseJson(c, LoginInput);
+  const event = eventSlug ? await eventOr404(eventSlug) : (await data.listEvents())[0];
+  if (!event) throw new HttpError(404, "Event not found");
   let attendee = await data.getAttendeeByEmail(event.id, email);
   if (!attendee) {
     if (!name) throw new HttpError(404, "Unknown e-mail — add your name to register", { needsName: true });

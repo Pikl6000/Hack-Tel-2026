@@ -47,6 +47,7 @@ Demo accounts, all signed in with no password on the Sign in page:
 - `jana@techforward.example`: attendee
 - `alex@guest.example`: international guest
 - `petra@techforward.example`: organizer
+- `admin@techforward.example`: platform admin, signs in at `/admin` (not the event Sign in page)
 
 The event is on 12 May 2027, so use the **demo clock** (Home / Now) to test anything time-based. API tests: `curl -i localhost:4000/api/...`. For signed-in calls, log in with `curl -c jar -H 'content-type: application/json' -d '{"email":"…"}' localhost:4000/api/auth/login` and then pass `-b jar`.
 
