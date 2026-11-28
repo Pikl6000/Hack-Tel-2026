@@ -85,6 +85,10 @@ function driveSource(folderId: string): PhotoSource {
   return {
     provider: "google_drive",
     async list() {
+      // A private folder is not an error for files.list (it just returns nothing), so check
+      // the folder itself first: without "Anyone with the link" Drive answers 404 here.
+      const folder = (await (await call(`${api}/files/${encodeURIComponent(folderId)}?fields=mimeType&supportsAllDrives=true&key=${key}`)).json()) as { mimeType?: string };
+      if (folder.mimeType !== "application/vnd.google-apps.folder") throw new HttpError(422, "The link is not a Google Drive folder");
       const files: SourceFile[] = [];
       let pageToken = "";
       do {

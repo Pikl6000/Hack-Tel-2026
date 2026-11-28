@@ -68,6 +68,11 @@ describe("NO PHOTO sticker check", () => {
       rq.on("end", async () => {
         res.setHeader("content-type", "application/json");
         const url = new URL(rq.url!, "http://x");
+        if (url.pathname.startsWith("/drive/files/") && !url.searchParams.has("alt")) {
+          // Folder metadata: only the shared test folder exists.
+          if (!url.pathname.endsWith("/FOLDER_123456789")) return void res.writeHead(404).end("{}");
+          return void res.end(JSON.stringify({ mimeType: "application/vnd.google-apps.folder" }));
+        }
         if (url.pathname === "/drive/files") {
           if (!url.searchParams.get("q")?.includes("'FOLDER_123456789'")) return void res.writeHead(404).end("{}");
           return void res.end(JSON.stringify({ files: [{ id: "d1", name: "d1.jpg", mimeType: "image/jpeg", size: "20" }, { id: "d2", name: "d2.jpg", mimeType: "image/jpeg", size: "20" }] }));
