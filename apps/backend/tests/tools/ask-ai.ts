@@ -1,7 +1,7 @@
 /**
  * Ask the AI assistant from the terminal, without the UI (dev only):
  *   npm run ai:ask -w @hacktel/backend -- "What's on now?" "Kde je Room Beta?"
- * Reads AI_* from the root .env (docker compose) or apps/backend/.env.
+ * Reads AI_* from the root .env (the same file docker compose uses).
  * Runs the real POST /api/chat in-process as jana@techforward.example.
  * Env: ASK_AT = demo clock (default 12 May 2027 10:40), ASK_EMAIL = attendee,
  *      DATABASE_URL = Postgres with pgvector (default: dev compose on localhost:5433).
