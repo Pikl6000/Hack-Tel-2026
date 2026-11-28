@@ -4,3 +4,4 @@ export * from "./time";
 export * from "./agenda";
 export * from "./schedule";
 export * from "./ticket";
+export * from "./chat";
