@@ -5,6 +5,7 @@
 /* Layered so Tailwind utilities (hidden, pt-*, min-h-* …) can override tf-* classes. */
 @import "../styles/tf-tokens.css" layer(base);
 @import "../styles/tf-components.css" layer(components);
+@import "leaflet/dist/leaflet.css";
 
 @custom-variant dark (&:is(.dark *));
 
