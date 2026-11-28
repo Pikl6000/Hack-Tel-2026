@@ -1,7 +1,7 @@
 # Database documentation
 
 Data model of the Beyond the Agenda event portal (Hack-Tel-2026).
-Status: **v5, 2026-11-28** (all open questions resolved). Schema file: [`schema.dbml`](schema.dbml). User stories: [`DESIGN.md`](DESIGN.md).
+Status: **v7, 2026-11-28**. Schema file: [`schema.dbml`](schema.dbml). User stories: [`DESIGN.md`](DESIGN.md).
 
 ## 1. Storage
 
@@ -42,6 +42,7 @@ events ─┬─ tracks
         ├─ attendees                            └─ feedback
         ├─ announcements
         ├─ photo_imports ── photos ── (optional) session
+        ├─ photo_markers ── (matched by) photos
         └─ materials ───────────────── (optional) session
 ```
 
@@ -61,6 +62,7 @@ events ─┬─ tracks
 | announcements | `AnnouncementSchema` | E | P-21, O-18 |
 | questions / question_votes | `QuestionSchema` / `StoredQuestion` | E | P-22, O-20 |
 | photo_imports | – | N | O-23 |
+| photo_markers | – | N | O-22a, O-22d |
 | photos | `PhotoSchema` | E + N fields | P-26, P-26b, O-22, O-22a, O-22b, O-22c, O-23 |
 | materials | – | N | P-20a, P-26, P-26a, P-31, O-24, O-24a, X-03 |
 | feedback | `FeedbackSchema` | E | P-30, O-26 |
@@ -110,6 +112,7 @@ Thematic tracks with a colour for the agenda. Fields: `id`, `eventId`, `name`, `
 
 ### 3.4 floors 
 One map layer per floor (P-16, O-07). **Decided 2026-11-28.** Fields: `id`, `eventId`, `name`, `level` (unique per event), `planImageUrl` (**real floor plan image** in the Docker volume), `planWidth`, `planHeight` (image size in px = map bounds). Rendered with Leaflet: `L.CRS.Simple` + `L.imageOverlay(planImageUrl, [[0,0],[planHeight,planWidth]])`.
+Demo data: four real open-access plans of the National Technical Library in Prague (floors 1-4, 1200 x 1200 px, `db/seed/files/floorplans/ntk-<level>.svg`), with the 6 TECH FORWARD rooms and 28 POIs traced on them. Sources and licences: `db/seed/files/ATTRIBUTION.md`. The event venue in the seed stays the fictional "Danube Hall, Bratislava" (Q26, decided 2026-11-28); the plans are illustrative only.
 
 ### 3.5 rooms (E + N/P)
 Bookable spaces where sessions happen (O-04). Admin CRUD.
@@ -177,7 +180,6 @@ Agenda items: talks, workshops, breaks, etc. Admin CRUD.
 | teamsJoinUrl | string | optional | |
 | slidesUrl | string | optional, legacy | external link; uploaded files are in `materials` |
 | recordingUrl | string | optional, legacy | video is out of scope |
-| **summary** (N) | text | optional | published AI summary for the archive (P-26a) |
 | **bookingRequired** (N) | boolean | default false | seats must be booked (limited workshop). Only then does a registration take a seat and can go to the waitlist (R2) |
 
 ### 3.9 session_speakers (E as array)
@@ -235,6 +237,20 @@ One run of "import photos from a folder link" (O-23). The admin pastes a folder 
 | startedBy | string | organizer / admin id |
 | startedAt, finishedAt | timestamp | |
 
+### 3.14a photo_markers (N)
+Reference images of the "do not photograph" marker (O-22d, **decided 2026-11-28**). The organizer uploads a photo of the event's sticker from the frontend (today: a magenta "NO PHOTO" sticker with a crossed-out camera icon); the classifier compares every new photo with the event's **active** markers (R6). Several markers per event are allowed (e.g. the sticker from the front and at an angle, or a second sticker design). The image is a file in the Docker volume (`photo-markers/<eventId>/<id>.<ext>`), only metadata is in the DB.
+
+| Field | Type | Meaning |
+|---|---|---|
+| id | string | PK |
+| eventId | FK → events | |
+| label | string (≤ 100) | e.g. "NO PHOTO sticker" |
+| storageKey | string | reference image in the volume |
+| contentType, sizeBytes | string, int | image/jpeg or image/png, ≤ 10 MB like photos |
+| active | boolean, default true | only active markers are used; deactivate instead of delete while photos still point to it |
+| uploadedBy | string | organizer / admin id |
+| createdAt | timestamp | |
+
 ### 3.15 photos (E + N)
 The event gallery (O-22, P-26). The file is a **copy in the Docker volume**, and the database keeps only metadata.
 
@@ -253,7 +269,8 @@ The event gallery (O-22, P-26). The file is a **copy in the Docker volume**, and
 | **storageKey** (N) | string | optional | key of the stored copy; null once the file is deleted |
 | **fileDeletedAt** (N) | timestamp | optional | |
 | **status** (N) | `photo_status` | default `published` | see R6 / R7 |
-| **markerDetected**, **markerConfidence** (N) | boolean, 0..1 | optional | result of the "do not photograph" classifier (O-22a) |
+| **markerDetected**, **markerConfidence** (N) | boolean, 0..1 | optional | result of the "do not photograph" classifier (O-22a). The marker is a magenta "NO PHOTO" sticker with a crossed-out camera icon, worn on clothing. |
+| **markerId** (N) | FK → photo_markers | optional | which reference marker matched (set together with `markerDetected = true`) |
 | **reviewedBy**, **reviewedAt** (N) | string, timestamp | optional | admin decision (O-22b) |
 
 ### 3.16 materials (N)
@@ -271,9 +288,7 @@ Presentations and other files attached to an event, optionally to a session (O-2
 | storageKey | string | required | key of the original file in file storage |
 | uploaderId | string | required | organizer / admin id |
 | createdAt | timestamp | | |
-| extractedText | text | optional | **cache**: text the AI extracted from the PDF / PPTX the first time it was needed (X-03, P-31) |
-| summary | text | optional | AI summary, editable by the admin (O-24a) |
-| summaryStatus | `summary_status` | default `none` | `none` → `generating` → `draft` → `published` (or `failed`) |
+| extractedText | text | optional | **cache**: text the AI extracted from the PDF / PPTX the first time it was needed (X-03, P-31). Summaries themselves are not stored (R14). |
 
 ### 3.17 feedback (E)
 Ratings (P-30, O-26). `id`, `sessionId`, `attendeeId`, `rating` (1–5), `comment` (≤ 1000), `createdAt`. One per attendee per session: a new rating replaces the old one.
@@ -291,7 +306,6 @@ Ratings (P-30, O-26). `id`, `sessionId`, `attendeeId`, `rating` (1–5), `commen
 | photo_source | upload, sharepoint, google_drive, local | N |
 | import_status | running, done, failed | N |
 | material_kind | slides, document, other | N |
-| summary_status | none, generating, draft, published, failed | N |
 | map_feature_kind | room, poi | N |
 | poi_kind | entrance, toilet, canteen, cloakroom, info_desk, elevator, stairs, other | N |
 | room status (computed) | idle, scheduled, live | not stored |
@@ -305,22 +319,22 @@ Ratings (P-30, O-26). `id`, `sessionId`, `attendeeId`, `rating` (1–5), `commen
 | R3 | **Room live status:** `live` if a session in the room runs now; else `scheduled` if the room has sessions in the event that are not running now; else `idle`. | computed | P-17a |
 | R4 | **Occupancy.** Before a session starts: `going` count / capacity. While it runs: `checked_in` count / capacity. | `withStats()` (exists) | P-17b |
 | R5 | **QR room entry** sets the registration to `checked_in` and fills `checkedInAt`. A walk-in without a registration gets a new row. | `checkIn()` (exists) | P-24a |
-| R6 | **Photo import and review.** Admin pastes a folder link (SharePoint / Google Drive) → photo_imports row → each photo is copied to file storage as `pending_check` → the classifier checks for the "do not photograph" marker → `published` (no marker) or `flagged`. Flagged photos stay hidden until the admin chooses **keep** (→ `published`) or **delete** (→ `discarded`, file deleted). Manual uploads follow the same check. No blurring. | import + review endpoints | O-22, O-22a, O-22b, O-23 |
+| R6 | **Photo import and review.** Admin pastes a folder link (SharePoint / Google Drive) → photo_imports row → each photo is copied to file storage as `pending_check` → the classifier compares the photo with the event's active `photo_markers` reference images → `published` (no marker) or `flagged`. Flagged photos stay hidden until the admin chooses **keep** (→ `published`) or **delete** (→ `discarded`, file deleted). Manual uploads follow the same check. No blurring. | import + review endpoints | O-22, O-22a, O-22b, O-23 |
 | R7 | **Photo retention.** Photos are public while `status = published` and `now < event.end + photoRetentionDays`. After that a cleanup job deletes the files, sets `storageKey = null`, `fileDeletedAt`, `status = expired`. The gallery shows "available until <date>" before that. | gallery query + cleanup job | O-22c, P-26b |
 | R8 | **Event check-in** works only when `event.checkInEnabled`. The backend generates a unique one-time `checkInCode` per attendee, shown as a QR in the participant app. An organizer scans it in the organizer part of the app; the backend sets `checkedInAt` and rejects a code that was already used. | backend + organizer scanner page | P-24, O-21 |
 | R9 | **Archive mode** applies when `status = archived` or `now > event.end`. Archive content: photos imported from a folder link (Google Drive for the demo), presentations uploaded manually. | computed | O-27, P-26 |
 | R10 | **Visibility.** `draft` events and templates are visible only to admins. | events API | O-03, O-10, O-12 |
-| R11 | **Duplication (decided 2026-11-28)** copies the whole event **structure** so the admin only has to edit it afterwards: event settings and branding, practical info, tracks, floors, map features, rooms, speakers and sessions (with their speaker and track links remapped to the new ids). The admin enters the new start date and every session shifts by the same offset (same times of day). **Not copied** (participant and archive data): attendees, registrations, photos, photo imports, materials, feedback, questions, announcements. The new event starts as `draft` with `sourceEventId` set. | to be added | O-10 |
+| R11 | **Duplication (decided 2026-11-28)** copies the whole event **structure** so the admin only has to edit it afterwards: event settings and branding, practical info, tracks, floors, map features, photo markers, rooms, speakers and sessions (with their speaker and track links remapped to the new ids). The admin enters the new start date and every session shifts by the same offset (same times of day). **Not copied** (participant and archive data): attendees, registrations, photos, photo imports, materials, feedback, questions, announcements. The new event starts as `draft` with `sourceEventId` set. | to be added | O-10 |
 | R12 | **Uniqueness:** one attendee per email per event; one feedback per attendee per session; one photo per provider file id per event. | adapter / unique indexes | P-06, P-30, O-23 |
 | R13 | **Permissions.** Admins: create events, add organizers, everything. Organizers: create / update / delete content of **their** event (rooms, sessions, speakers, tracks, announcements, photos, imports, materials), moderate Q&A, see feedback, scan check-in codes. | `requireAdmin` / `requireOrganizer` (exist) | O-01–O-27 |
-| R14 | **Summaries on request.** When a summary is requested, the AI loads the original PDF / PPTX from file storage, extracts the text (stored in `extractedText` as a cache), writes the summary as `draft`, and the admin publishes it. A published summary of a session's material is copied to `sessions.summary`. | AI service | O-24a, P-26a |
+| R14 | **Summaries are not stored (decided 2026-11-28).** When a participant asks for a summary, the AI loads the original PDF / PPTX from file storage, extracts the text (kept in `materials.extractedText` as a cache so the file is parsed only once and the chat can search slide content) and writes the summary directly in its chat reply. | AI service | O-24a, P-26a, P-31 |
 
 ## 6. AI chat data access
 Decision 2026-11-28: **no chat history is stored.** The chat is stateless, and the backend builds its context for each question from the database:
 
 - event (overview, practical info, wifi, venue), tracks, rooms with live status and floor, map features (POIs),
 - sessions with speakers and occupancy, announcements,
-- materials: `description`, `extractedText`, published `summary`; sessions: `summary`.
+- materials: `description` and `extractedText` (slide text); session summaries are generated on the fly from it, not stored.
 
 **Recommendations (P-20a), decided 2026-11-28:** no stored interests. The AI takes the titles, descriptions and topics of **current and upcoming** sessions and their material descriptions, and answers in a friendly way: "if you're into X, go to session Y in room Z". If the user's message already mentions an interest, it is taken into account.
 
@@ -352,3 +366,5 @@ _No open questions right now (2026-11-28)._ New ones go here, at the top.
 | 2026-11-28 | v4: Q20 organizers separate from admins again (admins add organizers per event, as in the code); Q21 `sessions.bookingRequired`; Q22 demo data later; Q23 backend-generated check-in code + organizer scanner; Q24 new events draft, photos 14 days; Q25 images in the volume; Q18 Google Drive for the demo. |
 | 2026-11-28 | Map draft: real floor plan images; `points_of_interest` and `rooms.floorId` / `rooms.shape` replaced by one `map_features` table (GeoJSON in image pixels); positions via demo data, editor later. |
 | 2026-11-28 | v5: Q3 resolved: map_features with kinds room / poi only, GeoJSON in image pixels. No open questions left. |
+| 2026-11-28 | v6: AI summaries are no longer stored (removed `sessions.summary`, `materials.summary`, `materials.summaryStatus`, enum `summary_status`); the AI writes them in the chat reply, `extractedText` stays as a cache (R14). |
+| 2026-11-28 | v7 (demo data): real floor plans (NTK Prague, floors 1-4) replace the placeholders, rooms and POIs traced in pixels; photo gallery with 10 CC0 conference photos (published) and 4 team photos with the "NO PHOTO" sticker (flagged, in the review queue); marker described as a magenta "NO PHOTO" sticker. New table `photo_markers` + `photos.markerId`: the organizer uploads the marker's reference photo from the frontend (O-22d). Q26 resolved the same day: the seeded venue stays "Danube Hall, Bratislava"; the NTK plans are illustrative only. |

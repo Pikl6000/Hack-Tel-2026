@@ -42,7 +42,7 @@ Format: As a **<role>**, I want **<goal>** so that **<benefit>**.
 | P-04 | As a participant, I want parallel sessions shown side by side (or grouped by time slot) so that I can choose between them. | Sessions in the same time slot are visually grouped; conflicts are obvious. | M |
 | P-05 | As a participant, I want to open a session detail (description, speaker, room, time) so that I can decide whether to attend. | Session page shows description, speaker(s), room, time. | M |
 | P-06 | As a participant, I want to **pseudo-register** via the event-specific URL with my **name and email** so that organizers know I'm coming and can email me later. | Opening the event URL shows a short form (name, email); creates a participant + registration for that event; no password; participant is remembered in the browser (cookie / local storage). | M |
-| P-06a | As a participant, I want to wear a **physical "do not photograph me" marker** (e.g. red lanyard / badge sticker) so that photos of me are not published in the event archive. | Physical only: no flag in registration or in the database; markers handed out at the venue; uploaded photos are checked for the marker (O-22a). | S |
+| P-06a | As a participant, I want to wear a **physical "do not photograph me" marker** (a magenta "NO PHOTO" badge sticker with a crossed-out camera icon, worn on clothing) so that photos of me are not published in the event archive. | Physical only: no flag in registration or in the database; markers handed out at the venue; uploaded photos are checked for the marker (O-22a). | S |
 | P-07 | As a participant, I want to sign up for a breakout session with limited capacity so that I get a seat. | Shows remaining seats; blocks sign-up when full; optional waitlist †. | S |
 | P-08 | As a participant, I want to build **my personal agenda** (bookmark sessions) so that I only see what I plan to attend. | Bookmark toggle on sessions; "My agenda" view; bookmarks stored on my participant record. | M |
 | P-09 | As a participant, I want to be warned when bookmarked sessions overlap so that I avoid conflicts. | Overlapping bookmarks are highlighted. | C |
@@ -120,6 +120,7 @@ Format: As a **<role>**, I want **<goal>** so that **<benefit>**.
 | O-22a | As an organizer, I want uploaded photos to be **automatically checked for people marked "do not photograph"** so that I don't publish them by mistake. | On upload, each photo is analysed; photos with detected markers are flagged and held back from the public gallery. Visible marker detection (approach (a), chosen). | S |
 | O-22b | As an organizer, I want photos where the marker was detected to go to a **review queue** where I **keep or discard** them so that the archive respects people's wishes. | Flagged photos are hidden until reviewed; actions: keep (publish) or discard (delete). No blurring. | S |
 | O-22c | As an organizer, I want to set **how long photos stay published** (retention period per event) so that they automatically disappear from the gallery afterwards. | Per-event setting (e.g. 30 days after the event †); after it expires, photos are hidden/removed from the gallery automatically. | S |
+| O-22d | As an organizer, I want to **upload a photo of the "do not photograph" marker** (the sticker used at my event) so that the automatic check looks for exactly that marker. | Upload one or more reference images per event from the organizer UI; deactivate / replace them; the check (O-22a) compares photos with the active ones; flagged photos show which marker matched. | S |
 | O-23 | As an organizer, I want to **link a SharePoint / OneDrive folder** so that the gallery loads automatically. | Paste folder share link → photos fetched via Graph. **Parked**, see PROJECT_NOTES.md. | C |
 | O-24 | As an organizer, I want to attach presentations (PDF/PPTX) to **a specific event** (optionally to a session within it) so that participants can download them. | File upload per event, optional link to a session. | M |
 | O-24a | As an organizer, I want a **session summary generated automatically** when I upload slides so that the archive is richer without extra work. | AI summary created on upload; organizer can review / edit before publishing. | S |
@@ -144,16 +145,16 @@ Format: As a **<role>**, I want **<goal>** so that **<benefit>**.
 ### Idea: "do not photograph" check on photo upload (2026-11-28)
 Participants who opt out of photos wear a **physical marker only** (no flag stored in registration), and uploaded photos are checked before they go into the archive (P-06a, O-22a, O-22b). Two possible approaches:
 
-- **(a) Visible marker detection: CHOSEN (decided 2026-11-28).** Opted-out people wear a visible marker (e.g. red lanyard or badge sticker). An object-detection / vision model finds the marker in the photo and flags the photo for review (keep or discard, no blurring). No biometric data, GDPR-friendly, feasible within the hackathon.
+- **(a) Visible marker detection: CHOSEN (decided 2026-11-28).** Opted-out people wear a visible marker (a magenta "NO PHOTO" badge sticker with a crossed-out camera icon, worn on clothing). The organizer uploads a reference photo of the marker from the frontend (O-22d), and an object-detection / vision model finds that marker in the photo and flags the photo for review (keep or discard, no blurring). No biometric data, GDPR-friendly, feasible within the hackathon.
 - **(b) Face matching: REJECTED.** Compare faces in photos with reference photos of opted-out attendees. This is **biometric data under GDPR Art. 9** and needs explicit consent plus secure storage, so it is riskier and will not be built.
 
-Priority: **Should** (P-06a, O-22a, O-22b).
+Priority: **Should** (P-06a, O-22a, O-22b, O-22d).
 
 ### Decisions (2026-11-28)
 - **Participant access:** pseudo-registration via an event-specific URL with a basic account (name + email). No real authentication in the hackathon; emails are stored so they can be used later.
 - **AI chat is a Must** for the demo (participant Q&A + navigation, organizer event creation). It has access to **all event information** (incl. slide content and AI session summaries), must answer any question about the event, answers with rich info cards (session, room, map), and recommends sessions.
 - **Map:** multi-layer (one layer per floor) with interactive rooms showing their live status. Details to be discussed later.
-- **"Do not photograph":** physical marker only (no registration flag); detect the visible marker (lanyard / sticker) on uploaded photos; face matching rejected (GDPR Art. 9 biometric data).
+- **"Do not photograph":** physical marker only (no registration flag); detect the visible "NO PHOTO" sticker on uploaded photos; face matching rejected (GDPR Art. 9 biometric data).
 - **Language:** English only for now; no translation / language switching (UI and content).
 - **Rooms:** a room cannot be double-booked (hard validation).
 - **Branding:** per-event logo + primary and secondary colour.

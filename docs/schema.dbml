@@ -97,14 +97,6 @@ Enum material_kind {         // [new] O-24
   other
 }
 
-Enum summary_status {        // [new] O-24a
-  none
-  generating
-  draft                      // AI wrote it, organizer has not approved yet
-  published
-  failed
-}
-
 //////////////////////////////////////////////////////////////
 // Platform
 //////////////////////////////////////////////////////////////
@@ -242,7 +234,6 @@ Table sessions {             // [existing]
   recordingUrl varchar [note: 'out of scope (video removed), kept for compatibility']
 
   // [new]
-  summary text [note: 'AI summary of the session (P-26a), copied from its approved slide material']
   bookingRequired boolean [not null, default: false, note: 'only then a registration takes a seat / can be waitlisted (P-07); otherwise it is a bookmark']
 
   Indexes {
@@ -362,6 +353,7 @@ Table photos {               // [existing] O-22, P-26
   status photo_status [not null, default: 'published', note: 'existing photos = published']
   markerDetected boolean [note: 'result of "do not photograph" marker check (O-22a)']
   markerConfidence decimal [note: '0..1 from the vision model']
+  markerId varchar [ref: > photo_markers.id, note: 'which reference marker matched (O-22d)']
   reviewedBy varchar [note: 'organizer/admin who kept/deleted it (O-22b)']
   reviewedAt timestamptz
 
@@ -370,6 +362,19 @@ Table photos {               // [existing] O-22, P-26
     (eventId, externalId) [unique]
   }
   Note: 'Public gallery = status published AND now < event.end + photoRetentionDays. Discarded / expired = file deleted, row kept for audit.'
+}
+
+Table photo_markers {        // [new] reference images of the "do not photograph" marker (O-22d)
+  id varchar [pk]
+  eventId varchar [not null, ref: > events.id]
+  label varchar [not null, note: 'e.g. "NO PHOTO sticker"']
+  storageKey varchar [not null, note: 'reference image in the file volume (photo-markers/<eventId>/<id>.<ext>)']
+  contentType varchar [not null]
+  sizeBytes int [not null]
+  active boolean [not null, default: true, note: 'only active markers are used by the classifier']
+  uploadedBy varchar [not null, note: 'organizer/admin id']
+  createdAt timestamptz [not null]
+  Note: 'Uploaded by the organizer from the frontend; the classifier compares each new photo with the event\'s active markers. Copied on event duplication.'
 }
 
 Table photo_imports {        // [new] one photo import run from an external folder (O-23)
@@ -400,9 +405,7 @@ Table materials {            // [new] presentations & files (O-24, O-24a, P-26, 
   sizeBytes int [not null]
   uploaderId varchar [not null]
   createdAt timestamptz [not null]
-  extractedText text [note: 'cache: plain text the AI extracted from the PDF/PPTX the first time it was needed (X-03, P-31)']
-  summary text [note: 'AI summary, generated on request (O-24a), editable by admin']
-  summaryStatus summary_status [not null, default: 'none']
+  extractedText text [note: 'cache: plain text the AI extracted from the PDF/PPTX the first time it was needed (X-03, P-31). AI summaries are NOT stored: generated in the chat reply on request (decided 2026-11-28)']
 
   Indexes {
     (eventId, sessionId)
