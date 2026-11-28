@@ -1,7 +1,7 @@
 import { Hono } from "hono";
-import { FeedbackInput } from "@hacktel/shared";
+import { FeedbackInput, type FeedbackSummary, type RatingDistribution } from "@hacktel/shared";
 import { data } from "../data";
-import { HttpError, parseJson, publicBaseUrl, requireAttendee } from "../lib/http";
+import { HttpError, currentAttendee, parseJson, publicBaseUrl, requireAttendee } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
 
 export const sessions = new Hono();
@@ -23,9 +23,29 @@ sessions.post("/:id/checkin", async (c) => {
 });
 
 sessions.get("/:id/feedback", async (c) => {
-  const list = await data.listFeedback(c.req.param("id"));
+  const session = await sessionOr404(c.req.param("id"));
+  const list = await data.listFeedback(session.id);
   const average = list.length ? list.reduce((s, f) => s + f.rating, 0) / list.length : null;
-  return c.json({ count: list.length, average });
+  const me = await currentAttendee(c);
+  if (me?.role !== "organizer" || me.eventId !== session.eventId) {
+    return c.json({ count: list.length, average } satisfies FeedbackSummary);
+  }
+  const distribution: RatingDistribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  for (const f of list) {
+    if (f.rating >= 1 && f.rating <= 5) {
+      distribution[f.rating as 1 | 2 | 3 | 4 | 5] += 1;
+    }
+  }
+  const comments = list
+    .filter((f): f is typeof f & { comment: string } => Boolean(f.comment?.trim()))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((f) => ({
+      id: f.id,
+      rating: f.rating,
+      comment: f.comment.trim(),
+      createdAt: f.createdAt,
+    }));
+  return c.json({ count: list.length, average, distribution, comments } satisfies FeedbackSummary);
 });
 
 sessions.post("/:id/feedback", async (c) => {
