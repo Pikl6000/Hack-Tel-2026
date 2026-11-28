@@ -62,7 +62,7 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
               <div><dt>Time</dt><dd><SessionTime start={s.start} end={s.end} /></dd></div>
               <div><dt>Room</dt><dd className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{room?.name ?? "[ROOM]"}</dd><dd><span className="text-xs font-normal text-tf-text-2">{room?.floor ?? "[FLOOR]"}</span></dd></div>
               <div><dt>Language</dt><dd>{({ EN: "English", SK: "Slovak", DE: "German" } as Record<string, string>)[s.language] ?? s.language}</dd></div>
-              {!s.plenary && <div><dt>Seats</dt><dd><CapacityBar stats={s.stats} /></dd></div>}
+              {!s.plenary && !ended && <div><dt>Seats</dt><dd><CapacityBar stats={s.stats} /></dd></div>}
             </dl>
           </div>
         </div>
@@ -128,10 +128,12 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
                 <p className={live ? "text-sm font-bold text-tf-accent-text" : "text-sm font-semibold text-tf-text-2"}>
                   {live ? <>Live now · ends <Time iso={s.end} /></> : ended ? <>Session ended at <Time iso={s.end} /></> : <>Starts at <Time iso={s.start} /></>}
                 </p>
-                {!s.plenary && <div className={ended ? styles.endedRegister : undefined}><RegisterButton sessionId={s.id} status={status} loggedIn={!!me} slug={slug} full={s.stats.going >= s.stats.capacity} size="lg" /></div>}
+                {/* After the end only show the attendee's own status; "Add to my agenda" makes no sense then. */}
+                {!s.plenary && (!ended || status) && <div className={ended ? styles.endedRegister : undefined}><RegisterButton sessionId={s.id} status={status} loggedIn={!!me} slug={slug} full={s.stats.going >= s.stats.capacity} size="lg" /></div>}
                 {s.plenary && <p className="flex items-center gap-2 text-sm text-tf-text-2"><Check className="size-4" aria-hidden />Open to everyone · no registration needed</p>}
-                {!s.plenary && <CapacityBar stats={s.stats} />}
-                {live && <CheckInButton sessionId={s.id} loggedIn={!!me} checkedIn={status === "checked_in"} primary={(!!status && status !== "waitlist") || s.plenary} />}
+                {!s.plenary && !ended && <CapacityBar stats={s.stats} />}
+                {/* Once checked in, RegisterButton already says "Checked in"; avoid a second identical button. */}
+                {live && (s.plenary || status !== "checked_in") && <CheckInButton sessionId={s.id} loggedIn={!!me} checkedIn={status === "checked_in"} primary={(!!status && status !== "waitlist") || s.plenary} />}
                 {ended && <a href="#feedback" className="tf-btn tf-btn--secondary">Rate this session</a>}
                 {ended && <SlidesButton url={s.slidesUrl} />}
                 <AddToCalendarButton sessionId={s.id} />
