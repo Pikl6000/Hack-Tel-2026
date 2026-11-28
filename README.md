@@ -103,3 +103,21 @@ Configuration: copy `apps/backend/.env.example` → `apps/backend/.env` and `app
 ## Next: Microsoft 365
 
 `DATA_PROVIDER=graph` + implement `GraphStore` (SharePoint lists, photo library, Teams calendar via `POST /me/events` with `isOnlineMeeting`, Teams channel notifications via a Workflows webhook). Auth: Auth.js + Microsoft Entra ID for internal staff; guests keep the magic link.
+
+## Deploy (Vercel)
+
+Two Vercel projects deploy from this repo with the Vercel CLI (no Git integration, so commits do not trigger deploys):
+
+| Project | Root directory | URL |
+|---|---|---|
+| `hack-tel-2026-frontend` | `apps/frontend` (Next.js) | https://hack-tel-2026-frontend.vercel.app |
+| `hack-tel-2026-backend` | `apps/backend` (`npm run build:vercel` → one Vercel Function, see `tsup.vercel.config.ts`) | https://hack-tel-2026-backend.vercel.app |
+
+Run from the repo root after `npx vercel login`, backend first:
+
+```bash
+VERCEL_ORG_ID=team_elfAzRHMUSot62yDAsWczge1 VERCEL_PROJECT_ID=prj_kR5s7CyVSRpMsRLAO3JoBgHVNg5l npx vercel deploy --prod
+VERCEL_ORG_ID=team_elfAzRHMUSot62yDAsWczge1 VERCEL_PROJECT_ID=prj_76etoMANIsUr9EoaM39sChSyJ1ed npx vercel deploy --prod
+```
+
+Env vars are set in the Vercel projects: frontend `BACKEND_URL`; backend `FRONTEND_URL`, `DATA_PROVIDER=mock`, `DATA_DIR=/tmp/hacktel-data`. On Vercel the mock data lives in `/tmp`, so it is per instance and resets to the seed whenever an instance restarts. Good enough for a demo, not for the real event.

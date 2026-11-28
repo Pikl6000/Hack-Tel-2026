@@ -1,0 +1,9 @@
+# Local build output, data and secrets: never upload with `vercel deploy`.
+**/node_modules
+**/.next
+**/dist
+**/.data
+**/.env
+**/.env*.local
+docker
+docs
