@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CalendarDays, Clock, House, Image as ImageIcon, Radio } from "lucide-react";
+import { useT } from "@/components/i18n";
+import type { MessageKey } from "@/lib/i18n";
 
 export type NavKey = "home" | "agenda" | "now" | "my" | "gallery";
 
-const ITEMS: { key: NavKey; label: string; icon: React.ComponentType }[] = [
-  { key: "home", label: "Home", icon: House },
-  { key: "agenda", label: "Agenda", icon: CalendarDays },
-  { key: "now", label: "Now", icon: Radio },
-  { key: "my", label: "My day", icon: Clock },
-  { key: "gallery", label: "Photos", icon: ImageIcon },
+const ITEMS: { key: NavKey; label: MessageKey; icon: React.ComponentType }[] = [
+  { key: "home", label: "nav.home", icon: House },
+  { key: "agenda", label: "nav.agenda", icon: CalendarDays },
+  { key: "now", label: "nav.now", icon: Radio },
+  { key: "my", label: "nav.my", icon: Clock },
+  { key: "gallery", label: "nav.gallery", icon: ImageIcon },
 ];
 
 /** Which of the five tabs a path belongs to. Session detail and speakers live under Agenda. */
@@ -30,11 +32,12 @@ const href = (base: string, key: NavKey) => (key === "home" ? base : `${base}/${
 /** Desktop nav inside the top bar (visible from 900 px). Active item has the accent underline. */
 export function TopNav({ base }: { base: string }) {
   const active = activeTab(usePathname(), base);
+  const { t } = useT();
   return (
-    <nav className="tf-topbar__nav" aria-label="Main">
+    <nav className="tf-topbar__nav" aria-label={t("nav.main")}>
       {ITEMS.map((i) => (
         <Link key={i.key} href={href(base, i.key)} aria-current={active === i.key ? "page" : undefined}>
-          {i.label}
+          {t(i.label)}
         </Link>
       ))}
     </nav>
@@ -44,6 +47,7 @@ export function TopNav({ base }: { base: string }) {
 /** Phone bottom tab bar (hidden from 900 px). */
 export function BottomNav({ base }: { base: string }) {
   const active = activeTab(usePathname(), base);
+  const { t } = useT();
   return (
     <nav
       className="tf-bottomnav tf-bottomnav--auto fixed inset-x-0 bottom-0 z-30 box-content pb-[env(safe-area-inset-bottom)]"
@@ -54,7 +58,7 @@ export function BottomNav({ base }: { base: string }) {
           <span className="tf-bottomnav__icon">
             <Icon aria-hidden />
           </span>
-          <span>{label}</span>
+          <span>{t(label)}</span>
         </Link>
       ))}
     </nav>
