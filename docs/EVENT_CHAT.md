@@ -88,6 +88,19 @@ Page: `/admin/events/new` (create, with "Create with AI" as the default when AI 
 - API types: `EventChatInput` (`{ sessionId?, message }`, up to 2000 chars so an agenda can be pasted), `EventChatResponse` (`{ sessionId, text, draft, issues, ready }`), `EventChatCommitResponse` (`{ slug }`).
 - Brand colour and languages are not required in the draft; the backend fills defaults on save.
 
+## Backend (#95)
+
+| File | Role |
+|---|---|
+| `apps/backend/src/ai/event-chat.ts` | temporary sessions (memory, 2 h idle, owner = admin), the tools, the model instructions, `runEventChat` |
+| `apps/backend/src/routes/event-chat.ts` | `POST /api/admin/ai/event-chat` and `POST /api/admin/ai/event-chat/:sessionId/commit` |
+
+- **Tools:** `set_event_fields`, `upsert_room` / `remove_room`, `upsert_track`, `upsert_speaker` / `remove_speaker`, `upsert_session` / `remove_session`. Tool inputs are loose JSON (plain strings and numbers, so every provider understands them); `execute` validates with the shared Zod schemas and an invalid input goes back to the model as `{ error }`, never as a crash.
+- **Context per message:** instructions + the current draft as JSON + its issues + the last 12 turns. The draft is the lasting state, so no AI summary of older turns is needed (unlike the participant chat).
+- **Failure:** if the AI call fails, the draft goes back to the state before the message (tools change it in place) and the client gets a 503.
+- **Commit:** only when `ready`; validates the event (`EventInput`, defaults brand colour `#e20074` and languages `EN`) and every session (`SessionInput`) before writing; then creates the event with `status: draft`, rooms, tracks, speakers and sessions (keys → real ids, times in the event zone) and closes the conversation. Until #96 is merged, a draft event is still visible to participants.
+- Limits: 10 messages per admin per minute, 120 s timeout, up to 10 tool steps per message. Usage log feature name: `event-chat`.
+
 ## Contract notes for #94 / #95 (editing)
 
 The #94 contract was written for creating only. Editing needs, additively:

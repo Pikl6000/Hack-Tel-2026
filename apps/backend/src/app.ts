@@ -15,6 +15,7 @@ import { tiles } from "./routes/tiles";
 import { chat } from "./routes/chat";
 import { ai } from "./routes/ai";
 import { photoCheck } from "./routes/photo-check";
+import { eventChat } from "./routes/event-chat";
 
 export const app = new Hono();
 
@@ -47,6 +48,7 @@ api.route("/admin", admin);
 api.route("/tiles", tiles);
 api.route("/chat", chat);
 api.route("/ai", ai);
+api.route("/admin/ai/event-chat", eventChat);
 api.route("/", photoCheck);
 app.route("/api", api);
 
