@@ -237,7 +237,7 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
 
         <div className="mt-10 flex flex-col items-start gap-3 border-t border-tf-line pt-6 min-[900px]:flex-row min-[900px]:flex-wrap min-[900px]:items-center min-[900px]:justify-between">
           <TzToggle at={event.start} />
-          <DemoClock day={event.start.slice(0, 10)} current={now.toISOString()} overridden={clockOverridden} timeZone={event.timezone} />
+          <DemoClock day={event.start.slice(0, 10)} current={now.toISOString()} overridden={clockOverridden} timeZone={event.timezone} canReset={me?.role === "organizer"} />
         </div>
       </div>
     </>
