@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import type { z } from "zod";
-import type { Admin, Attendee } from "@hacktel/shared";
+import type { Admin, Attendee, EventConfig } from "@hacktel/shared";
 import { data } from "../data";
 
 export const SESSION_COOKIE = "ba_session";
@@ -107,4 +107,17 @@ export function toPerson(a: Attendee) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { token, ...rest } = a;
   return rest;
+}
+
+/**
+ * Who may edit an event's program: a platform admin, or an organizer of that
+ * event. Returns a display name for the actor.
+ */
+export async function requireEventEditor(c: Context, event: EventConfig) {
+  const admin = await currentAdmin(c);
+  if (admin) return { name: admin.name };
+  const me = await currentAttendee(c);
+  if (!me) throw new HttpError(401, "Not signed in");
+  if (me.role !== "organizer" || me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  return { name: me.name };
 }

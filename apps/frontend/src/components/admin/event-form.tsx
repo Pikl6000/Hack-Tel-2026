@@ -35,6 +35,8 @@ function initialState(event?: EventConfig) {
     timezone: tz,
     venueName: event?.venue.name ?? "",
     venueAddress: event?.venue.address ?? "",
+    venueLat: event?.venue.lat !== undefined ? String(event.venue.lat) : "",
+    venueLng: event?.venue.lng !== undefined ? String(event.venue.lng) : "",
     mapUrl: event?.venue.mapUrl ?? "",
     brandColor: event?.brandColor ?? DEFAULT_COLOR,
     logoUrl: event?.logoUrl ?? "",
@@ -86,6 +88,26 @@ export function EventForm({ event }: { event?: EventConfig }) {
     const local: Record<string, string> = {};
     if (!f.startDate || !f.startTime) local.start = "Pick a start date and time";
     if (!f.endDate || !f.endTime) local.end = "Pick an end date and time";
+    const latRaw = f.venueLat.trim();
+    const lngRaw = f.venueLng.trim();
+    let lat: number | undefined;
+    let lng: number | undefined;
+    if (latRaw || lngRaw) {
+      if (!latRaw || !lngRaw) {
+        local["venue.lat"] = "Provide both latitude and longitude";
+      } else {
+        const parsedLat = Number(latRaw);
+        const parsedLng = Number(lngRaw);
+        if (!Number.isFinite(parsedLat) || parsedLat < -90 || parsedLat > 90) {
+          local["venue.lat"] = "Latitude must be between -90 and 90";
+        }
+        if (!Number.isFinite(parsedLng) || parsedLng < -180 || parsedLng > 180) {
+          local["venue.lng"] = "Longitude must be between -180 and 180";
+        }
+        lat = parsedLat;
+        lng = parsedLng;
+      }
+    }
     if (Object.keys(local).length) return setErrors(local);
 
     let start: string, end: string;
@@ -104,7 +126,15 @@ export function EventForm({ event }: { event?: EventConfig }) {
       start,
       end,
       timezone: f.timezone,
-      venue: { name: f.venueName, address: f.venueAddress, mapUrl: f.mapUrl, floorPlanUrl: event?.venue.floorPlanUrl },
+      venue: {
+        name: f.venueName,
+        address: f.venueAddress,
+        ...(lat !== undefined ? { lat } : {}),
+        ...(lng !== undefined ? { lng } : {}),
+        placeQuery: event?.venue.placeQuery,
+        mapUrl: f.mapUrl,
+        floorPlanUrl: event?.venue.floorPlanUrl,
+      },
       brandColor: f.brandColor,
       logoUrl: f.logoUrl,
       languages: f.languages
@@ -216,7 +246,15 @@ export function EventForm({ event }: { event?: EventConfig }) {
         <Field id="ev-address" label="Address" error={err("venue.address")}>
           <input id="ev-address" maxLength={300} value={f.venueAddress} onChange={set("venueAddress")} className={inputClass} />
         </Field>
-        <Field id="ev-map" label="Map link" error={err("venue.mapUrl")} hint="Optional, e.g. a Google or Bing Maps link.">
+        <div className="grid gap-4 min-[640px]:grid-cols-2">
+          <Field id="ev-lat" label="Latitude" error={err("venue.lat")} hint="Optional, e.g. 48.1419 for the venue map pin.">
+            <input id="ev-lat" type="number" step="any" min={-90} max={90} value={f.venueLat} onChange={set("venueLat")} className={inputClass} {...aria("venue.lat", "ev-lat")} />
+          </Field>
+          <Field id="ev-lng" label="Longitude" error={err("venue.lng")} hint="Optional, e.g. 17.0906 for the venue map pin.">
+            <input id="ev-lng" type="number" step="any" min={-180} max={180} value={f.venueLng} onChange={set("venueLng")} className={inputClass} {...aria("venue.lng", "ev-lng")} />
+          </Field>
+        </div>
+        <Field id="ev-map" label="Map link" error={err("venue.mapUrl")} hint="Optional custom override link.">
           <input id="ev-map" type="url" maxLength={500} value={f.mapUrl} onChange={set("mapUrl")} className={inputClass} {...aria("venue.mapUrl", "ev-map")} />
         </Field>
       </fieldset>

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Star } from "lucide-react";
+import { CalendarCog, Star } from "lucide-react";
 import { AdminSessionsTable } from "@/components/admin-sessions-table";
 import { AnnouncementForm } from "@/components/announcement-form";
 import { cn } from "@/lib/utils";
@@ -39,7 +39,12 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
             Event control
           </h1>
         </div>
-        <span className="text-sm text-tf-text-3 tabular-nums">Live data · updated {formatTime(now.toISOString(), event.timezone)}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-sm text-tf-text-3 tabular-nums">Live data · updated {formatTime(now.toISOString(), event.timezone)}</span>
+          <Link href={`/e/${slug}/admin/program`} className="tf-btn tf-btn--secondary">
+            <CalendarCog aria-hidden /> Edit program
+          </Link>
+        </div>
       </div>
 
       <section aria-label="Key numbers" className="flex flex-wrap gap-4">
