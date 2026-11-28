@@ -29,7 +29,7 @@ stream.get("/:slug/stream", async (c) => {
     await sse.writeSSE({ event: "ready", data: JSON.stringify(ready), retry: RETRY_MS });
 
     const unsubscribe = subscribe(event.id, (live: LiveEvent) => {
-      void sse.writeSSE({ event: live.type, data: JSON.stringify(live) });
+      void sse.writeSSE({ event: live.type, data: JSON.stringify(live) }).catch(() => unsubscribe());
     });
     sse.onAbort(unsubscribe);
 

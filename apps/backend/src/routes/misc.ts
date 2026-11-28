@@ -71,8 +71,7 @@ demo.post("/clock", async (c) => {
   const { at } = await parseJson(c, z.object({ at: z.string().datetime({ offset: true }).nullable() }));
   if (at) setCookie(c, CLOCK_COOKIE, at, { path: "/", sameSite: "Lax" });
   else deleteCookie(c, CLOCK_COOKIE, { path: "/" });
-  // Time travel changes what every page shows, so tell all open streams.
-  publishAll("clock");
+  // Demo clock is a per-browser cookie; same-browser tabs sync over BroadcastChannel instead of global SSE.
   return c.json({ at });
 });
 

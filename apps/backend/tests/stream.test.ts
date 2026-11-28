@@ -118,16 +118,17 @@ test("closing the connection unsubscribes, and a write nobody listens to is harm
   assert.equal(posted.status, 201);
 });
 
-test("moving the demo clock and resetting the data wake every open stream", async () => {
+test("resetting the data wakes every open stream, while per-browser demo clock does not broadcast globally", async () => {
   const petra = await authenticatedCookie("petra@techforward.example");
   const { until, close } = await openStream();
   await until((frame) => frame.startsWith("event: ready"));
 
-  assert.equal((await app.request(`${BASE}/demo/clock`, json("POST", { at: "2027-05-12T10:00:00+02:00" }, petra))).status, 200);
-  assert.match(await until((f) => f.startsWith("event: clock")), /"type":"clock"/);
+  assert.equal((await app.request(`${BASE}/demo/clock`, json("POST", { at: "2027-05-12T10:00:00+02:00" }))).status, 200);
 
   assert.equal((await app.request(`${BASE}/demo/reset`, json("POST", {}, petra))).status, 200);
-  assert.match(await until((f) => f.startsWith("event: reset")), /"type":"reset"/);
+  const nextFrame = await until(() => true);
+  assert.match(nextFrame, /^event: reset\b/, "clock POST must not emit an SSE frame before reset");
+  assert.match(nextFrame, /"type":"reset"/);
   await close();
 });
 
@@ -193,5 +194,45 @@ test("editing and deleting an announcement reaches an open stream", async () => 
   );
   assert.equal(deleted.status, 200);
   assert.match(await until((f) => f.startsWith("event: announcement")), /"type":"announcement"/);
+  await close();
+});
+
+test("scheduled announcement fires an SSE announcement event when publishAt arrives", async () => {
+  const petra = await authenticatedCookie("petra@techforward.example");
+  const publishAt = new Date(Date.now() + 80).toISOString();
+  const created = await app.request(
+    `${BASE}/events/tech-forward/announcements`,
+    json("POST", { message: "Scheduled SSE ping", level: "info", status: "scheduled", publishAt }, petra),
+  );
+  assert.equal(created.status, 201);
+
+  const { until, close } = await openStream();
+  await until((frame) => frame.startsWith("event: ready"));
+  assert.match(await until((f) => f.startsWith("event: announcement")), /"type":"announcement"/);
+  await close();
+});
+
+test("uploading and deleting a photo wakes the stream and returns thumbUrl", async () => {
+  const sharp = (await import("sharp")).default;
+  const petra = await authenticatedCookie("petra@techforward.example");
+  const { until, close } = await openStream();
+  await until((frame) => frame.startsWith("event: ready"));
+
+  const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: "#e20074" } }).png().toBuffer();
+  const form = new FormData();
+  form.set("file", new File([new Uint8Array(png)], "live.png", { type: "image/png" }));
+  const uploaded = await app.request(`${BASE}/events/tech-forward/photos`, {
+    method: "POST",
+    headers: { cookie: petra },
+    body: form,
+  });
+  assert.equal(uploaded.status, 201);
+  const { photo } = (await uploaded.json()) as { photo: { id: string; url: string; thumbUrl: string } };
+  assert.equal(photo.thumbUrl, `/api/photos/${photo.id}?size=thumb`);
+  assert.match(await until((f) => f.startsWith("event: photos")), /"type":"photos"/);
+
+  const removed = await app.request(photo.url, { method: "DELETE", headers: { cookie: petra } });
+  assert.equal(removed.status, 200);
+  assert.match(await until((f) => f.startsWith("event: photos")), /"type":"photos"/);
   await close();
 });

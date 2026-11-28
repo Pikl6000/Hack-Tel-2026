@@ -3,20 +3,24 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { LiveEventType } from "@hacktel/shared";
+import { DEMO_CLOCK_CHANNEL } from "./demo-clock";
 
 /**
  * Keeps the current page fresh over Server-Sent Events instead of polling.
  * The stream only says *that* something changed, so we re-render the same
  * server components with `router.refresh()` — no client-side data layer.
  *
- * EventSource reconnects on its own (the server sends a `retry:` hint); we only
- * step in when the browser gives up, e.g. after a 404 while the API restarts.
+ * Hidden tabs close their EventSource to free HTTP/1.1 connection slots and
+ * mobile battery, then reconnect and catch up as soon as they become visible.
  */
 const DEBOUNCE_MS = 150;
-/** Bursts (one check-in writes several rows) collapse into a single refresh. */
+/** High-frequency seat/check-in updates coalesce to at most one refresh every 4 s. */
+const SESSIONS_THROTTLE_MS = 4_000;
 const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
 /** Safety net for browsers without EventSource (or behind a proxy that eats the stream). */
 const FALLBACK_POLL_MS = 20_000;
+
+const URGENT_EVENTS = ["announcement", "photos", "event", "reset"] satisfies Exclude<LiveEventType, "sessions">[];
 
 export function LiveUpdates({ slug }: { slug: string }) {
   const router = useRouter();
@@ -25,47 +29,85 @@ export function LiveUpdates({ slug }: { slug: string }) {
 
   useEffect(() => {
     let source: EventSource | undefined;
-    let debounce: number | undefined;
+    let urgentTimer: number | undefined;
+    let sessionsTimer: number | undefined;
     let retry: number | undefined;
     let poll: number | undefined;
+    let clockChannel: BroadcastChannel | undefined;
     let attempt = 0;
     let disposed = false;
+    let connectedOnce = false;
     let stale = false;
+    let lastRefreshAt = 0;
 
     function refreshNow() {
-      window.clearTimeout(debounce);
-      debounce = undefined;
-      // A hidden tab refetches on the visibility change instead — that is when it gets looked at.
+      window.clearTimeout(urgentTimer);
+      window.clearTimeout(sessionsTimer);
+      urgentTimer = undefined;
+      sessionsTimer = undefined;
       if (document.visibilityState !== "visible") {
         stale = true;
         return;
       }
       stale = false;
+      lastRefreshAt = Date.now();
       routerRef.current.refresh();
     }
 
-    function schedule() {
-      window.clearTimeout(debounce);
-      debounce = window.setTimeout(refreshNow, DEBOUNCE_MS);
+    function scheduleUrgent() {
+      if (document.visibilityState !== "visible") {
+        stale = true;
+        return;
+      }
+      window.clearTimeout(urgentTimer);
+      window.clearTimeout(sessionsTimer);
+      sessionsTimer = undefined;
+      urgentTimer = window.setTimeout(refreshNow, DEBOUNCE_MS);
+    }
+
+    function scheduleSessions() {
+      if (document.visibilityState !== "visible") {
+        stale = true;
+        return;
+      }
+      if (urgentTimer !== undefined || sessionsTimer !== undefined) return;
+      const wait = Math.max(DEBOUNCE_MS, SESSIONS_THROTTLE_MS - (Date.now() - lastRefreshAt));
+      sessionsTimer = window.setTimeout(refreshNow, wait);
+    }
+
+    function disconnect() {
+      window.clearTimeout(retry);
+      retry = undefined;
+      if (source) {
+        source.close();
+        source = undefined;
+      }
     }
 
     function connect() {
-      if (disposed) return;
+      if (disposed || source || document.visibilityState !== "visible") return;
       const next = new EventSource(`/api/events/${encodeURIComponent(slug)}/stream`);
       source = next;
 
       next.addEventListener("ready", () => {
         attempt = 0;
-        // Missed updates while nobody was watching.
-        if (stale) refreshNow();
+        // Reconnect after mobile sleep, Wi-Fi drop or hidden-tab pause: catch up missed updates.
+        if (connectedOnce || stale) refreshNow();
+        connectedOnce = true;
       });
-      for (const type of ["announcement", "sessions", "photos", "event", "clock", "reset"] satisfies LiveEventType[]) {
-        next.addEventListener(type, schedule);
+      for (const type of URGENT_EVENTS) {
+        next.addEventListener(type, scheduleUrgent);
       }
+      next.addEventListener("sessions" satisfies LiveEventType, scheduleSessions);
       next.onerror = () => {
         // CONNECTING means the browser is already retrying; CLOSED means it stopped for good.
         if (disposed || next.readyState !== EventSource.CLOSED) return;
         next.close();
+        if (source === next) source = undefined;
+        if (document.visibilityState !== "visible") {
+          stale = true;
+          return;
+        }
         const wait = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)];
         attempt += 1;
         retry = window.setTimeout(connect, wait);
@@ -73,29 +115,49 @@ export function LiveUpdates({ slug }: { slug: string }) {
     }
 
     function onVisible() {
-      if (document.visibilityState === "visible" && stale) refreshNow();
+      if (document.visibilityState === "visible") {
+        if (typeof EventSource !== "undefined") connect();
+        if (stale) refreshNow();
+      } else {
+        // Free the connection while hidden; reconnect + refresh on return.
+        stale = true;
+        disconnect();
+      }
+    }
+
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        clockChannel = new BroadcastChannel(DEMO_CLOCK_CHANNEL);
+        clockChannel.onmessage = scheduleUrgent;
+      } catch {
+        clockChannel = undefined;
+      }
     }
 
     if (typeof EventSource === "undefined") {
-      // Very old browser: keep the page usable with a slow poll, like before but rarer.
-      poll = window.setInterval(schedule, FALLBACK_POLL_MS);
+      poll = window.setInterval(scheduleUrgent, FALLBACK_POLL_MS);
       document.addEventListener("visibilitychange", onVisible);
       return () => {
+        window.clearTimeout(urgentTimer);
+        window.clearTimeout(sessionsTimer);
         window.clearInterval(poll);
         document.removeEventListener("visibilitychange", onVisible);
+        clockChannel?.close();
       };
     }
 
-    connect();
+    if (document.visibilityState === "visible") connect();
+    else stale = true;
     document.addEventListener("visibilitychange", onVisible);
 
     return () => {
       disposed = true;
-      window.clearTimeout(debounce);
-      window.clearTimeout(retry);
+      window.clearTimeout(urgentTimer);
+      window.clearTimeout(sessionsTimer);
       window.clearInterval(poll);
       document.removeEventListener("visibilitychange", onVisible);
-      source?.close();
+      clockChannel?.close();
+      disconnect();
     };
   }, [slug]);
 

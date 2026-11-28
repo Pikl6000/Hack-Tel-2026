@@ -27,6 +27,16 @@ function assertPublishAt(status: string, publishAt: string | undefined) {
   }
 }
 
+/** Wake open SSE streams when a scheduled announcement's real-time publishAt arrives. */
+function scheduleAnnouncementPublish(eventId: string, status: string | undefined, publishAt: string | undefined) {
+  if (status !== "scheduled" || !publishAt) return;
+  const delay = Date.parse(publishAt) - Date.now();
+  // Guard against past dates and Node's 32-bit timer cap (~24.8 days).
+  if (delay > 0 && delay <= 86_400_000) {
+    setTimeout(() => publish(eventId, "announcement"), delay).unref?.();
+  }
+}
+
 export const events = new Hono();
 
 events.get("/", async (c) => c.json({ events: await data.listEvents() }));
@@ -86,6 +96,7 @@ events.post("/:slug/announcements", async (c) => {
   const createdAt = getNow(c).now.toISOString();
   const announcement = await data.createAnnouncement({ eventId: event.id, author: me.name, ...body, createdAt });
   publish(event.id, "announcement");
+  scheduleAnnouncementPublish(event.id, announcement.status, announcement.publishAt);
   // Phase 3: also post to the Teams channel via a Workflows webhook (TEAMS_WORKFLOW_URL).
   return c.json({ announcement }, 201);
 });
@@ -101,6 +112,7 @@ events.put("/:slug/announcements/:id", async (c) => {
   const announcement = await data.updateAnnouncement(existing.id, event.id, body);
   if (!announcement) throw new HttpError(404, "Announcement not found");
   publish(event.id, "announcement");
+  scheduleAnnouncementPublish(event.id, announcement.status, announcement.publishAt);
   return c.json({ announcement });
 });
 
