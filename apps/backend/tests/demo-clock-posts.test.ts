@@ -49,6 +49,12 @@ test("a post made later on the demo clock stays hidden until the viewer's clock 
   assert.equal((await feed(DAY_AFTER))[0].id, announcement.id, "newest once the clock reaches it");
 });
 
+test("without the demo clock the feed shows every post, also the seeded ones dated on the event day", async () => {
+  const res = await app.request("/api/events/tech-forward/announcements");
+  const { announcements } = (await res.json()) as { announcements: { id: string }[] };
+  assert.ok(announcements.some((a) => a.id === "an-1"), "seeded welcome post is listed at real time");
+});
+
 async function feed(at: string) {
   const res = await app.request("/api/events/tech-forward/announcements", { headers: { cookie: `ba_now=${encodeURIComponent(at)}` } });
   return ((await res.json()) as { announcements: { id: string; level: string }[] }).announcements;
