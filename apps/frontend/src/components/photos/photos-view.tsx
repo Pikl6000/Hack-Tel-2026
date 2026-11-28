@@ -41,7 +41,7 @@ export function PhotosView({ slug, photos, sessions, isOrganizer }: {
 
       <div className={`tf-container py-6 min-[900px]:py-8 ${isOrganizer ? "pb-28 min-[900px]:pb-12" : ""}`}>
         {visible.length === 0 ? (
-          <EmptyState icon={<Camera className="size-10" />} title={photos.length === 0 ? "No photos yet" : "No photos in this view"}>
+          <EmptyState headingLevel="h2" icon={<Camera className="size-10" />} title={photos.length === 0 ? "No photos yet" : "No photos in this view"}>
             {photos.length === 0 ? isOrganizer ? "Share the first moment from the event." : "Photos from the event team will appear here. Check back during the day." : "Choose another filter to see more moments from the day."}
           </EmptyState>
         ) : (
