@@ -21,10 +21,17 @@ services:
     command: npm run dev -w @hacktel/backend
     environment:
       API_PORT: 4000
-      FRONTEND_URL: http://localhost:3000
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       DATA_DIR: /data
       DATA_PROVIDER: mock
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM: ${SMTP_FROM:-Beyond the Agenda <signin@example.test>}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_REQUIRE_TLS: ${SMTP_REQUIRE_TLS:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     volumes:
       - ./apps:/app/apps
       - ./packages:/app/packages
@@ -33,12 +40,18 @@ services:
       - /app/apps/frontend/.next
       - backend-data:/data
     ports:
-      - "4000:4000"
+      - "${BACKEND_PORT:-4000}:4000"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/health"]
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # Local e-mail inbox. Production enables it only with COMPOSE_PROFILES=mailpit.
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
 
   frontend:
     <<: *dev
@@ -46,7 +59,7 @@ services:
     environment:
       BACKEND_URL: http://backend:4000
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3000}:3000"
     # Lets `docker compose up -d --wait` (npm run docker:dev:detached) return only once
     # Next.js serves pages; the first request also warms up the dev compiler.
     healthcheck:

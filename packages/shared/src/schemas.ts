@@ -106,7 +106,7 @@ export const AttendeeSchema = z.object({
   isExternal: z.boolean(),
   role: AttendeeRoleSchema,
   timezone: z.string().optional(),
-  /** Secret used for magic link, QR ticket and calendar feed. */
+  /** Secret used for QR ticket and calendar feed; never a login credential. */
   token: z.string(),
 });
 export type Attendee = z.infer<typeof AttendeeSchema>;
@@ -359,3 +359,9 @@ export const SessionInput = z
     recordingUrl: optionalImageUrl,
   })
   .refine(endAfterStart, { message: "End must be after start", path: ["end"] });
+
+/* ---------- E-mail authentication ---------- */
+
+export const MagicLinkVerifyInput = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) });
+export const MagicLinkLoginInput = LoginInput.extend({ next: z.string().max(1000).optional() });
+export const AdminMagicLinkLoginInput = AdminLoginInput.extend({ next: z.string().max(1000).optional() });

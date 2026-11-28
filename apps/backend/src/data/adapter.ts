@@ -103,4 +103,17 @@ export interface DataAdapter {
   updateSession(sessionId: string, input: Omit<Session, "id" | "eventId">): Promise<SessionWithStats | null>;
   /** Also removes the session's registrations, questions and feedback; its photos stay in the event gallery. */
   deleteSession(sessionId: string): Promise<boolean>;
+  // E-mail authentication; consumption must be atomic.
+  storeMagicLink(link: StoredMagicLink): Promise<boolean>;
+  consumeMagicLink(hash: string, now: number): Promise<StoredMagicLink | null>;
+  deleteMagicLink(hash: string): Promise<void>;
+  createAuthSession(session: StoredAuthSession): Promise<void>;
+  getAuthSession(hash: string, now: number): Promise<AuthIdentity | null>;
+  deleteAuthSession(hash: string): Promise<void>;
+
 }
+
+/** Authentication credentials are independent of QR/calendar tokens. Only hashes are stored. */
+export type AuthIdentity = { kind: "attendee" | "admin"; id: string };
+export type StoredMagicLink = AuthIdentity & { hash: string; expiresAt: number; next: string; used?: boolean };
+export type StoredAuthSession = AuthIdentity & { hash: string; expiresAt: number };

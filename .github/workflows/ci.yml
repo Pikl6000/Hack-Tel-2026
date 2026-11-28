@@ -43,10 +43,19 @@ jobs:
 
   docker:
     name: Docker images + smoke test
+    env:
+      COMPOSE_PROFILES: mailpit
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_REQUIRE_TLS: "false"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       # The same production stack the team runs with `npm run docker:prod`.
       - name: Build and start the production stack

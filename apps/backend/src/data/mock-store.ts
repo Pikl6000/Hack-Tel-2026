@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import type { DataAdapter, NewPhoto, RegisterResult, SessionWithStats } from "./adapter";
+import type { DataAdapter, NewPhoto, RegisterResult, SessionWithStats, StoredMagicLink, StoredAuthSession } from "./adapter";
 import { createSeed, type DbState, type StoredQuestion } from "./seed";
 import type { Admin, Attendee, AttendeeRole, EventConfig, Registration, Room, Session, Speaker, Track } from "@hacktel/shared";
 
@@ -21,7 +21,7 @@ function toQuestion({ voterIds, ...question }: StoredQuestion) {
  * GraphStore (SharePoint) is the real persistence.
  */
 export class MockStore implements DataAdapter {
-  private db: DbState;
+  private db: DbState & { magicLinks?: StoredMagicLink[]; authSessions?: StoredAuthSession[] };
   private dir: string;
   private file: string;
   private persistable = true;
@@ -494,4 +494,35 @@ export class MockStore implements DataAdapter {
     this.save();
     return true;
   }
+  async storeMagicLink(link: StoredMagicLink) {
+    const active = (this.db.magicLinks ?? []).filter((l) => l.expiresAt > link.expiresAt - 15 * 60_000);
+    if (active.filter((l) => l.kind === link.kind && l.id === link.id).length >= 3) return false;
+    this.db.magicLinks = [...active, link];
+    this.save();
+    return true;
+  }
+  async consumeMagicLink(hash: string, now: number) {
+    // No await between lookup and marking as used: concurrent requests cannot consume it twice.
+    const link = this.db.magicLinks?.find((l) => l.hash === hash && !l.used && l.expiresAt > now);
+    if (!link) return null;
+    link.used = true;
+    this.save();
+    return link;
+  }
+  async deleteMagicLink(hash: string) {
+    this.db.magicLinks = (this.db.magicLinks ?? []).filter((l) => l.hash !== hash);
+    this.save();
+  }
+  async createAuthSession(session: StoredAuthSession) {
+    this.db.authSessions = [...(this.db.authSessions ?? []).filter((s) => s.expiresAt > session.expiresAt - 14 * 86400_000), session];
+    this.save();
+  }
+  async getAuthSession(hash: string, now: number) {
+    return this.db.authSessions?.find((s) => s.hash === hash && s.expiresAt > now) ?? null;
+  }
+  async deleteAuthSession(hash: string) {
+    this.db.authSessions = (this.db.authSessions ?? []).filter((s) => s.hash !== hash);
+    this.save();
+  }
+
 }

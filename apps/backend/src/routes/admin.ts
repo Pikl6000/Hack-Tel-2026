@@ -1,8 +1,8 @@
 import { Hono } from "hono";
-import { deleteCookie, setCookie } from "hono/cookie";
-import { AdminCreateInput, AdminLoginInput, EventInput, EventUpdateInput, PersonInput, RoleInput } from "@hacktel/shared";
+import { AdminCreateInput, AdminMagicLinkLoginInput, EventInput, EventUpdateInput, PersonInput, RoleInput } from "@hacktel/shared";
 import { adminsReady, data } from "../data";
 import { ADMIN_COOKIE, HttpError, currentAdmin, eventOr404, parseJson, requireAdmin, toAdminMe, toPerson } from "../lib/http";
+import { endSession, requestMagicLink, safeNext } from "../lib/magic-link";
 import { INTERNAL_DOMAIN } from "./auth";
 
 /**
@@ -20,25 +20,15 @@ admin.use("*", async (_c, next) => {
 
 /* ---------- Session ---------- */
 
-/** Mock sign-in like the attendee one: a known admin e-mail is signed in right away. */
+/** Platform admins also prove ownership of their e-mail address. */
 admin.post("/login", async (c) => {
-  const { email } = await parseJson(c, AdminLoginInput);
+  const { email, next } = await parseJson(c, AdminMagicLinkLoginInput);
   const found = await data.getAdminByEmail(email);
   if (!found) throw new HttpError(403, "This e-mail is not a platform admin");
-  setCookie(c, ADMIN_COOKIE, found.token, {
-    httpOnly: true,
-    sameSite: "Lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 14,
-  });
-  return c.json({ admin: toAdminMe(found) });
+  return requestMagicLink(c, { kind: "admin", id: found.id }, email, safeNext(next, "/admin", true));
 });
 
-admin.post("/logout", (c) => {
-  deleteCookie(c, ADMIN_COOKIE, { path: "/" });
-  return c.json({ ok: true });
-});
+admin.post("/logout", (c) => endSession(c, ADMIN_COOKIE));
 
 admin.get("/me", async (c) => {
   const a = await currentAdmin(c);

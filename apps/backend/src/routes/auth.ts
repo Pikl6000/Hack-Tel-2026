@@ -1,20 +1,17 @@
 import { Hono } from "hono";
-import { deleteCookie, setCookie } from "hono/cookie";
-import { LoginInput } from "@hacktel/shared";
+import { MagicLinkLoginInput, MagicLinkVerifyInput } from "@hacktel/shared";
 import { data } from "../data";
-import { HttpError, SESSION_COOKIE, currentAttendee, eventOr404, parseJson, toMe } from "../lib/http";
+import { HttpError, SESSION_COOKIE, currentAttendee, eventOr404, parseJson, toMe, getNow } from "../lib/http";
+
+import { endSession, issueSession, requestMagicLink, safeNext } from "../lib/magic-link";
+import { hashToken } from "../lib/tokens";
 
 export const INTERNAL_DOMAIN = "techforward.example";
 
 export const auth = new Hono();
 
-/**
- * Mock "magic link": known e-mail → signed in immediately.
- * Unknown e-mail + name → registers a new attendee.
- * Real version: e-mail a one-time link; internal staff use Entra ID.
- */
 auth.post("/login", async (c) => {
-  const { email, name, country, eventSlug } = await parseJson(c, LoginInput);
+  const { email, name, country, eventSlug, next } = await parseJson(c, MagicLinkLoginInput);
   const event = eventSlug ? await eventOr404(eventSlug) : (await data.listEvents())[0];
   if (!event) throw new HttpError(404, "Event not found");
   let attendee = await data.getAttendeeByEmail(event.id, email);
@@ -30,20 +27,22 @@ auth.post("/login", async (c) => {
       role: "attendee",
     });
   }
-  setCookie(c, SESSION_COOKIE, attendee.token, {
-    httpOnly: true,
-    sameSite: "Lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 60,
-  });
-  return c.json({ attendee: toMe(attendee) });
+  return requestMagicLink(c, { kind: "attendee", id: attendee.id }, email, safeNext(next, `/e/${event.slug}/my`));
 });
 
-auth.post("/logout", (c) => {
-  deleteCookie(c, SESSION_COOKIE, { path: "/" });
-  return c.json({ ok: true });
+auth.post("/verify", async (c) => {
+  const { token } = await parseJson(c, MagicLinkVerifyInput);
+  const link = await data.consumeMagicLink(hashToken(token), getNow(c).now.getTime());
+  if (!link) throw new HttpError(401, "This sign-in link has expired or has already been used. Request a new link.");
+  const exists = link.kind === "attendee"
+    ? await data.getAttendeeById(link.id)
+    : (await data.listAdmins()).find((a) => a.id === link.id);
+  if (!exists) throw new HttpError(401, "This account is no longer available.");
+  await issueSession(c, link);
+  return c.json({ next: safeNext(link.next, link.kind === "admin" ? "/admin" : "/", link.kind === "admin") });
 });
+
+auth.post("/logout", (c) => endSession(c, SESSION_COOKIE));
 
 export const me = new Hono();
 

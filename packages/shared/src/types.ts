@@ -97,3 +97,6 @@ export type PersonResponse = { person: Person };
 export type RoomResponse = { room: Room };
 export type TrackResponse = { track: Track };
 export type SpeakerResponse = { speaker: Speaker };
+
+export type MagicLinkSentResponse = { sent: true; expiresInMinutes: number };
+export type MagicLinkVerifiedResponse = { next: string };

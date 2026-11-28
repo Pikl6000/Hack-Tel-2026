@@ -21,9 +21,16 @@ const json = (method: string, body: unknown, cookie?: string): RequestInit => ({
 });
 
 async function login(email: string, name = email.split("@")[0]) {
-  const res = await app.request(`${BASE}/auth/login`, json("POST", { email, name, eventSlug: "tech-forward" }));
-  assert.equal(res.status, 200, `login ${email}`);
-  return res.headers.get("set-cookie")!.split(";")[0];
+  // Editor tests seed their session directly; authentication has its own integration suite.
+  const { data } = await import("../src/data");
+  const { hashToken, newToken } = await import("../src/lib/tokens");
+  const event = (await data.getEvent("tech-forward"))!;
+  const person = await data.getAttendeeByEmail(event.id, email) ?? await data.createAttendee({
+    eventId: event.id, email, name, country: "Slovakia", isExternal: true, role: "attendee",
+  });
+  const token = newToken();
+  await data.createAuthSession({ kind: "attendee", id: person.id, hash: hashToken(token), expiresAt: Date.now() + 86400_000 });
+  return `ba_session=${token}`;
 }
 
 const call = async (path: string, init: RequestInit) => {

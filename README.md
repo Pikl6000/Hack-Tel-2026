@@ -67,14 +67,35 @@ npm run docker:prod    # = docker compose -f docker-compose.prod.yml up --build 
 
 Mock data lives in the Docker volume `backend-data` and survives restarts. A single image can also be built on its own: `docker build -f apps/backend/Dockerfile .` (always from the repo root).
 
-Configuration: copy `apps/backend/.env.example` → `apps/backend/.env` and `apps/frontend/.env.example` → `apps/frontend/.env.local` (the defaults work without it).
+Configuration for native dev: copy `apps/backend/.env.example` → `apps/backend/.env` and `apps/frontend/.env.example` → `apps/frontend/.env.local`. Start a local SMTP inbox, or configure an SMTP service. Docker reads overrides from the shell or a root `.env` (never commit it).
 
 ### Demo
 
-- Accounts (Sign in → quick buttons): `jana@techforward.example` (attendee), `alex@guest.example` (international guest), `petra@techforward.example` (organizer).
+- Accounts (enter the e-mail, then open the received link and confirm sign-in): `jana@techforward.example` (attendee), `alex@guest.example` (international guest), `petra@techforward.example` (organizer).
 - **Platform admin** at `/admin`: `admin@techforward.example`. Admins create events, edit their settings and branding, add other admins and set anyone's role in an event. Extra admins can be bootstrapped with `ADMIN_EMAILS=a@x.com,b@y.com` on the backend (added at startup if missing).
 - **Demo clock** on Home / Now: moves the app's time before, during or after the event.
 - Reset data: `curl -X POST localhost:4000/api/demo/reset` or delete `apps/backend/.data/`.
+
+### E-mail sign-in
+
+There is no immediate/demo login bypass, including `/admin`. Dev Docker includes **Mailpit** at http://localhost:8025: submit one of the demo addresses, open the message there, follow its link and click **Confirm sign-in**. SMTP delivers the same message to a real mailbox when configured with your provider.
+
+For production, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` (a verified sender), `SMTP_USER`, `SMTP_PASSWORD`, and `FRONTEND_URL` (one trusted public frontend URL). STARTTLS is required by default; for port 465 set `SMTP_SECURE=true`. Never use `SMTP_REQUIRE_TLS=false` with a remote mail server. An unconfigured or failed SMTP service returns 503 and cannot sign anyone in. Native dev defaults in `.env.example` target a separately running Mailpit on localhost:1025.
+
+For a local production-image smoke test with the test inbox:
+
+```bash
+export COMPOSE_PROFILES=mailpit SMTP_HOST=mailpit SMTP_PORT=1025 SMTP_REQUIRE_TLS=false
+npm run docker:prod
+npm run smoke
+npm run docker:down
+```
+
+The smoke test reads received links from `MAILPIT_URL` (default http://localhost:8025); it needs Node 22. Mailpit is local test infrastructure, bound to loopback, and is enabled in the production compose file only with its explicit profile. Do not expose its inbox publicly. On shared machines use a unique `COMPOSE_PROJECT_NAME` plus `FRONTEND_PORT`, `BACKEND_PORT`, `MAILPIT_PORT`, `FRONTEND_URL` and `MAILPIT_URL` to isolate a worktree's stack.
+
+Links contain a random 256-bit secret in the URL fragment (not server access logs), expire after 15 minutes, and can be consumed once via POST. A confirmation button prevents mail scanners that only open links from consuming them. Only hashes are persisted through `DataAdapter`. Sessions last 14 days, use independent random credentials, and logout revokes them; old demo/QR/calendar credentials are no longer login cookies. Existing browsers need to sign in again. Deleted admins cannot verify outstanding links. The demo clock (`getNow`) also controls link/session expiry, so keep its value consistent while testing sign-in.
+
+`MockStore` provides atomic consumption inside one API process and persists across restarts. Multi-instance deployments still require a shared adapter with atomic token consumption (the planned GraphStore is not implemented).
 
 ## Who works where
 
@@ -91,7 +112,7 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 
 | Method | Path | |
 |---|---|---|
-| POST | `/api/auth/login` `{email, name?, eventSlug?}` · `/api/auth/logout` | mock magic link (cookie), signs in to the event from `eventSlug` |
+| POST | `/api/auth/login` `{email, name?, eventSlug?, next?}` · `/api/auth/logout` | requests e-mailed link (202, no session); unknown e-mail needs name (404); 429 after 3 requests/15 min; SMTP failure 503 |
 | GET | `/api/me` | current attendee + `calendarPath` |
 | GET/POST/DELETE | `/api/me/registrations` | personal agenda (capacity, waitlist, conflicts) |
 | GET | `/api/events` · `/api/events/:slug` | events · detail with rooms, tracks, speakers |
@@ -104,7 +125,7 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | GET/POST | `/api/sessions/:id/feedback` | |
 | GET | `/api/calendar/:token.ics` | personal calendar feed (webcal) |
 | GET/POST | `/api/demo/clock` · POST `/api/demo/reset` | demo only |
-| POST | `/api/admin/login` `{email}` · `/api/admin/logout` · GET `/api/admin/me` | platform admin session (separate cookie) |
+| POST | `/api/admin/login` `{email, next?}` · `/api/admin/logout` · GET `/api/admin/me` | requests admin e-mailed link (202); non-admin 403; separate session cookie after verification |
 | GET/POST/DELETE | `/api/admin/admins` · `/api/admin/admins/:id` | admin only · cannot remove yourself |
 | GET/POST | `/api/admin/events` | admin only · list with counts · create (slug must be free) |
 | GET/PUT | `/api/admin/events/:slug` | admin only · edit settings and branding (slug stays) |
@@ -114,6 +135,7 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | POST/PUT/DELETE | `/api/events/:slug/tracks` · `/tracks/:id` | program editor · DELETE blocked while sessions use the track |
 | POST/PUT/DELETE | `/api/events/:slug/speakers` · `/speakers/:id` | program editor · DELETE blocked while the speaker has sessions |
 | POST/PUT/DELETE | `/api/events/:slug/sessions` · `/sessions/:id` | program editor · 409 on room clash, seats > room capacity or outside the event · DELETE also drops its registrations, Q&A and feedback |
+| POST | `/api/auth/verify` `{token}` | consume e-mailed token and issue opaque session cookie (200); expired/used/unknown token 401; malformed token 422 |
 | GET | `/health` | |
 
 ## Next: Microsoft 365
