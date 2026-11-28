@@ -34,6 +34,8 @@ export type NewPhoto = {
   createdAt?: string;
 };
 
+export type PhotoVariant = "full" | "thumb";
+
 /**
  * The single seam between the app and storage.
  * MockStore implements it today; GraphStore (SharePoint lists + document
@@ -73,7 +75,8 @@ export interface DataAdapter {
   // After
   listPhotos(eventId: string): Promise<Photo[]>;
   addPhoto(input: NewPhoto): Promise<Photo>;
-  getPhotoFile(photoId: string): Promise<{ photo: Photo; data: Buffer } | null>;
+  /** "thumb" is a small WebP preview for the gallery grid; contentType is that of the returned bytes. */
+  getPhotoFile(photoId: string, variant?: PhotoVariant): Promise<{ photo: Photo; data: Buffer; contentType?: string } | null>;
   /** Deletes a photo of the given event. Returns false when it does not exist there. */
   deletePhoto(photoId: string, eventId: string): Promise<boolean>;
   addFeedback(input: Omit<Feedback, "id" | "createdAt">): Promise<Feedback>;
