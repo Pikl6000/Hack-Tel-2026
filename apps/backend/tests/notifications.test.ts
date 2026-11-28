@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Hono } from "hono";
+import { authenticatedCookie } from "./helpers/auth";
 
 // Fresh seeded store per test run, never the dev data.
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hacktel-notifications-test-"));
@@ -21,11 +22,7 @@ const json = (method: string, body: unknown, cookie?: string): RequestInit => ({
 });
 const as = (cookie: string, method = "GET"): RequestInit => ({ method, headers: { cookie } });
 
-async function login(email: string) {
-  const res = await app.request(`${BASE}/auth/login`, json("POST", { email, eventSlug: "tech-forward" }));
-  assert.equal(res.status, 200, `login ${email}`);
-  return res.headers.get("set-cookie")!.split(";")[0];
-}
+const login = authenticatedCookie;
 
 const call = async (path: string, init: RequestInit = {}) => {
   const res = await app.request(`${BASE}${path}`, init);
