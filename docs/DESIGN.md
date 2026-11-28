@@ -5,16 +5,13 @@ Last updated: 2026-11-28 (brainstorm draft v5, reviewed for consistency)
 
 ## Database schema
 
-_TBD. Will be derived from the user stories below._
+Full documentation: [DATABASE.md](DATABASE.md). Schema (DBML, generates PostgreSQL SQL): [schema.dbml](schema.dbml).
 
-### Entities
-_TBD_
-
-### Relationships
-_TBD_
-
-### Tables
-_TBD_
+In short (decided 2026-11-28):
+- **PostgreSQL in Docker**, accessed with plain SQL generated from `schema.dbml` + `pg` in a `PostgresStore` behind the existing `DataAdapter`; `MockStore` stays as a fallback. Field names match the Zod schemas in `packages/shared`, changes are additive.
+- **Files** (photos, presentations, images) live in the backend's Docker volume; the DB keeps metadata and a `storageKey`.
+- **Entities:** admins (global) → events → tracks, floors + map_features (GeoJSON in floor-plan pixels for Leaflet), rooms, speakers (per event), sessions (+ session_speakers), attendees (one row per event, role attendee / speaker / organizer), registrations (bookmark, seat when `bookingRequired`, QR room entry), announcements, questions + votes, photo_imports + photos (Google Drive import, "do not photograph" review, 14-day retention), materials (PDF / PPTX, AI summaries on request), feedback.
+- **Key rules:** no room double-booking (exclusion constraint), capacity + waitlist only for booking sessions, computed room status (idle / scheduled / live) and occupancy, backend-generated one-time check-in codes scanned by organizers, new events start as draft, duplication copies the whole event structure.
 
 ## User stories
 
