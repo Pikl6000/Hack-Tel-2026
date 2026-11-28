@@ -259,7 +259,11 @@ export class MockStore implements DataAdapter {
       .filter((a) => a.eventId === eventId)
       // Drafts and not-yet-due scheduled ones stay hidden from attendees.
       .filter((a) => (a.status ?? "published") !== "draft" && (!a.publishAt || Date.parse(a.publishAt) <= now))
-      .sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || b.createdAt.localeCompare(a.createdAt));
+      .sort(
+        (a, b) =>
+          Number(b.pinned ?? false) - Number(a.pinned ?? false) ||
+          Date.parse(b.publishAt ?? b.createdAt) - Date.parse(a.publishAt ?? a.createdAt),
+      );
   }
 
   /** Organizer view: drafts and future announcements included. */
@@ -269,7 +273,8 @@ export class MockStore implements DataAdapter {
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   }
   async createAnnouncement(input: Parameters<DataAdapter["createAnnouncement"]>[0]) {
-    const a = { ...input, id: id("an"), createdAt: input.createdAt ?? new Date().toISOString() };
+    const publishAt = (input.status ?? "published") === "published" ? undefined : input.publishAt;
+    const a = { ...input, publishAt, id: id("an"), createdAt: input.createdAt ?? new Date().toISOString() };
     this.db.announcements.push(a);
     this.save();
     return a;

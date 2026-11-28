@@ -25,21 +25,27 @@ export function AnnouncementForm({ slug, eventName, timezone, now }: { slug: str
         if (!result.ok) return setErrors(result.errors);
         setErrors({});
         setBusy(true);
-        const res = await fetch(`/api/events/${slug}/announcements`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(result.payload),
-        });
-        setBusy(false);
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          return toast.error(body.error ?? "Could not save the announcement");
+        try {
+          const res = await fetch(`/api/events/${slug}/announcements`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(result.payload),
+          });
+          if (!res.ok) {
+            const body = await res.json().catch(() => ({}));
+            toast.error(body.error ?? "Could not save the announcement");
+            return;
+          }
+          toast.success(
+            draft.status === "draft" ? "Draft saved" : draft.status === "scheduled" ? "Announcement scheduled" : "Announcement published",
+          );
+          setDraft(newAnnouncementDraft(timezone, now));
+          router.refresh();
+        } catch {
+          toast.error("Could not reach the server");
+        } finally {
+          setBusy(false);
         }
-        toast.success(
-          draft.status === "draft" ? "Draft saved" : draft.status === "scheduled" ? "Announcement scheduled" : "Announcement published",
-        );
-        setDraft(newAnnouncementDraft(timezone, now));
-        router.refresh();
       }}
     >
       <AnnouncementFields value={draft} onChange={setDraft} tz={timezone} errors={errors} idPrefix="ann" />

@@ -14,9 +14,12 @@ const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 /** A scheduled announcement without a valid ISO time would never show up. */
 function assertPublishAt(status: string, publishAt: string | undefined) {
-  if (status !== "scheduled") return;
-  if (!publishAt) throw new HttpError(422, "Scheduled announcements need publishAt");
-  if (Number.isNaN(Date.parse(publishAt))) throw new HttpError(422, "publishAt must be an ISO date-time");
+  if (publishAt !== undefined && Number.isNaN(Date.parse(publishAt))) {
+    throw new HttpError(422, "publishAt must be an ISO date-time");
+  }
+  if (status === "scheduled" && !publishAt) {
+    throw new HttpError(422, "Scheduled announcements need publishAt");
+  }
 }
 
 export const events = new Hono();
@@ -48,9 +51,16 @@ events.get("/:slug/now", async (c) => {
 
 events.get("/:slug/announcements", async (c) => {
   const event = await eventOr404(c.req.param("slug"));
-  // Attendees only see published ones whose time has come (demo clock aware).
-  const { now } = getNow(c);
-  return c.json({ announcements: await data.listAnnouncements(event.id, now.toISOString()) });
+  // Posts are stamped with the poster's (demo) clock. Attendees only see published ones whose
+  // scheduled time has come; with the demo clock on, also hide posts created later on the clock
+  // so a post made at "Day after" does not pin the banner when the clock is back at 10:40.
+  // Real time shows everything published without a future schedule (including seeded event-day posts).
+  const { now, overridden } = getNow(c);
+  let announcements = await data.listAnnouncements(event.id, now.toISOString());
+  if (overridden) {
+    announcements = announcements.filter((a) => Date.parse(a.publishAt ?? a.createdAt) <= now.getTime());
+  }
+  return c.json({ announcements });
 });
 
 /** Organizer view: drafts, scheduled and pinned ones included. */
@@ -59,13 +69,6 @@ events.get("/:slug/announcements/all", async (c) => {
   const event = await eventOr404(c.req.param("slug"));
   if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
   return c.json({ announcements: await data.listAllAnnouncements(event.id) });
-  // Posts are stamped with the poster's (demo) clock. With the demo clock on, show the feed as of
-  // that moment, so a post made at "Day after" does not pin the banner when the clock is back at 10:40.
-  // Real time shows everything (also the seeded posts dated on the event day).
-  const { now, overridden } = getNow(c);
-  let announcements = await data.listAnnouncements(event.id);
-  if (overridden) announcements = announcements.filter((a) => Date.parse(a.createdAt) <= now.getTime());
-  return c.json({ announcements });
 });
 
 events.post("/:slug/announcements", async (c) => {

@@ -144,3 +144,90 @@ test("announcement writes need a signed-in organizer", async () => {
   assert.equal((await call("/events/tech-forward/announcements/all")).status, 401);
   assert.equal((await call("/events/tech-forward/announcements", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status, 401);
 });
+
+test("sorts by effective publish instant across mixed offsets, not lexicographically", async () => {
+  const cookie = await petra();
+  // 08:30 CEST = 06:30Z. Lexicographically "06:30Z" < seeded "07:45+02:00", but 08:30 CEST is 45 min newer.
+  const postedAt0830 = await call("/events/tech-forward/announcements", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      cookie: `${cookie}; ba_now=${encodeURIComponent("2027-05-12T08:30:00+02:00")}`,
+    },
+    body: JSON.stringify({ message: "08:30 warning banner", level: "warning", status: "published" }),
+  });
+  assert.equal(postedAt0830.status, 201);
+
+  // Scheduled earlier at 08:00 CEST for 09:15 CEST — once 09:20 arrives, its effective publish time (09:15) beats 08:30.
+  const scheduledFor0915 = await call("/events/tech-forward/announcements", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      cookie: `${cookie}; ba_now=${encodeURIComponent("2027-05-12T08:00:00+02:00")}`,
+    },
+    body: JSON.stringify({
+      message: "09:15 scheduled keynote reminder",
+      level: "info",
+      status: "scheduled",
+      publishAt: "2027-05-12T09:15:00+02:00",
+    }),
+  });
+  assert.equal(scheduledFor0915.status, 201);
+
+  const at0835 = (
+    await call("/events/tech-forward/announcements", {
+      headers: { cookie: `ba_now=${encodeURIComponent("2027-05-12T08:35:00+02:00")}` },
+    })
+  ).body.announcements as { id: string; pinned: boolean }[];
+  const unpinnedAt0835 = at0835.filter((a) => !a.pinned);
+  const idx0830 = unpinnedAt0835.findIndex((a) => a.id === postedAt0830.body.announcement.id);
+  const idxSeed = unpinnedAt0835.findIndex((a) => a.id === "an-1");
+  assert.ok(idx0830 !== -1 && idxSeed !== -1 && idx0830 < idxSeed, "08:30 CEST (06:30Z) must sort above 07:45+02:00");
+
+  const at0920 = (
+    await call("/events/tech-forward/announcements", {
+      headers: { cookie: `ba_now=${encodeURIComponent("2027-05-12T09:20:00+02:00")}` },
+    })
+  ).body.announcements as { id: string; pinned: boolean }[];
+  const unpinnedAt0920 = at0920.filter((a) => !a.pinned);
+  const idxScheduled = unpinnedAt0920.findIndex((a) => a.id === scheduledFor0915.body.announcement.id);
+  const idx0830After = unpinnedAt0920.findIndex((a) => a.id === postedAt0830.body.announcement.id);
+  assert.ok(idxScheduled !== -1 && idxScheduled < idx0830After, "scheduled post sorts by publishAt once live");
+});
+
+test("validates publishAt on every status and clears publishAt when status is published", async () => {
+  const cookie = await petra();
+
+  // Invalid publishAt rejected even on draft and published.
+  for (const status of ["scheduled", "draft", "published"] as const) {
+    const bad = await call(
+      "/events/tech-forward/announcements",
+      asJson("POST", { message: "bad date", level: "info", status, publishAt: "not-a-date" }, cookie),
+    );
+    assert.equal(bad.status, 422, `invalid publishAt should be 422 for status=${status}`);
+  }
+
+  // POST with status="published" and future publishAt clears publishAt so it is immediately live.
+  const pubWithFuture = await call(
+    "/events/tech-forward/announcements",
+    asJson(
+      "POST",
+      { message: "publish immediately", level: "info", status: "published", publishAt: "2099-05-12T09:00:00+02:00" },
+      cookie,
+    ),
+  );
+  assert.equal(pubWithFuture.status, 201);
+  assert.equal(pubWithFuture.body.announcement.publishAt, undefined);
+  assert.ok((await visible()).some((a) => a.id === pubWithFuture.body.announcement.id));
+
+  // PUT with invalid publishAt on an existing draft is also rejected.
+  const draft = await call(
+    "/events/tech-forward/announcements",
+    asJson("POST", { message: "draft to break", level: "info", status: "draft" }, cookie),
+  );
+  const badPut = await call(
+    `/events/tech-forward/announcements/${draft.body.announcement.id}`,
+    asJson("PUT", { publishAt: "invalid-iso" }, cookie),
+  );
+  assert.equal(badPut.status, 422);
+});

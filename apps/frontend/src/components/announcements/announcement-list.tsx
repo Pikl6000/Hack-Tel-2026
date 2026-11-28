@@ -27,6 +27,7 @@ export function AnnouncementList({
   const [draft, setDraft] = useState<AnnouncementDraft | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [pinningId, setPinningId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 
   function openEdit(a: Announcement) {
@@ -50,10 +51,16 @@ export function AnnouncementList({
   }
 
   async function togglePin(a: Announcement) {
-    const res = await sendJson(`/api/events/${slug}/announcements/${a.id}`, "PUT", { pinned: !a.pinned });
-    if (!res.ok) return;
-    toast.success(a.pinned ? "Unpinned" : "Pinned to the top");
-    router.refresh();
+    if (pinningId) return;
+    setPinningId(a.id);
+    try {
+      const res = await sendJson(`/api/events/${slug}/announcements/${a.id}`, "PUT", { pinned: !a.pinned });
+      if (!res.ok) return;
+      toast.success(a.pinned ? "Unpinned" : "Pinned to the top");
+      router.refresh();
+    } finally {
+      setPinningId(null);
+    }
   }
 
   async function remove(id: string) {
@@ -80,11 +87,11 @@ export function AnnouncementList({
             className={cn(
               "flex flex-col gap-1.5 rounded-[12px] border px-3 py-2.5 text-[13px] leading-[18px]",
               a.level === "warning" ? "border-tf-warning-line bg-tf-warning-bg text-tf-warning-text" : "border-tf-line bg-tf-surface-2 text-tf-text-2",
-              a.pinned && "ring-1 ring-tf-accent-line",
+              a.pinned && "ring-1 ring-tf-accent-subtle-line",
             )}
           >
             <div className="flex flex-wrap items-center gap-2">
-              <AnnouncementStatusBadge a={a} tz={timezone} />
+              <AnnouncementStatusBadge a={a} tz={timezone} now={now} />
               {a.pinned && (
                 <span className="tf-badge tf-badge--mine tf-badge--pill">
                   <Pin className="size-3" aria-hidden /> Pinned
@@ -94,7 +101,12 @@ export function AnnouncementList({
             </div>
             <p>{a.message}</p>
             <div className="flex flex-wrap gap-1.5">
-              <button type="button" className="tf-btn tf-btn--ghost min-h-9 px-2.5 text-[12px]" onClick={() => togglePin(a)}>
+              <button
+                type="button"
+                className="tf-btn tf-btn--ghost min-h-9 px-2.5 text-[12px]"
+                disabled={busy || pinningId === a.id}
+                onClick={() => togglePin(a)}
+              >
                 {a.pinned ? <PinOff className="size-3.5" aria-hidden /> : <Pin className="size-3.5" aria-hidden />}
                 {a.pinned ? "Unpin" : "Pin"}
               </button>

@@ -234,6 +234,11 @@ export const LoginInput = z.object({
 
 export const RegisterInput = z.object({ sessionId: z.string().min(1) });
 
+const publishAtIso = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})$/, "publishAt must be an ISO date-time")
+  .refine((v) => !Number.isNaN(Date.parse(v)), "publishAt must be an ISO date-time");
+
 export const AnnouncementInput = z
   .object({
     message: z.string().trim().min(1).max(500),
@@ -241,21 +246,22 @@ export const AnnouncementInput = z
     /** Omit = publish now. "draft" saves it unpublished, "scheduled" waits for publishAt. */
     status: z.enum(["published", "draft", "scheduled"]).default("published"),
     /** Required when status is "scheduled": when the announcement becomes visible (ISO string). */
-    publishAt: z.string().optional(),
+    publishAt: publishAtIso.optional(),
     /** Pinned announcements always show on top of the feed. */
     pinned: z.boolean().default(false),
   })
   .refine((v) => v.status !== "scheduled" || Boolean(v.publishAt), {
     message: "Scheduled announcements need publishAt",
     path: ["publishAt"],
-  });
+  })
+  .transform((v) => (v.status === "published" ? { ...v, publishAt: undefined } : v));
 
 export const AnnouncementUpdateInput = z
   .object({
     message: z.string().trim().min(1).max(500).optional(),
     level: z.enum(["info", "warning"]).optional(),
     status: z.enum(["published", "draft", "scheduled"]).optional(),
-    publishAt: z.string().optional(),
+    publishAt: publishAtIso.optional(),
     pinned: z.boolean().optional(),
   })
   .refine((v) => v.status !== "scheduled" || Boolean(v.publishAt), {

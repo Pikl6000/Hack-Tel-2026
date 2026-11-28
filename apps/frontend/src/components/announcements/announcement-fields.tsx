@@ -155,7 +155,7 @@ export function AnnouncementFields({
                 value={value.time}
                 onChange={(e) => set("time")(e.target.value)}
                 className={inputClass}
-                {...aria("publishAt", `${idPrefix}-time`)}
+                {...aria("publishAt", `${idPrefix}-date`)}
               />
             </Field>
           </div>
@@ -179,10 +179,10 @@ export function AnnouncementFields({
 }
 
 /** Where an announcement stands: live, draft or scheduled with its time. */
-export function AnnouncementStatusBadge({ a, tz }: { a: Announcement; tz: string }) {
+export function AnnouncementStatusBadge({ a, tz, now }: { a: Announcement; tz: string; now: Date }) {
   const status = a.status ?? "published";
   if (status === "draft") return <span className="tf-badge tf-badge--outline tf-badge--pill">Draft</span>;
-  if (status === "scheduled") {
+  if (status === "scheduled" && (!a.publishAt || Date.parse(a.publishAt) > now.getTime())) {
     const { date, time } = isoToZoned(a.publishAt ?? a.createdAt, tz);
     return (
       <span className="tf-badge tf-badge--wait tf-badge--pill">
