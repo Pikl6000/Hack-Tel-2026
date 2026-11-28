@@ -334,7 +334,7 @@ Ratings (P-30, O-26). `id`, `sessionId`, `attendeeId`, `rating` (1–5), `commen
 | R14 | **Summaries are not stored (decided 2026-11-28).** When a participant asks for a summary, the AI loads the original PDF / PPTX from file storage, extracts the text (kept in `materials.extractedText` as a cache so the file is parsed only once and the chat can search slide content) and writes the summary directly in its chat reply. | AI service | O-24a, P-26a, P-31 |
 
 ## 6. AI chat data access
-Decision 2026-11-28: **no chat history is stored.** The chat is stateless, and the backend builds its context for each question from the database:
+Decision 2026-11-28: **no chat history is stored in the database.** Conversations are temporary chat sessions in the backend's memory (last turns + an AI summary, expire after 2 hours without activity; see docs/AI_CHAT.md). For each question the backend builds the event context from the database:
 
 - event (overview, practical info, wifi, venue), tracks, rooms with live status and floor, map features (POIs),
 - sessions with speakers and occupancy, announcements,

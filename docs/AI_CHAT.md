@@ -2,6 +2,8 @@
 
 Issue #23, branch `feat/23-ai-chat`. Backend code: `apps/backend/src/ai/*`, route `apps/backend/src/routes/chat.ts`, contract `packages/shared/src/chat.ts`.
 
+Decisions are listed in the order they were made; a later row can replace an earlier one (marked *superseded*).
+
 ## Decisions
 
 | Date | Decision |
@@ -11,12 +13,13 @@ Issue #23, branch `feat/23-ai-chat`. Backend code: `apps/backend/src/ai/*`, rout
 | 2026-11-28 | **Tool calling + RAG:** structured data (agenda, sessions, rooms with live status and occupancy, speakers, practical info, announcements, personal agenda, materials) comes from tools over `DataAdapter`; slide text and session descriptions are searched by meaning (RAG). |
 | 2026-11-28 | **Vector database:** Postgres + pgvector, table `ai_chunks` (see docs/DATABASE.md §6), not an in-memory index. |
 | 2026-11-28 | **Security:** the event id always comes from the signed-in attendee, never from the request or the model; every tool and every vector search is bound to that event. Tool results and slide text are treated as data, not instructions. |
-| 2026-11-28 | **No stored history or summaries:** the server stores no chat history (the client may send up to 10 recent turns); slide summaries are written in the answer from the cached slide text and never stored. |
+| 2026-11-28 | ~~**No stored history:** the client sends up to 10 recent turns.~~ *Superseded by "Temporary chat sessions" below.* Still valid: **slide summaries are never stored**, they are written in the answer from the cached slide text. |
 | 2026-11-28 | **One endpoint only:** `POST /api/chat`. No status endpoint (the client reacts to 503) and no reindex endpoint. |
 | 2026-11-28 | **Automatic index refresh:** at startup and before answers (at most once a minute per event), the backend compares content hashes and embeds only new or changed chunks; stale chunks are deleted. |
 | 2026-11-28 | **Cards:** the model picks only card type + id through the `show_cards` tool; the backend drops unknown ids and fills in the card data (below). |
 | 2026-11-28 | **No streaming for now:** the answer is returned in one response; streaming can come later. |
 | 2026-11-28 | **Two slide sources, one search:** presentations exist both as `Session.slidesUrl` (PDF links, what the UI shows today) and in the Postgres `materials` table (target design, not shown in the UI yet). The assistant indexes both: text of `slidesUrl` PDFs is extracted with `unpdf` (local `/slides/…` files from the frontend's `public/` folder or `SLIDES_DIR`, or `https://` PDFs), `materials` use their cached `extractedText`. Whether `materials` are shown in the UI for the demo is a team decision. |
+| 2026-11-28 | **Temporary chat sessions (no database):** follow-up questions (and later the event-creation chat, O-12) need the context of earlier messages. Considered: (a) the client resends the history, (b) conversations stored in Postgres, (c) temporary sessions in the backend's memory. Chosen **(c)**: the client sends only `{ sessionId?, message }`; the backend keeps the last turns word for word and folds older ones into a short **AI-written summary** (fewer tokens for long conversations). Nothing is written to the database, so no participant conversations are kept: a session expires after 2 hours without activity (max 5000 sessions) and is lost on a backend restart, then the client simply gets a new session. Limits: one backend instance only (several would need a shared store such as Redis). For event creation by chat the lasting state is the draft event in the database (`status = draft`), not the conversation. |
 
 ## Endpoint
 
@@ -24,12 +27,14 @@ Issue #23, branch `feat/23-ai-chat`. Backend code: `apps/backend/src/ai/*`, rout
 
 | | |
 |---|---|
-| Body | `{ message: string (1–1000 chars), history?: { role: "user" \| "assistant", content: string }[] (max 10) }` |
-| 200 | `{ text, cards }` (below) |
+| Body | `{ sessionId?: string (UUID), message: string (1–1000 chars) }`. Omit `sessionId` for a new conversation; send the returned one with every follow-up. |
+| 200 | `{ sessionId, text, cards }` (below). An unknown, expired or someone else's `sessionId` starts a new conversation (a new `sessionId` comes back); it never continues another person's chat. |
 | 401 | not signed in |
-| 422 | invalid body |
+| 422 | invalid body (also a `sessionId` that is not a UUID) |
 | 429 | more than 20 questions per minute per attendee |
-| 503 | no AI key configured, or the provider failed |
+| 503 | no AI key configured, or the provider failed (the question is not added to the session) |
+
+How the context is built (`apps/backend/src/ai/chat-sessions.ts`): the model gets the instructions, the summary of older turns (if any) and up to the last 10 turns word for word. When a session has more than 10 turns, the oldest are summarized in the background after the answer (the next question waits for it), keeping the last 6. `AI_DEBUG=1` logs each new summary.
 
 Env variables (root `.env` for docker compose, `apps/backend/.env` for native dev, both git-ignored; see the `.env.example` files): `AI_BASE_URL`, `AI_API_KEY`, `AI_CHAT_MODEL`, `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_DIM`, `DATABASE_URL`. Without `DATABASE_URL` the chat works without slide search.
 
@@ -43,6 +48,7 @@ The assistant answers with Markdown text plus up to **8 cards** about the things
 
 ```jsonc
 {
+  "sessionId": "3f6c…", // send it with the next message
   "text": "The keynote starts at 09:30 in the Main Hall…", // Markdown, in the language of the question
   "cards": [
     { "type": "session", "id": "s-1", "data": { /* see below */ } }
@@ -161,7 +167,7 @@ Typical questions: "How do I get there from the airport?", "Is the venue step-fr
 
 1. Put `AI_BASE_URL` and `AI_API_KEY` into the root `.env` (git-ignored, see `.env.example`).
 2. Start Postgres with pgvector: `docker compose up -d --wait postgres`. A volume created before the materials seed has no materials; remove it once with `docker volume rm hacktel-dev_postgres-data` (then the seed runs again).
-3. Ask from the terminal, without the UI (follow-up questions in one call share the history):
+3. Ask from the terminal, without the UI (the questions of one call share one chat session, like follow-ups in the app):
 
 ```bash
 npm run ai:ask -w @hacktel/backend -- "What's on now?" "And what's next in Room Alpha?"

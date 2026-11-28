@@ -1,28 +1,27 @@
 import { z } from "zod";
 
 /**
- * AI assistant for participants (#23).
+ * AI assistant (#23, docs/AI_CHAT.md).
  *
- * The server keeps no chat history: the client may send the last few turns
- * along with the new message, and they live only in the browser tab.
- * The event is never part of the request; the backend takes it from the
+ * Conversations are temporary chat sessions kept in the backend's memory
+ * (decision 2026-11-28): the client sends only the session id and the new
+ * message; the backend keeps the last turns and an AI-written summary of the
+ * older ones as context. Nothing is written to the database, and a session
+ * expires after a while without activity.
+ * The event is never part of a request; the backend takes it from the
  * signed-in attendee, so the model cannot read another event's data.
  */
 
 export const CHAT_MAX_MESSAGE = 1000;
-export const CHAT_MAX_HISTORY = 10;
-
-export const ChatTurnSchema = z.object({
-  role: z.enum(["user", "assistant"]),
-  content: z.string().trim().min(1).max(4000),
-});
-export type ChatTurn = z.infer<typeof ChatTurnSchema>;
 
 export const ChatInput = z.object({
+  /** Omit for a new conversation; an unknown or expired id also starts a new one. */
+  sessionId: z.string().uuid().optional(),
   message: z.string().trim().min(1).max(CHAT_MAX_MESSAGE),
-  history: z.array(ChatTurnSchema).max(CHAT_MAX_HISTORY).default([]),
 });
 export type ChatRequest = z.infer<typeof ChatInput>;
+
+export type ChatTurn = { role: "user" | "assistant"; content: string };
 
 /**
  * A card the UI renders under the answer. The model only picks the type and
@@ -107,4 +106,5 @@ export type ChatCardView =
   | { type: "material"; id: string; data: ChatMaterialCardData }
   | { type: "info"; title: string; data: ChatInfoCardData };
 
-export type ChatResponse = { text: string; cards: ChatCardView[] };
+/** POST /api/chat. Keep `sessionId` for the next message of the same conversation. */
+export type ChatResponse = { sessionId: string; text: string; cards: ChatCardView[] };

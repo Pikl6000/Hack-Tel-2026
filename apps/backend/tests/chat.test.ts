@@ -11,7 +11,8 @@ import { authenticatedCookie } from "./helpers/auth";
 /**
  * POST /api/chat against a fake OpenAI-compatible provider: the "model" searches
  * the agenda, picks one real and one invented card, then answers. Checks the tool
- * loop, card hydration and that invented ids never reach the client.
+ * loop, card hydration, that invented ids never reach the client, and the
+ * temporary chat sessions (context, AI summary, ownership).
  */
 type Msg = { role: string; content?: string | null; tool_calls?: unknown[] };
 
@@ -35,7 +36,11 @@ const call = (name: string, args: unknown) => ({
   tool_calls: [{ id: `call-${name}`, type: "function", function: { name, arguments: JSON.stringify(args) } }],
 });
 
-function fakeModel(body: { messages: Msg[] }) {
+const SUMMARY = "- User is interested in zero trust (session in Room Beta).";
+
+function fakeModel(body: { messages: Msg[]; tools?: unknown[] }) {
+  // The session summarizer is the only call without tools.
+  if (!body.tools) return completion({ content: SUMMARY }, "stop");
   const tools = body.messages.filter((m) => m.role === "tool");
   if (tools.length === 0) return completion(call("find_sessions", { query: "zero trust" }), "tool_calls");
   if (tools.length === 1) {
@@ -48,6 +53,10 @@ function fakeModel(body: { messages: Msg[] }) {
   }
   return completion({ content: "**Zero trust in practice** starts at 10:30 in Room Beta." }, "stop");
 }
+
+const chatRequests = () => requests.filter((r) => r.tools);
+const lastUserTurns = (r: (typeof requests)[number]) => r.messages.filter((m) => m.role === "user" || m.role === "assistant").map((m) => m.content);
+const systemText = (r: (typeof requests)[number]) => r.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n");
 
 const post = (body: unknown, cookie?: string) =>
   app.request("http://test/api/chat", {
@@ -90,11 +99,12 @@ describe("AI chat route", () => {
     assert.equal((await post({ message: "x".repeat(1001) }, cookie)).status, 422);
   });
 
-  it("answers with text and only cards that exist in the event", async () => {
+  it("answers with text and only cards that exist in the event, in a new session", async () => {
     const cookie = await authenticatedCookie("jana@techforward.example");
-    const res = await post({ message: "When is the zero trust talk?", history: [{ role: "user", content: "hi" }] }, cookie);
+    const res = await post({ message: "When is the zero trust talk?" }, cookie);
     assert.equal(res.status, 200);
     const body = (await res.json()) as ChatResponse;
+    assert.match(body.sessionId, /^[0-9a-f-]{36}$/);
     assert.match(body.text, /Zero trust/);
     assert.equal(body.cards.length, 1);
     const card = body.cards[0];
@@ -105,10 +115,56 @@ describe("AI chat route", () => {
     assert.ok(card.data.room?.name);
 
     // No event id is ever offered to the model, and slide search is off without a database.
-    const names = requests[0].tools?.map((t) => t.function.name) ?? [];
+    const first = chatRequests().at(-3)!;
+    const names = first.tools?.map((t) => t.function.name) ?? [];
     assert.ok(names.includes("find_sessions") && names.includes("show_cards"));
     assert.ok(!names.includes("search_content"));
-    assert.equal(requests[0].messages.at(-1)?.content, "When is the zero trust talk?");
+    assert.deepEqual(lastUserTurns(first), ["When is the zero trust talk?"]);
+  });
+
+  it("keeps the conversation as context in the session", async () => {
+    const cookie = await authenticatedCookie("jana@techforward.example");
+    const { sessionId } = (await (await post({ message: "When is the zero trust talk?" }, cookie)).json()) as ChatResponse;
+    const before = requests.length;
+    const res = await post({ sessionId, message: "And who gives it?" }, cookie);
+    assert.equal(((await res.json()) as ChatResponse).sessionId, sessionId);
+    assert.deepEqual(lastUserTurns(requests[before]), [
+      "When is the zero trust talk?",
+      "**Zero trust in practice** starts at 10:30 in Room Beta.",
+      "And who gives it?",
+    ]);
+  });
+
+  it("folds older turns into an AI summary when the conversation grows", async () => {
+    const cookie = await authenticatedCookie("jana@techforward.example");
+    let sessionId: string | undefined;
+    for (let i = 1; i <= 6; i++) {
+      const body = (await (await post({ sessionId, message: `Question ${i}` }, cookie)).json()) as ChatResponse;
+      sessionId = body.sessionId;
+    }
+    const before = requests.length;
+    await post({ sessionId, message: "Question 7" }, cookie);
+    const next = requests.slice(before).find((r) => r.tools)!;
+    assert.match(systemText(next), /Summary of the earlier part/);
+    assert.ok(systemText(next).includes(SUMMARY));
+    // Only the recent turns are sent word for word.
+    const turns = lastUserTurns(next);
+    assert.ok(!turns.includes("Question 1"));
+    assert.ok(turns.includes("Question 6") && turns.at(-1) === "Question 7");
+  });
+
+  it("never continues someone else's session", async () => {
+    const jana = await authenticatedCookie("jana@techforward.example");
+    const alex = await authenticatedCookie("alex@guest.example");
+    const { sessionId } = (await (await post({ message: "When is the zero trust talk?" }, jana)).json()) as ChatResponse;
+    const before = requests.length;
+    const res = (await (await post({ sessionId, message: "What did I ask?" }, alex)).json()) as ChatResponse;
+    assert.notEqual(res.sessionId, sessionId);
+    assert.deepEqual(lastUserTurns(requests[before]), ["What did I ask?"]);
+    // An unknown id also just starts a new conversation; a malformed one is rejected.
+    const fresh = (await (await post({ sessionId: "00000000-0000-4000-8000-000000000000", message: "hi" }, jana)).json()) as ChatResponse;
+    assert.notEqual(fresh.sessionId, "00000000-0000-4000-8000-000000000000");
+    assert.equal((await post({ sessionId: "nope", message: "hi" }, jana)).status, 422);
   });
 
   it("returns 503 when no AI key is configured", async () => {

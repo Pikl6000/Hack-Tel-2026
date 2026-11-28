@@ -29,7 +29,7 @@ import { listMaterials, searchChunks } from "./vector-store";
 export type ChatContext = { event: EventConfig; attendee: Attendee; now: Date };
 
 /** Event data loaded once per question and shared by all tools. */
-async function loadEventData(eventId: string) {
+export async function loadEventData(eventId: string) {
   const [sessions, rooms, tracks, speakers, announcements, materials] = await Promise.all([
     data.listSessions(eventId),
     data.listRooms(eventId),
