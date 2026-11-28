@@ -163,7 +163,7 @@ export function EventForm({ event }: { event?: EventConfig }) {
         toast.success("Event saved");
         router.refresh();
       } else {
-        toast.success(`${body.event.name} created. Now add an organizer.`);
+        toast.success(`${body.event.name} created. Next: add rooms and sessions.`);
         router.push(`/admin/events/${body.event.slug}`);
         router.refresh();
       }
