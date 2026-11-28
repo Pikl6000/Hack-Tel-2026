@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { MagicLinkLoginInput, MagicLinkVerifyInput, type MagicLinkVerifiedResponse } from "@hacktel/shared";
 import { data } from "../data";
-import { HttpError, SESSION_COOKIE, currentAttendee, eventOr404, parseJson, toMe, getNow } from "../lib/http";
+import { HttpError, SESSION_COOKIE, authNow, currentAttendee, eventOr404, parseJson, toMe } from "../lib/http";
 
 import { endSession, issueSession, requestMagicLink, safeNext, reserveSignInMail, requireSignInConfirmation } from "../lib/magic-link";
 import { hashToken } from "../lib/tokens";
@@ -34,7 +34,7 @@ auth.post("/login", async (c) => {
 auth.post("/verify", async (c) => {
   requireSignInConfirmation(c);
   const { token } = await parseJson(c, MagicLinkVerifyInput);
-  const link = await data.consumeMagicLink(hashToken(token), getNow(c).now.getTime());
+  const link = await data.consumeMagicLink(hashToken(token), authNow());
   if (!link) throw new HttpError(401, "This sign-in link has expired or has already been used. Request a new link.");
   const exists = link.kind === "attendee"
     ? await data.getAttendeeById(link.id)

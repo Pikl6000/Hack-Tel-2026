@@ -67,6 +67,25 @@ test("links expire at 15 minutes using the demo clock, including the exact bound
   process.env.DEMO_NOW = "2027-05-12T10:00:00Z";
 });
 
+test("the per-browser demo clock (ba_now cookie) neither expires sessions nor e-mailed links", async () => {
+  // The demo clock widget jumps months ahead (to the event day). Sign-in must keep working.
+  const later = "ba_now=2027-10-01T10:00:00%2B02:00";
+  await post("/auth/login", { email: "petra@techforward.example" }, later);
+  const res = await post("/auth/verify", { token: token() }, later);
+  assert.equal(res.status, 200);
+  const session = cookie(res);
+  assert.equal((await (await me(`${session}; ${later}`)).json()).attendee.email, "petra@techforward.example");
+  assert.equal((await (await me(`${session}; ba_now=2028-01-01T00:00:00Z`)).json()).attendee.email, "petra@techforward.example");
+
+  // Same for the platform admin session (ba_admin).
+  await post("/admin/login", { email: "admin@techforward.example" }, later);
+  const admin = await post("/auth/verify", { token: token() }, later);
+  assert.equal(admin.status, 200);
+  const adminSession = cookie(admin);
+  const adminMe = await app.request("http://api.test/api/admin/me", { headers: { cookie: `${adminSession}; ${later}` } });
+  assert.equal((await adminMe.json()).admin.email, "admin@techforward.example");
+});
+
 test("new attendees verify e-mail, safe redirects, and sessions expire", async () => {
   assert.equal((await post("/auth/login", { email: "new@guest.example" })).status, 404);
   assert.equal((await post("/auth/login", { email: "new@guest.example", name: "New guest", next: "//evil.example" })).status, 202);
