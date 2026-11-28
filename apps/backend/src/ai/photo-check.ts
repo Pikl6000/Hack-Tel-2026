@@ -94,6 +94,18 @@ export async function checkPhoto(photo: Photo, references?: Awaited<ReturnType<t
   }
 }
 
+/**
+ * With the event's photo control on, photos are only accepted once a sticker photo
+ * is in use (decision 2026-11-28): the first upload or import asks for it.
+ */
+export async function requireStickerPhoto(event: { id: string; photoCheckEnabled?: boolean }) {
+  if (!event.photoCheckEnabled) return;
+  const active = (await data.listPhotoMarkers(event.id)).some((m) => m.active);
+  if (!active) {
+    throw new HttpError(409, "Add a photo of the NO PHOTO sticker first: photos are checked against it", { code: "sticker_required" });
+  }
+}
+
 /* ---------- batch runs (POST /api/events/:slug/photo-checks, imports) ---------- */
 
 const runs = new Map<string, PhotoCheckRun>();

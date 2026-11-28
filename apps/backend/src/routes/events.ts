@@ -6,7 +6,7 @@ import {
   getNowNext,
   type EventFeedbackResponse,
 } from "@hacktel/shared";
-import { checkPhoto } from "../ai/photo-check";
+import { checkPhoto, requireStickerPhoto } from "../ai/photo-check";
 import { data } from "../data";
 import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../lib/http";
 import { publish } from "../lib/live";
@@ -149,6 +149,8 @@ events.post("/:slug/photos", async (c) => {
     sessionId: form?.get("sessionId") || undefined,
   });
   if (!meta.success) throw new HttpError(422, "Validation failed", meta.error.issues);
+
+  await requireStickerPhoto(event);
 
   // Every photo is stored as WebP; decoding it also proves it is a real image.
   const image = await toWebpPhoto(Buffer.from(await file.arrayBuffer())).catch(() => {

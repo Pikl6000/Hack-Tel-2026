@@ -13,7 +13,7 @@ import {
   type PhotoReviewResponse,
 } from "@hacktel/shared";
 import { data } from "../data";
-import { checkPhoto, checkRunStatus, runChecks } from "../ai/photo-check";
+import { checkPhoto, checkRunStatus, requireStickerPhoto, runChecks } from "../ai/photo-check";
 import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../lib/http";
 import { publish } from "../lib/live";
 import { startImport } from "../lib/photo-import";
@@ -108,6 +108,7 @@ photoCheck.post("/events/:slug/photo-imports", async (c) => {
   const input = await parseJson(c, PhotoImportInput);
   const sourceUrl = input.sourceUrl ?? event.photoSourceUrl;
   if (!sourceUrl) throw new HttpError(422, "Paste the link of the photo folder first");
+  await requireStickerPhoto(event);
   if (input.sourceUrl && input.sourceUrl !== event.photoSourceUrl) await data.updateEvent(event.id, { photoSourceUrl: input.sourceUrl });
   const imp = await startImport(event, me, sourceUrl, getNow(c).now);
   return c.json({ import: imp } satisfies PhotoImportResponse, 202);

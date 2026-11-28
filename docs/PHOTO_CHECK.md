@@ -9,11 +9,12 @@ Code: `apps/backend/src/ai/photo-check.ts` (the check), `src/lib/photo-sources.t
 | Date | Decision |
 |---|---|
 | 2026-11-28 | **Vision model through the API**, not a local model: `glm-5.3-flash` (`AI_VISION_MODEL`) found the sticker on 14 of 14 seed photos (4 with, 10 without), usually 1–2 s and ~2 000 tokens per photo; `gpt-oss-120b` cannot see images. Considered: CLIP/SigLIP locally (the sticker is ~1 % of the frame, untested accuracy, ~300 MB model), a local vision LLM via Ollama (5–30 s per photo on CPU), classic colour + OCR detection (fragile), a trained YOLO detector (needs labelled data). The check sits behind one function (`askModel` in `photo-check.ts`), so a local model can replace the API later; privacy (photos go to the provider) is the main reason to do that. |
+| 2026-11-28 | **Sticker photo asked for at the first photo** (Lina): turning the control on does not require the sticker photo yet, but while the control is on and no sticker photo is in use, `POST …/photos` and `POST …/photo-imports` answer 409 with `details.code = "sticker_required"`. The gallery upload dialog then asks for the sticker photo and uploads the chosen photo right after; Photo control shows the same message. |
 | 2026-11-28 | **One flag per event** (`photoCheckEnabled`, "additional photo control"), not a flag per request, so neither an import nor a manual upload can skip the check. |
 | 2026-11-28 | **Sticker photo uploaded once per event** (`photo_markers`): metadata in the store, the image as a file in the data volume. Several are allowed (e.g. a second angle); a sticker photo is deactivated, never deleted. Up to 3 active ones go with every check. |
 | 2026-11-28 | **Import endpoint with the check inside** (Lina's design): `POST …/photo-imports` pulls the folder and, when the control is on, checks the new photos itself. A separate check endpoint (`POST …/photo-checks`, `POST /api/photos/:id/recheck`) covers manual uploads and retries. Imports and batch checks run in the background (202 + progress). |
 | 2026-11-28 | **One retry per photo:** the vision model occasionally returns an empty answer; the check retries once before leaving the photo `pending_check`. |
-| 2026-11-28 | **Fail closed:** without an AI key, on a timeout (20 s) or with no active sticker photo, a photo stays `pending_check`: hidden, in the review queue, never published automatically. |
+| 2026-11-28 | **Fail closed:** without an AI key or on a timeout (20 s), a photo stays `pending_check`: hidden, in the review queue, never published automatically. |
 | 2026-11-28 | **Probability, threshold 0.5** (`AI_MARKER_THRESHOLD`): the model returns the probability that the sticker is visible; at or above the threshold the photo is `flagged`. Stored in `markerConfidence` (0..1), with `markerDetected` and the matching `markerId`. |
 | 2026-11-28 | **Delete keeps the record:** "delete" in the review sets `discarded` and `fileDeletedAt` and removes the image file; the record stays so it is visible what was removed and by whom (`reviewedBy`, `reviewedAt`). |
 | 2026-11-28 | **Sources:** Google Drive folders shared as "Anyone with the link", read with the Drive API and `GOOGLE_API_KEY` (no sign-in); and `local:<folder>` under `PHOTO_IMPORT_DIR` (default `db/seed/files/photos`) for the demo without a Google key. Files already imported (same `externalId`) are skipped. |
@@ -29,7 +30,7 @@ Code: `apps/backend/src/ai/photo-check.ts` (the check), `src/lib/photo-sources.t
 5. The interface polls `GET /api/events/:slug/photo-imports/:id` for the counters (found, imported, checked, flagged).
 6. The review queue `GET /api/events/:slug/photos/review` lists `flagged` and `pending_check` photos; the organizer decides with `POST /api/photos/:id/review { decision: "keep" | "delete" }`.
 
-Manual uploads (`POST /api/events/:slug/photos`) are checked the same way, during the request; the response has `photo.status` and, if the check could not run, `check.error`.
+Manual uploads (`POST /api/events/:slug/photos`) are checked the same way, during the request; the response has `photo.status` and, if the check could not run, `check.error`. With the control on and no sticker photo in use, uploads and imports answer 409 `sticker_required`.
 
 ## Endpoints
 
@@ -43,7 +44,7 @@ All for the signed-in organizer of the event (401 / 403 otherwise; photos and st
 | POST | `/api/events/:slug/photo-markers` | multipart `file` (JPEG/PNG/WebP ≤ 10 MB), `label?` | 201 `{ marker }` |
 | PATCH | `/api/photo-markers/:id` | `{ active?, label? }` | `{ marker }` |
 | GET | `/api/photo-markers/:id/image` | – | the image |
-| POST | `/api/events/:slug/photo-imports` | `{ sourceUrl? }` (Drive folder link or `local:<folder>`; default: the event's `photoSourceUrl`) | 202 `{ import }`; 422 bad or private link, 404 unknown local folder, 409 an import is running, 503 Drive without `GOOGLE_API_KEY` |
+| POST | `/api/events/:slug/photo-imports` | `{ sourceUrl? }` (Drive folder link or `local:<folder>`; default: the event's `photoSourceUrl`) | 202 `{ import }`; 422 bad or private link, 404 unknown local folder, 409 an import is running or no sticker photo yet (`sticker_required`), 503 Drive without `GOOGLE_API_KEY` |
 | GET | `/api/events/:slug/photo-imports` | – | `{ imports }`, newest first |
 | GET | `/api/events/:slug/photo-imports/:id` | – | `{ import }`: `status` (`running` / `done` / `failed`), `photosFound`, `photosImported`, `photosChecked`, `photosFlagged`, `error?` |
 | POST | `/api/events/:slug/photo-checks` | – | 202, progress `{ running, total, checked, published, flagged, failed, error? }` of a background check of all `pending_check` photos |
@@ -68,11 +69,11 @@ Changed existing endpoints: `GET /api/events/:slug/photos` (gallery) returns onl
 
 Organizer page **`/e/[slug]/admin/photos` "Photo control"** (button in Event control), `apps/frontend/src/components/admin/photo-control.tsx`:
 - the **Additional photo control** switch;
-- when on: the **sticker photo** placeholder (upload, thumbnail, switch per photo; a warning while no sticker photo is in use). Uploading one starts a check of photos that were waiting;
+- when on: the **sticker photo** placeholder (upload, thumbnail, switch per photo). It may stay empty; the first photo upload or import then asks for it. Uploading one starts a check of photos that were waiting;
 - **Import photos from a folder**: the folder link (remembered per event, with a one-click `local:ev-techforward-2027` demo link) and a progress bar polling the import (found · imported · checked · held for review);
 - **Review queue**: flagged and unchecked photos with the probability, **Publish** / **Delete**, **Check again** for unchecked ones and **Check N waiting** for all of them.
 
-Manual uploads in the gallery say "waiting for the photo check" instead of "Photo shared" when the photo was held. Uses the shadcn `Switch` and `Progress` primitives (new in `components/ui`).
+The gallery upload dialog asks for the sticker photo when the event has none yet (then uploads the photo right away), and says "waiting for the photo check" instead of "Photo shared" when the photo was held. Uses the shadcn `Switch` and `Progress` primitives (new in `components/ui`).
 
 Clicked through on 2026-11-28 (desktop and phone width): switch on, sticker photo, import of the demo folder (4 new photos, 3 flagged at once, the 4th after one empty model answer flagged with "Check again"), publish and delete from the queue.
 

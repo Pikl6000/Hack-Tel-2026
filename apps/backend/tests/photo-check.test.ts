@@ -129,18 +129,16 @@ describe("NO PHOTO sticker check", () => {
     assert.equal((await req("POST", "/events/tech-forward/photo-imports", attendee, { sourceUrl: "local:demo" })).status, 403);
   });
 
-  it("keeps uploads unpublished while the control is on and no sticker photo exists", async () => {
+  it("asks for the sticker photo at the first upload or import once the control is on", async () => {
     const on = (await (await req("PUT", "/events/tech-forward/photo-check", organizer, { enabled: true })).json()) as PhotoCheckSettingsResponse;
     assert.deepEqual(on, { enabled: true, markers: [] });
     const res = await req("POST", "/events/tech-forward/photos", organizer, form(await img("clean selfie")));
-    assert.equal(res.status, 201);
-    const body = (await res.json()) as { photo: { id: string; status: string }; check: { error?: string } };
-    assert.equal(body.photo.status, "pending_check");
-    assert.match(body.check.error ?? "", /No active sticker photo/);
-    assert.ok(!(await galleryIds()).includes(body.photo.id));
-    assert.equal((await req("GET", `/photos/${body.photo.id}`, attendee)).status, 404);
-    assert.equal((await req("GET", `/photos/${body.photo.id}`)).status, 404);
-    assert.equal((await req("GET", `/photos/${body.photo.id}`, organizer)).status, 200);
+    assert.equal(res.status, 409);
+    const body = (await res.json()) as { error: string; details: { code: string } };
+    assert.equal(body.details.code, "sticker_required");
+    assert.match(body.error, /sticker/);
+    const imp = await req("POST", "/events/tech-forward/photo-imports", organizer, { sourceUrl: "local:demo" });
+    assert.equal(imp.status, 409);
   });
 
   it("checks waiting photos once the sticker photo is uploaded", async () => {
@@ -156,7 +154,7 @@ describe("NO PHOTO sticker check", () => {
       async () => (await (await req("GET", "/events/tech-forward/photo-checks", organizer)).json()) as PhotoCheckRun,
       (r) => !r.running,
     );
-    assert.equal(run.published, 1);
+    assert.equal(run.total, 0); // nothing was accepted before the sticker photo
     assert.equal((await review()).length, 0);
   });
 
@@ -240,6 +238,11 @@ describe("NO PHOTO sticker check", () => {
       const body = (await (await req("POST", "/events/tech-forward/photos", organizer, form(await img("crowd")))).json()) as { photo: { id: string; status: string } };
       id = body.photo.id;
       assert.equal(body.photo.status, "pending_check");
+      // Unchecked photos are hidden from guests and only served to organizers.
+      assert.ok(!(await galleryIds()).includes(id));
+      assert.equal((await req("GET", `/photos/${id}`, attendee)).status, 404);
+      assert.equal((await req("GET", `/photos/${id}`)).status, 404);
+      assert.equal((await req("GET", `/photos/${id}`, organizer)).status, 200);
     } finally {
       aiConfig.apiKey = key;
     }

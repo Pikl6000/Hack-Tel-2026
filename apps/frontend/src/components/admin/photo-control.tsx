@@ -102,7 +102,7 @@ export function PhotoControl({
         )}
         {enabled && activeMarkers.length === 0 && (
           <p className="rounded-[12px] border border-[var(--warning-line)] bg-[var(--warning-bg)] p-3 text-sm text-tf-warning-text" role="status">
-            Upload a photo of the sticker first. Until then, new photos wait unchecked in the review queue below.
+            No sticker photo yet. You can add it now or later: the first photo upload or import will ask for it.
           </p>
         )}
       </section>

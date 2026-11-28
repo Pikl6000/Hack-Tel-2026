@@ -4,7 +4,7 @@ import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useT } from "@/components/i18n";
-import { Camera, Upload } from "lucide-react";
+import { Camera, ShieldCheck, Upload } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -36,6 +36,31 @@ export function PhotoUpload({ slug, sessionId, variant = "inline" }: { slug: str
   const [caption, setCaption] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  // With photo control on and no sticker photo yet, the first upload asks for one (#89).
+  const stickerInput = useRef<HTMLInputElement>(null);
+  const [waiting, setWaiting] = useState<File | null>(null);
+
+  async function uploadSticker(sticker: File) {
+    if (!waiting) return;
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.set("file", sticker);
+      form.set("label", "NO PHOTO sticker");
+      const res = await fetch(`/api/events/${slug}/photo-markers`, { method: "POST", body: form });
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? t("photos.uploadFailed"));
+      toast.success(t("photos.stickerSaved"));
+      const photo = waiting;
+      setWaiting(null);
+      setBusy(false);
+      await upload(photo);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("photos.uploadFailed"));
+      setBusy(false);
+    } finally {
+      if (stickerInput.current) stickerInput.current.value = "";
+    }
+  }
 
   async function upload(file: File) {
     setBusy(true);
@@ -46,7 +71,11 @@ export function PhotoUpload({ slug, sessionId, variant = "inline" }: { slug: str
       if (caption) form.set("caption", caption);
       if (sessionId) form.set("sessionId", sessionId);
       const res = await fetch(`/api/events/${slug}/photos`, { method: "POST", body: form });
-      const body = (await res.json()) as { error?: string; photo?: { status?: string } };
+      const body = (await res.json()) as { error?: string; details?: { code?: string }; photo?: { status?: string } };
+      if (res.status === 409 && body.details?.code === "sticker_required") {
+        setWaiting(file);
+        return;
+      }
       if (!res.ok) throw new Error(body.error);
       // With additional photo control on, the photo may be held for the sticker check (#89).
       if (body.photo?.status === "flagged" || body.photo?.status === "pending_check") toast.info(t("photos.heldForReview"));
@@ -63,7 +92,7 @@ export function PhotoUpload({ slug, sessionId, variant = "inline" }: { slug: str
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
+    <Dialog open={open} onOpenChange={(next) => { if (busy) return; setOpen(next); if (!next) setWaiting(null); }}>
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -83,6 +112,14 @@ export function PhotoUpload({ slug, sessionId, variant = "inline" }: { slug: str
         className="hidden"
         onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
       />
+      <input
+        ref={stickerInput}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        aria-label={t("photos.chooseSticker")}
+        className="hidden"
+        onChange={(e) => e.target.files?.[0] && uploadSticker(e.target.files[0])}
+      />
       <DialogContent className="p-6" showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle className="pr-6 text-[22px] leading-7 font-extrabold">{t("photos.share")}</DialogTitle>
@@ -92,9 +129,19 @@ export function PhotoUpload({ slug, sessionId, variant = "inline" }: { slug: str
           <label htmlFor={captionId} className="text-sm font-semibold">{t("photos.caption")} <span className="font-normal text-tf-text-3">{t("photos.optional")}</span></label>
           <Input id={captionId} placeholder={t("photos.captionPlaceholder")} className="min-h-11" value={caption} disabled={busy} onChange={(e) => setCaption(e.target.value)} maxLength={200} />
         </div>
-        <button type="button" onClick={() => input.current?.click()} disabled={busy} className="tf-btn tf-btn--primary tf-btn--block" aria-busy={busy}>
-          <Upload aria-hidden /> {busy ? t("photos.uploading") : t("photos.choosePhoto")}
-        </button>
+        {waiting ? (
+          <div className="space-y-3 rounded-[12px] border border-[var(--warning-line)] bg-[var(--warning-bg)] p-4" role="alert">
+            <p className="text-sm font-semibold text-tf-warning-text">{t("photos.stickerRequiredTitle")}</p>
+            <p className="text-sm text-tf-text-2">{t("photos.stickerRequired")}</p>
+            <button type="button" onClick={() => stickerInput.current?.click()} disabled={busy} className="tf-btn tf-btn--primary tf-btn--block" aria-busy={busy}>
+              <ShieldCheck aria-hidden /> {busy ? t("photos.uploading") : t("photos.uploadSticker")}
+            </button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => input.current?.click()} disabled={busy} className="tf-btn tf-btn--primary tf-btn--block" aria-busy={busy}>
+            <Upload aria-hidden /> {busy ? t("photos.uploading") : t("photos.choosePhoto")}
+          </button>
+        )}
         <p className="text-xs leading-relaxed text-tf-text-3" role="status">{busy ? t("photos.sharing") : t("photos.hint")}</p>
       </DialogContent>
     </Dialog>
