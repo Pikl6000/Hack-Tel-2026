@@ -8,8 +8,8 @@ import { loadEvent, loadEventFeedback } from "@/lib/event-context";
 
 export default async function AdminPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { sessions, rooms, me } = await loadEvent(slug);
-  if (me?.role !== "organizer") redirect(`/e/${slug}/login?next=/e/${slug}/admin`);
+  const { event, sessions, rooms, me } = await loadEvent(slug);
+  if (me?.role !== "organizer" || me.eventId !== event.id) redirect(`/e/${slug}/login?next=/e/${slug}/admin`);
 
   const feedback = await loadEventFeedback(slug);
   const feedbackCountBySession = new Map(feedback.sessions.map((f) => [f.sessionId, f.count]));

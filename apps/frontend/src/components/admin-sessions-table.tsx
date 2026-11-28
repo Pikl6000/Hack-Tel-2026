@@ -160,8 +160,12 @@ export function AdminSessionsTable({ slug, sessions, roomNames, feedback }: Prop
               <DialogHeader>
                 <DialogTitle>{selected.title}</DialogTitle>
                 <DialogDescription className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span>{roomNames[selected.roomId]}</span>
-                  <span>·</span>
+                  {roomNames[selected.roomId] && (
+                    <>
+                      <span>{roomNames[selected.roomId]}</span>
+                      <span>·</span>
+                    </>
+                  )}
                   <TimeRange start={selected.start} end={selected.end} />
                 </DialogDescription>
               </DialogHeader>
