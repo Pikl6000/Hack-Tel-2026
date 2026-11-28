@@ -14,6 +14,9 @@ registrations.get("/", async (c) => {
 registrations.post("/", async (c) => {
   const me = await requireAttendee(c);
   const { sessionId } = await parseJson(c, RegisterInput);
+  // Accounts are per event: sessions of other events do not exist for this attendee.
+  const session = await data.getSession(sessionId);
+  if (!session || session.eventId !== me.eventId) throw new HttpError(404, "Session not found");
   const result = await data.register(me.id, sessionId);
   if (!result.ok) {
     throw result.reason === "not_found"

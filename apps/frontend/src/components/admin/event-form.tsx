@@ -84,8 +84,8 @@ export function EventForm({ event }: { event?: EventConfig }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const local: Record<string, string> = {};
-    if (!f.startDate) local.start = "Pick a start date";
-    if (!f.endDate) local.end = "Pick an end date";
+    if (!f.startDate || !f.startTime) local.start = "Pick a start date and time";
+    if (!f.endDate || !f.endTime) local.end = "Pick an end date and time";
     if (Object.keys(local).length) return setErrors(local);
 
     let start: string, end: string;

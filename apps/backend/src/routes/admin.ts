@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { AdminCreateInput, AdminLoginInput, EventInput, EventUpdateInput, PersonInput, RoleInput } from "@hacktel/shared";
-import { data } from "../data";
+import { adminsReady, data } from "../data";
 import { ADMIN_COOKIE, HttpError, currentAdmin, eventOr404, parseJson, requireAdmin, toAdminMe, toPerson } from "../lib/http";
 import { INTERNAL_DOMAIN } from "./auth";
 
@@ -11,6 +11,12 @@ import { INTERNAL_DOMAIN } from "./auth";
  * in to an event as a regular attendee.
  */
 export const admin = new Hono();
+
+// ADMIN_EMAILS are created at startup; make sure that finished before any admin request.
+admin.use("*", async (_c, next) => {
+  await adminsReady;
+  await next();
+});
 
 /* ---------- Session ---------- */
 

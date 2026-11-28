@@ -234,12 +234,21 @@ const isoWithOffset = z
   .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})$/, "Use an ISO date-time with offset")
   .refine((v) => !Number.isNaN(Date.parse(v)), "Invalid date");
 
-const optionalUrl = z
-  .string()
-  .trim()
-  .max(500)
-  .optional()
-  .transform((v) => v || undefined);
+/** Optional link: empty → undefined; otherwise must pass `allowed` (blocks javascript: and other schemes). */
+const optionalLink = (allowed: RegExp, message: string) =>
+  z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .refine((v) => !v || allowed.test(v), message)
+    .transform((v) => v || undefined);
+
+const HTTP_URL = /^https?:\/\/[^\s]+$/i;
+/** http(s) URL or a same-site path like /logos/x.png (not protocol-relative //host). */
+const HTTP_URL_OR_PATH = /^(https?:\/\/[^\s]+|\/(?!\/)[^\s]*)$/i;
+const optionalUrl = optionalLink(HTTP_URL, "Use a link starting with https://");
+const optionalImageUrl = optionalLink(HTTP_URL_OR_PATH, "Use a link starting with https:// or a path starting with /");
 
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -259,7 +268,7 @@ const EventFields = z.object({
     floorPlanUrl: optionalUrl,
   }),
   brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a hex colour like #e20074"),
-  logoUrl: optionalUrl,
+  logoUrl: optionalImageUrl,
   languages: z.array(z.string().trim().min(2).max(5)).min(1),
 });
 

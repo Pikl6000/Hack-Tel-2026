@@ -17,26 +17,35 @@ export function AdminsPanel({ admins, meId }: { admins: AdminMe[]; meId: string 
   async function add(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const res = await fetch("/api/admin/admins", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, name }),
-    });
-    setBusy(false);
-    const body = await res.json();
-    if (!res.ok) return toast.error(body.error === "Validation failed" ? "Enter a valid e-mail and name" : body.error);
-    toast.success(`${body.admin.name} can now sign in to /admin`);
-    setEmail("");
-    setName("");
-    router.refresh();
+    try {
+      const res = await fetch("/api/admin/admins", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, name }),
+      });
+      const body = await res.json();
+      if (!res.ok) return toast.error(body.error === "Validation failed" ? "Enter a valid e-mail and name" : body.error);
+      toast.success(`${body.admin.name} can now sign in to /admin`);
+      setEmail("");
+      setName("");
+      router.refresh();
+    } catch {
+      toast.error("Could not reach the server");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function remove(admin: AdminMe) {
     if (!window.confirm(`Remove ${admin.name} (${admin.email}) as admin?`)) return;
-    const res = await fetch(`/api/admin/admins/${admin.id}`, { method: "DELETE" });
-    if (!res.ok) return toast.error((await res.json()).error ?? "Could not remove the admin");
-    toast.success(`${admin.name} is no longer an admin`);
-    router.refresh();
+    try {
+      const res = await fetch(`/api/admin/admins/${admin.id}`, { method: "DELETE" });
+      if (!res.ok) return toast.error((await res.json()).error ?? "Could not remove the admin");
+      toast.success(`${admin.name} is no longer an admin`);
+      router.refresh();
+    } catch {
+      toast.error("Could not reach the server");
+    }
   }
 
   return (

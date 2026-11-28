@@ -26,7 +26,7 @@ export type { DataAdapter } from "./adapter";
  * The first platform admin is created by hand: ADMIN_EMAILS=a@x.com,b@y.com.
  * Missing addresses are added at startup; admins can then add more in /admin.
  */
-async function bootstrapAdmins(list = process.env.ADMIN_EMAILS ?? "") {
+export async function bootstrapAdmins(list = process.env.ADMIN_EMAILS ?? "") {
   const emails = list
     .split(",")
     .map((e) => e.trim().toLowerCase())

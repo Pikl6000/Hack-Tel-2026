@@ -32,32 +32,42 @@ export function PeopleRoles({ slug, people }: { slug: string; people: Person[] }
 
   async function changeRole(person: Person, next: AttendeeRole) {
     setSaving(person.id);
-    const res = await fetch(`/api/admin/events/${slug}/people/${person.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role: next }),
-    });
-    setSaving(null);
-    if (!res.ok) return toast.error((await res.json()).error ?? "Could not change the role");
-    toast.success(`${person.name} is now ${next === "attendee" ? "an attendee" : `a ${next}`}`);
-    router.refresh();
+    try {
+      const res = await fetch(`/api/admin/events/${slug}/people/${person.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: next }),
+      });
+      if (!res.ok) return toast.error((await res.json()).error ?? "Could not change the role");
+      toast.success(`${person.name} is now ${next === "speaker" ? "a speaker" : `an ${next}`}`);
+      router.refresh();
+    } catch {
+      toast.error("Could not reach the server");
+    } finally {
+      setSaving(null);
+    }
   }
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
     setAdding(true);
-    const res = await fetch(`/api/admin/events/${slug}/people`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, name, role }),
-    });
-    setAdding(false);
-    const body = await res.json();
-    if (!res.ok) return toast.error(body.error === "Validation failed" ? "Enter a valid e-mail and name" : body.error);
-    toast.success(res.status === 201 ? `${body.person.name} added as ${role}` : `${body.person.name} is now ${role}`);
-    setEmail("");
-    setName("");
-    router.refresh();
+    try {
+      const res = await fetch(`/api/admin/events/${slug}/people`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, name, role }),
+      });
+      const body = await res.json();
+      if (!res.ok) return toast.error(body.error === "Validation failed" ? "Enter a valid e-mail and name" : body.error);
+      toast.success(res.status === 201 ? `${body.person.name} added as ${role}` : `${body.person.name} is now ${role}`);
+      setEmail("");
+      setName("");
+      router.refresh();
+    } catch {
+      toast.error("Could not reach the server");
+    } finally {
+      setAdding(false);
+    }
   }
 
   return (

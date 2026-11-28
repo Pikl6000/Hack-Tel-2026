@@ -16,6 +16,7 @@ export const auth = new Hono();
 auth.post("/login", async (c) => {
   const { email, name, country, eventSlug } = await parseJson(c, LoginInput);
   const event = eventSlug ? await eventOr404(eventSlug) : (await data.listEvents())[0];
+  if (!event) throw new HttpError(404, "Event not found");
   let attendee = await data.getAttendeeByEmail(event.id, email);
   if (!attendee) {
     if (!name) throw new HttpError(404, "Unknown e-mail — add your name to register", { needsName: true });
