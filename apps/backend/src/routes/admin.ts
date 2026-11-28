@@ -72,7 +72,8 @@ admin.get("/events", async (c) => {
         counts: {
           attendees: people.length,
           organizers: people.filter((p) => p.role === "organizer").length,
-          sessions: sessions.length,
+          // Same count as the event home ("19 sessions"): breaks are not sessions.
+          sessions: sessions.filter((s) => s.type !== "break").length,
         },
       };
     }),

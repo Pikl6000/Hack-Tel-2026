@@ -15,6 +15,7 @@ import type {
   Speaker,
   Track,
 } from "@hacktel/shared";
+import type { NotificationDto } from "@hacktel/shared";
 
 const id = (prefix: string) => `${prefix}-${randomBytes(6).toString("hex")}`;
 const overlaps = (a: Session, b: Session) => a.start < b.end && b.start < a.end;
@@ -49,10 +50,15 @@ export class MockStore implements DataAdapter {
   private load(): DbState {
     try {
       if (fs.existsSync(this.file)) {
-        const stored = JSON.parse(fs.readFileSync(this.file, "utf8")) as Omit<DbState, "questions" | "admins"> &
-          Partial<Pick<DbState, "questions" | "admins">>;
+        const stored = JSON.parse(fs.readFileSync(this.file, "utf8")) as Omit<DbState, "questions" | "admins" | "notifications"> &
+          Partial<Pick<DbState, "questions" | "admins" | "notifications">>;
         // db.json files from before admins existed get the seeded demo admin.
-        return { ...stored, questions: stored.questions ?? [], admins: stored.admins ?? createSeed().admins };
+        return {
+          ...stored,
+          questions: stored.questions ?? [],
+          admins: stored.admins ?? createSeed().admins,
+          notifications: stored.notifications ?? [],
+        };
       }
     } catch (e) {
       console.warn("[MockStore] could not read db.json, reseeding", e);
@@ -223,7 +229,7 @@ export class MockStore implements DataAdapter {
       const next = this.db.registrations
         .filter((r) => r.sessionId === sessionId && r.status === "waitlist")
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
-      if (next) next.status = "going";
+      if (next) this.promote(next);
     }
     if (this.db.registrations.length !== before) this.save();
   }
@@ -249,10 +255,10 @@ export class MockStore implements DataAdapter {
   async listAnnouncements(eventId: string) {
     return this.db.announcements
       .filter((a) => a.eventId === eventId)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   }
   async createAnnouncement(input: Parameters<DataAdapter["createAnnouncement"]>[0]) {
-    const a = { ...input, id: id("an"), createdAt: new Date().toISOString() };
+    const a = { ...input, id: id("an"), createdAt: input.createdAt ?? new Date().toISOString() };
     this.db.announcements.push(a);
     this.save();
     return a;
@@ -308,7 +314,7 @@ export class MockStore implements DataAdapter {
   async listPhotos(eventId: string) {
     return this.db.photos
       .filter((p) => p.eventId === eventId)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   }
 
   async addPhoto(input: NewPhoto) {
@@ -320,7 +326,7 @@ export class MockStore implements DataAdapter {
       uploaderName: input.uploader.name,
       caption: input.caption,
       contentType: input.contentType,
-      createdAt: new Date().toISOString(),
+      createdAt: input.createdAt ?? new Date().toISOString(),
     };
     this.photoBlobs.set(photo.id, input.data);
     try {
@@ -453,7 +459,7 @@ export class MockStore implements DataAdapter {
     let changed = false;
     for (const r of waiting) {
       if (going >= capacity) break;
-      r.status = "going";
+      this.promote(r);
       going++;
       changed = true;
     }
@@ -541,6 +547,47 @@ export class MockStore implements DataAdapter {
     this.db.feedback = this.db.feedback.filter((f) => f.sessionId !== sessionId);
     this.db.photos = this.db.photos.map((p) => (p.sessionId === sessionId ? { ...p, sessionId: undefined } : p));
     this.save();
+    return true;
+  }
+
+  /* ---------- Personal notifications ---------- */
+
+  /** Waitlist → going, and tell the attendee that a seat opened up for them. */
+  private promote(reg: Registration) {
+    reg.status = "going";
+    const pending = this.db.notifications.some(
+      (n) => n.attendeeId === reg.attendeeId && n.sessionId === reg.sessionId && !n.dismissedAt,
+    );
+    if (pending) return;
+    this.db.notifications.push({
+      id: id("nt"),
+      attendeeId: reg.attendeeId,
+      type: "waitlist_promoted",
+      sessionId: reg.sessionId,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  async listNotifications(attendeeId: string): Promise<NotificationDto[]> {
+    const result: NotificationDto[] = [];
+    for (const n of this.db.notifications) {
+      if (n.attendeeId !== attendeeId || n.dismissedAt) continue;
+      // Only while it is still true: the session exists and the seat is still theirs.
+      const session = this.db.sessions.find((s) => s.id === n.sessionId);
+      const reg = this.db.registrations.find((r) => r.attendeeId === attendeeId && r.sessionId === n.sessionId);
+      if (!session || !reg || reg.status === "waitlist") continue;
+      result.push({ ...n, session: { id: session.id, title: session.title, start: session.start, end: session.end } });
+    }
+    return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async dismissNotification(attendeeId: string, notificationId: string) {
+    const n = this.db.notifications.find((x) => x.id === notificationId && x.attendeeId === attendeeId);
+    if (!n) return false;
+    if (!n.dismissedAt) {
+      n.dismissedAt = new Date().toISOString();
+      this.save();
+    }
     return true;
   }
   async reserveAuthMail(emailHash: string, limits: AuthMailLimits) {

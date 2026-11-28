@@ -13,7 +13,7 @@ Pre lokálne demo spustite dev Docker s Mailpitom (`npm run docker:dev:detached`
 
 **Prihlásenie v každom kroku:** zadajte uvedený e-mail → **„Send me a sign-in link“** → v Mailpite otvorte najnovšiu správu pre túto adresu → otvorte jej odkaz → **„Confirm sign-in“**. Samotné zadanie adresy ani otvorenie odkazu nevytvára session. Odkaz platí 15 minút a iba raz. Inbox si pripravte v druhej karte; v deme neexistuje tlačidlo na preskočenie e-mailu.
 
-1. Otvorte `http://localhost:3000` (automaticky presmeruje na `/e/tech-forward`).
+1. Otvorte `http://localhost:3000` a kliknite na kartu eventu **TECH FORWARD** (`/e/tech-forward`).
 2. Prihláste sa ako **organizátor**: `/e/tech-forward/login` → zadajte `petra@techforward.example` a potvrďte odkaz z e-mailu.
    Tlačidlo **„Reset demo“** vidí len organizátor.
 3. V spodnej časti stránky nájdite lištu **„Demo clock“** a kliknite na **„Reset demo“**.
@@ -72,7 +72,7 @@ Pre lokálne demo spustite dev Docker s Mailpitom (`npm run docker:dev:detached`
    - V pravom hornom menu avatara kliknite na **„Sign out“**, prejdite na **„Sign in“**, zadajte `petra@techforward.example` (Petra Šimková) a potvrďte čerstvý e-mailový odkaz.
    - Otvorte menu avatara → **„Organizer“** (`/e/tech-forward/admin`, **„Event control“**): ukážte súhrnné čísla (**„Breakout seats booked“**, **„On waitlists“**, **„Checked in“**) a tabuľku **„Session fill rate & feedback“**.
    - V bloku **„Send announcement“** prepnite typ na **„Important“** (*Amber banner for everyone*), napíšte napr. *„Workshop room Beta now has extra power strips in the front row.“* a kliknite na **„Publish announcement“**.
-   - Poukážte na oranžový banner v hornej lište naprieč celou aplikáciou (a zároveň na TV pohľade `/display`).
+   - Poukážte na oranžový banner pod hornou lištou naprieč celou aplikáciou (a zároveň na TV pohľade `/display`). Banner ukazuje vždy najnovší oznam, ak je typu „Important“.
    - *(Voliteľne: na `/e/tech-forward/sessions/s-5` kliknite pri Alexovej otázke na **„Mark answered“**.)*
 
 ---

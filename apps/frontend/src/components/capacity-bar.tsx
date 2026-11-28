@@ -10,7 +10,7 @@ export function CapacityBar({ stats, className }: { stats: SessionStats; classNa
   const pct = Math.min(100, Math.round((stats.going / Math.max(1, stats.capacity)) * 100));
   const level = stats.going >= stats.capacity ? "full" : capacityLevel(stats.going, stats.capacity);
   const { t } = useT();
-  const label = t(level === "full" && stats.going >= stats.capacity ? "cap.full" : level === "ok" ? "cap.ok" : level === "busy" ? "cap.busy" : "cap.almost");
+  const label = t(stats.going >= stats.capacity ? "cap.full" : level === "ok" ? "cap.ok" : level === "busy" ? "cap.busy" : "cap.almost");
   return (
     <div className={cn("tf-cap", className)} data-level={level}>
       <div

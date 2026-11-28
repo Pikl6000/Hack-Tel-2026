@@ -100,7 +100,7 @@ export default function VenueMapCanvas({
     const marker = L.marker([lat, lng], {
       icon: createPinIcon(brandColor),
       title: name,
-      alt: `${name} location pin`,
+      alt: t("map.pin", { name }),
     }).addTo(map);
 
     marker.bindPopup(buildPopupHtml(name, address, primaryNavUrl, openLabel, brandColor), {

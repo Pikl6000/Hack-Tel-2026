@@ -19,7 +19,7 @@ import { Time } from "@/components/tz";
 import { loadEvent, loadPhotos } from "@/lib/event-context";
 import styles from "@/components/session/session-page.module.css";
 import { getT } from "@/lib/i18n/server";
-import type { MessageKey } from "@/lib/i18n";
+import { floorName, type MessageKey } from "@/lib/i18n";
 
 export default async function SessionPage({
   params,
@@ -53,7 +53,8 @@ export default async function SessionPage({
   const live = started && !ended;
   const photos = (await loadPhotos(slug)).filter((p) => p.sessionId === s.id);
   const isOrganizer = me?.role === "organizer" && me.eventId === event.id;
-  const { t } = await getT();
+  const tr = await getT();
+  const { t } = tr;
   const parallel = sessions.filter((other) => other.id !== s.id && other.start === s.start && other.type !== "break");
 
   return (
@@ -77,7 +78,7 @@ export default async function SessionPage({
             <h1 className={styles.title}>{s.title}</h1>
             <dl className={styles.meta}>
               <div><dt>{t("session.time")}</dt><dd><SessionTime start={s.start} end={s.end} /></dd></div>
-              <div><dt>{t("session.room")}</dt><dd className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{room?.name ?? "[ROOM]"}</dd><dd><span className="text-xs font-normal text-tf-text-2">{room?.floor ?? "[FLOOR]"}</span></dd></div>
+              <div><dt>{t("session.room")}</dt><dd className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{room?.name ?? "[ROOM]"}</dd><dd><span className="text-xs font-normal text-tf-text-2">{floorName(tr, room?.floor) || "[FLOOR]"}</span></dd></div>
               <div><dt>{t("session.language")}</dt><dd>{["EN", "SK", "DE"].includes(s.language) ? t(`session.lang.${s.language}` as MessageKey) : s.language}</dd></div>
               {!s.plenary && !ended && <div><dt>{t("session.seats")}</dt><dd><CapacityBar stats={s.stats} /></dd></div>}
             </dl>

@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { loadEvent } from "@/lib/event-context";
 import { formatDate, formatTicketCode } from "@hacktel/shared";
 import { getT } from "@/lib/i18n/server";
+import { floorName } from "@/lib/i18n";
 import type { SessionWithStats } from "@hacktel/shared";
 
 const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }) => a.start < b.end && b.start < a.end;
@@ -35,7 +36,8 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
   const speakerById = new Map(speakers.map((p) => [p.id, p]));
   const t = now.getTime();
   // `tr`, not `t`: `t` is the current time in this page.
-  const { t: tr, tn, locale } = await getT();
+  const translator = await getT();
+  const { t: tr, tn, locale } = translator;
 
   const timeline = [...sessions]
     .filter((s) => statusById.has(s.id) || s.plenary)
@@ -49,7 +51,7 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
 
   const where = (s: SessionWithStats) => {
     const r = roomById.get(s.roomId);
-    return [r?.name, r?.floor].filter(Boolean).join(" · ");
+    return [r?.name, floorName(translator, r?.floor)].filter(Boolean).join(" · ");
   };
 
   const badgesFor = (s: SessionWithStats): Badge[] => {

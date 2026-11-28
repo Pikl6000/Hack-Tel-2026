@@ -9,6 +9,7 @@ import { TimeRange, Time, TzToggle, useTz } from "@/components/tz";
 import type { SessionWithStats, RegistrationStatus, Room, Speaker, Track } from "@hacktel/shared";
 import { formatTime, groupBySlot, tzLabel } from "@hacktel/shared";
 import { useT } from "@/components/i18n";
+import { floorName } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import styles from "@/components/agenda/agenda.module.css";
 
@@ -32,7 +33,8 @@ export function AgendaView({ slug, sessions, rooms, tracks, speakers, myStatus, 
   const [track, setTrack] = useState<string | null>(null);
   const [mineOnly, setMineOnly] = useState(false);
   const { mode, eventTz, localTz } = useTz();
-  const { t, tn } = useT();
+  const tr = useT();
+  const { t, tn } = tr;
   const differentZone = localTz && localTz !== eventTz;
   const roomById = useMemo(() => new Map(rooms.map((r) => [r.id, r])), [rooms]);
   const trackById = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
@@ -113,7 +115,7 @@ export function AgendaView({ slug, sessions, rooms, tracks, speakers, myStatus, 
                         <div key={s.id} className={cn("tf-break", styles.break)}>
                           <strong><TimeRange start={s.start} end={s.end} /></strong>
                           <span className="flex-1">{s.title}</span>
-                          <span className="text-xs">{room?.name}{room?.floor && ` · ${room.floor}`}</span>
+                          <span className="text-xs">{room?.name}{room?.floor && ` · ${floorName(tr, room.floor)}`}</span>
                         </div>
                       );
                       const conflict = myStatus[s.id] ? undefined : mine.find((m) => m.id !== s.id && overlaps(m, s) && !m.plenary);
