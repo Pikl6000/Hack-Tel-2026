@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type {
   AnnouncementsResponse,
   ClockResponse,
+  EventFeedbackResponse,
   EventResponse,
   MeResponse,
   PhotosResponse,
@@ -44,4 +45,8 @@ export const loadAnnouncements = cache(async (slug: string) =>
 
 export const loadPhotos = cache(async (slug: string) =>
   (await api<PhotosResponse>(`/api/events/${encodeURIComponent(slug)}/photos`)).photos,
+);
+
+export const loadEventFeedback = cache(async (slug: string) =>
+  api<EventFeedbackResponse>(`/api/events/${encodeURIComponent(slug)}/feedback`),
 );

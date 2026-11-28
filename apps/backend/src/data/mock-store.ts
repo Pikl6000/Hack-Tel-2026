@@ -314,4 +314,9 @@ export class MockStore implements DataAdapter {
   async listFeedback(sessionId: string) {
     return this.db.feedback.filter((f) => f.sessionId === sessionId);
   }
+
+  async listEventFeedback(eventId: string) {
+    const sessionIds = new Set(this.db.sessions.filter((s) => s.eventId === eventId).map((s) => s.id));
+    return this.db.feedback.filter((f) => sessionIds.has(f.sessionId));
+  }
 }
