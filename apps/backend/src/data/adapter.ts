@@ -65,4 +65,5 @@ export interface DataAdapter {
   getPhotoFile(photoId: string): Promise<{ photo: Photo; data: Buffer } | null>;
   addFeedback(input: Omit<Feedback, "id" | "createdAt">): Promise<Feedback>;
   listFeedback(sessionId: string): Promise<Feedback[]>;
+  listEventFeedback(eventId: string): Promise<Feedback[]>;
 }

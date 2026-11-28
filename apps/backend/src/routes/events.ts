@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { AnnouncementInput, PhotoMetaInput, getNowNext } from "@hacktel/shared";
+import { AnnouncementInput, PhotoMetaInput, getNowNext, type EventFeedbackResponse } from "@hacktel/shared";
 import { data } from "../data";
 import { HttpError, eventOr404, getNow, parseJson, requireAttendee, requireOrganizer } from "../lib/http";
 
@@ -76,4 +76,35 @@ events.post("/:slug/photos", async (c) => {
     ...meta.data,
   });
   return c.json({ photo: { ...photo, url: `/api/photos/${photo.id}` } }, 201);
+});
+
+/** Organizer-only aggregated feedback summary for all sessions in an event. */
+events.get("/:slug/feedback", async (c) => {
+  const me = await requireOrganizer(c);
+  const event = await eventOr404(c.req.param("slug"));
+  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+
+  const [eventSessions, allFeedback] = await Promise.all([
+    data.listSessions(event.id),
+    data.listEventFeedback(event.id),
+  ]);
+
+  const bySession = new Map<string, typeof allFeedback>();
+  for (const f of allFeedback) {
+    const arr = bySession.get(f.sessionId);
+    if (arr) arr.push(f);
+    else bySession.set(f.sessionId, [f]);
+  }
+
+  const sessions = eventSessions.map((s) => {
+    const list = bySession.get(s.id) ?? [];
+    const average = list.length ? list.reduce((sum, f) => sum + f.rating, 0) / list.length : null;
+    const commentCount = list.filter((f) => Boolean(f.comment?.trim())).length;
+    return { sessionId: s.id, count: list.length, average, commentCount };
+  });
+
+  const totalCount = allFeedback.length;
+  const average = totalCount ? allFeedback.reduce((sum, f) => sum + f.rating, 0) / totalCount : null;
+
+  return c.json({ totalCount, average, sessions } satisfies EventFeedbackResponse);
 });

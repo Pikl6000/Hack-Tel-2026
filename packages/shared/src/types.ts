@@ -40,5 +40,35 @@ export type AnnouncementsResponse = { announcements: Announcement[] };
 export type PhotosResponse = { photos: PhotoDto[] };
 export type ClockResponse = { now: string; overridden: boolean };
 export type NowNextResponse = { now: string; current: SessionWithStats[]; next: SessionWithStats[] };
-export type FeedbackSummary = { count: number; average: number | null };
+export type FeedbackComment = {
+  id: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+};
+
+export type RatingDistribution = Record<1 | 2 | 3 | 4 | 5, number>;
+
+export type FeedbackSummary = {
+  count: number;
+  average: number | null;
+  /** Only returned to organizers. */
+  distribution?: RatingDistribution;
+  /** Only returned to organizers (non-empty comments, newest first). */
+  comments?: FeedbackComment[];
+};
+
+export type SessionFeedbackSummary = {
+  sessionId: string;
+  count: number;
+  average: number | null;
+  commentCount: number;
+};
+
+export type EventFeedbackResponse = {
+  totalCount: number;
+  average: number | null;
+  sessions: SessionFeedbackSummary[];
+};
+
 export type ApiError = { error: string; details?: unknown };
