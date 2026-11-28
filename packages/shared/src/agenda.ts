@@ -12,6 +12,19 @@ export function getNowNext(sessions: SessionWithStats[], now: Date) {
   return { current, next };
 }
 
+/** The first future session in each room, regardless of the next global slot. */
+export function getNextByRoom<T extends { roomId: string; start: string }>(sessions: readonly T[], now: Date) {
+  const next = new Map<string, T>();
+  for (const session of sessions) {
+    const start = Date.parse(session.start);
+    const earlier = next.get(session.roomId);
+    if (start > now.getTime() && (!earlier || start < Date.parse(earlier.start))) {
+      next.set(session.roomId, session);
+    }
+  }
+  return next;
+}
+
 /** Group sessions into time slots (same start time) for the agenda view. */
 export function groupBySlot<T extends { start: string }>(sessions: T[]) {
   const map = new Map<string, T[]>();
