@@ -73,10 +73,13 @@ export async function geocode(query: string): Promise<Coordinates | null> {
   return (await search(query)) ?? null;
 }
 
-/** Search texts from most to least precise: explicit place query, then the address, then name + address. */
+/**
+ * Search texts from most to least precise: explicit place query, then the address, then name + address.
+ * The venue name alone is never searched: "Main Hall" matches some random building somewhere.
+ */
 function queries(venue: Venue): string[] {
   const address = venue.address.trim();
-  const candidates = [venue.placeQuery?.trim(), address, address ? `${venue.name}, ${address}` : venue.name.trim()];
+  const candidates = [venue.placeQuery?.trim(), address, address ? `${venue.name}, ${address}` : undefined];
   return [...new Set(candidates.filter((q): q is string => Boolean(q)))];
 }
 
