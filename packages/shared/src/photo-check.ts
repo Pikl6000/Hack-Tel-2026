@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { Photo, PhotoImport, PhotoMarker } from "./schemas";
+import type { PhotoImport, PhotoMarker } from "./schemas";
+import type { PhotoDto } from "./types";
 
 /**
  * "NO PHOTO" sticker check (#89, docs/PHOTO_CHECK.md).
@@ -34,13 +35,11 @@ export const PhotoCheckResultSchema = z.object({
 });
 export type PhotoCheckResult = z.infer<typeof PhotoCheckResultSchema>;
 
-export type PhotoDtoWithUrl = Photo & { url: string };
-
 /** GET/PUT /api/events/:slug/photo-check */
 export type PhotoCheckSettingsResponse = { enabled: boolean; markers: PhotoMarkerDto[] };
 
 /** GET /api/events/:slug/photos/review: photos waiting for a human decision. */
-export type PhotoReviewResponse = { photos: (PhotoDtoWithUrl & { markerLabel?: string })[] };
+export type PhotoReviewResponse = { photos: (PhotoDto & { markerLabel?: string })[] };
 
 /** Progress of a background sticker check run (POST/GET /api/events/:slug/photo-checks). */
 export type PhotoCheckRun = {

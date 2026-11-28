@@ -72,7 +72,13 @@ export async function checkPhoto(photo: Photo, references?: Awaited<ReturnType<t
   const file = await data.getPhotoFile(photo.id);
   if (!file) return { status: "pending_check", error: "Photo file is missing" };
   try {
-    const result = await askModel({ data: file.data, contentType: photo.contentType }, refs.map((r) => ({ data: r.data, contentType: r.marker.contentType })));
+    const images = refs.map((r) => ({ data: r.data, contentType: r.marker.contentType }));
+    const own = { data: file.data, contentType: file.contentType ?? photo.contentType };
+    // The provider sometimes returns an empty answer (seen with glm-5.3-flash); one retry fixes it.
+    const result = await askModel(own, images).catch((err) => {
+      if (err instanceof HttpError && /not configured|rejected/.test(err.message)) throw err;
+      return askModel(own, images);
+    });
     const flagged = result.probability >= MARKER_THRESHOLD;
     const matched = refs[result.markerIndex - 1]?.marker.id ?? refs[0].marker.id;
     await data.updatePhoto(photo.id, {

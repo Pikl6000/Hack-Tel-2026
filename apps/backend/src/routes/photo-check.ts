@@ -1,6 +1,8 @@
 import { Hono, type Context } from "hono";
 import {
+  type Photo,
   type PhotoCheckRun,
+  type PhotoDto,
   PhotoCheckSettingsInput,
   type PhotoCheckSettingsResponse,
   PhotoImportInput,
@@ -26,6 +28,7 @@ const MARKER_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_MARKER_BYTES = 10 * 1024 * 1024;
 
 const markerDto = (m: PhotoMarker) => ({ ...m, url: `/api/photo-markers/${m.id}/image` });
+const photoDto = (p: Photo): PhotoDto => ({ ...p, url: `/api/photos/${p.id}`, thumbUrl: `/api/photos/${p.id}?size=thumb` });
 
 async function organizerOf(c: Context) {
   const me = await requireOrganizer(c);
@@ -143,7 +146,7 @@ photoCheck.post("/photos/:id/recheck", async (c) => {
   const outcome = await checkPhoto(photo);
   if (outcome.status === "published") publish(photo.eventId, "photos");
   const updated = (await data.listPhotos(photo.eventId)).find((p) => p.id === photo.id)!;
-  return c.json({ photo: { ...updated, url: `/api/photos/${photo.id}` }, error: outcome.error });
+  return c.json({ photo: photoDto(updated), error: outcome.error });
 });
 
 /* ---------- human review ---------- */
@@ -153,7 +156,7 @@ photoCheck.get("/events/:slug/photos/review", async (c) => {
   const markers = new Map((await data.listPhotoMarkers(event.id)).map((m) => [m.id, m.label]));
   const photos = (await data.listPhotos(event.id))
     .filter((p) => p.status === "flagged" || p.status === "pending_check")
-    .map((p) => ({ ...p, url: `/api/photos/${p.id}`, markerLabel: p.markerId ? markers.get(p.markerId) : undefined }));
+    .map((p) => ({ ...photoDto(p), markerLabel: p.markerId ? markers.get(p.markerId) : undefined }));
   return c.json({ photos } satisfies PhotoReviewResponse);
 });
 
@@ -170,5 +173,5 @@ photoCheck.post("/photos/:id/review", async (c) => {
     ...(decision === "delete" && { fileDeletedAt: reviewedAt }),
   });
   publish(photo.eventId, "photos");
-  return c.json({ photo: { ...updated!, url: `/api/photos/${photo.id}` } });
+  return c.json({ photo: photoDto(updated!) });
 });

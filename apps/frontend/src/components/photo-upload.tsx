@@ -46,8 +46,11 @@ export function PhotoUpload({ slug, sessionId, variant = "inline" }: { slug: str
       if (caption) form.set("caption", caption);
       if (sessionId) form.set("sessionId", sessionId);
       const res = await fetch(`/api/events/${slug}/photos`, { method: "POST", body: form });
-      if (!res.ok) throw new Error((await res.json()).error);
-      toast.success(t("photos.shared"));
+      const body = (await res.json()) as { error?: string; photo?: { status?: string } };
+      if (!res.ok) throw new Error(body.error);
+      // With additional photo control on, the photo may be held for the sticker check (#89).
+      if (body.photo?.status === "flagged" || body.photo?.status === "pending_check") toast.info(t("photos.heldForReview"));
+      else toast.success(t("photos.shared"));
       setCaption("");
       setOpen(false);
       router.refresh();
