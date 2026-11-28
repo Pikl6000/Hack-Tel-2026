@@ -10,7 +10,7 @@ import { Hono } from "hono";
 // Fresh seeded store, and a local stand-in for Nominatim: the tests never call the internet.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hacktel-geocode-test-"));
 process.env.DATA_DIR = dir;
-process.env.GEOCODER_USER_AGENT = "geocode-test/1.0";
+process.env.OSM_USER_AGENT = "geocode-test/1.0";
 
 const places: Record<string, { lat: string; lon: string }> = {
   "hlavná 1, košice, slovakia": { lat: "48.7203711", lon: "21.2577411" },

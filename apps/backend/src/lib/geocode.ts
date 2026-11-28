@@ -1,4 +1,5 @@
 import type { EventConfig } from "@hacktel/shared";
+import { osmUserAgent } from "./osm";
 
 /**
  * Turns a venue address into map coordinates, so admins never have to type latitude/longitude.
@@ -14,7 +15,6 @@ type Venue = EventConfig["venue"];
 type Coordinates = { lat: number; lng: number };
 
 const DEFAULT_URL = "https://nominatim.openstreetmap.org/search";
-const DEFAULT_USER_AGENT = "BeyondTheAgenda/0.1 (event app prototype)";
 const TIMEOUT_MS = 5000;
 const MIN_GAP_MS = 1000;
 
@@ -35,7 +35,7 @@ async function lookup(url: string, query: string): Promise<Coordinates | null> {
   const params = new URLSearchParams({ q: query, format: "jsonv2", limit: "1" });
   const res = await fetch(`${url}?${params}`, {
     headers: {
-      "User-Agent": process.env.GEOCODER_USER_AGENT?.trim() || DEFAULT_USER_AGENT,
+      "User-Agent": osmUserAgent(),
       Accept: "application/json",
     },
     signal: AbortSignal.timeout(TIMEOUT_MS),
