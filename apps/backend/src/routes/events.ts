@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { AnnouncementInput, PhotoMetaInput, getNowNext, type EventFeedbackResponse } from "@hacktel/shared";
 import { data } from "../data";
-import { HttpError, eventOr404, getNow, parseJson, requireAttendee, requireOrganizer } from "../lib/http";
+import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../lib/http";
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024; // Graph simple upload limit — the client resizes first
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -53,8 +53,9 @@ events.get("/:slug/photos", async (c) => {
   return c.json({ photos: photos.map((p) => ({ ...p, url: `/api/photos/${p.id}` })) });
 });
 
+/** Only organizers add photos; attendees just browse the gallery. */
 events.post("/:slug/photos", async (c) => {
-  const me = await requireAttendee(c);
+  const me = await requireOrganizer(c);
   const event = await eventOr404(c.req.param("slug"));
   const form = await c.req.formData().catch(() => null);
   const file = form?.get("file");

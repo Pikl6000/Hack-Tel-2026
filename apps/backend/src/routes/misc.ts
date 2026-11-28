@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { data } from "../data";
-import { CLOCK_COOKIE, HttpError, getNow, parseJson, publicBaseUrl } from "../lib/http";
+import { CLOCK_COOKIE, HttpError, getNow, parseJson, publicBaseUrl, requireOrganizer } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
 import type { MockStore } from "../data/mock-store";
 
@@ -19,6 +19,12 @@ photos.get("/:id", async (c) => {
     "Content-Type": file.photo.contentType,
     "Cache-Control": "public, max-age=31536000, immutable",
   });
+});
+
+photos.delete("/:id", async (c) => {
+  await requireOrganizer(c);
+  if (!(await data.deletePhoto(c.req.param("id")))) throw new HttpError(404, "Photo not found");
+  return c.json({ ok: true });
 });
 
 /**

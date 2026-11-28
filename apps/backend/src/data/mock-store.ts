@@ -300,6 +300,20 @@ export class MockStore implements DataAdapter {
     return { photo, data };
   }
 
+  async deletePhoto(photoId: string) {
+    const before = this.db.photos.length;
+    this.db.photos = this.db.photos.filter((p) => p.id !== photoId);
+    if (this.db.photos.length === before) return false;
+    this.photoBlobs.delete(photoId);
+    try {
+      fs.rmSync(path.join(this.dir, "photos", photoId), { force: true });
+    } catch {
+      /* in-memory only */
+    }
+    this.save();
+    return true;
+  }
+
   async addFeedback(input: Parameters<DataAdapter["addFeedback"]>[0]) {
     // One feedback per attendee per session: replace previous
     this.db.feedback = this.db.feedback.filter(
