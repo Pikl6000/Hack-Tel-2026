@@ -7,16 +7,9 @@ import { loadEvent } from "@/lib/event-context";
 import { formatDate } from "@hacktel/shared";
 import { getT } from "@/lib/i18n/server";
 import { hasCoordinates } from "@/lib/venue-maps";
-import type { Translator } from "@/lib/i18n";
+import { floorName, type Translator } from "@/lib/i18n";
 
-function floorLabel({ t }: Translator, floor?: string) {
-  if (floor && /^ground floor$/i.test(floor.trim())) return t("info.ground");
-  const number = floor?.match(/^Floor (\d+)$/i)?.[1];
-  if (!number) return floor || "[FLOOR]";
-  const value = Number(number);
-  const suffix = value % 100 >= 11 && value % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[value % 10] ?? "th");
-  return value === 0 ? t("info.ground") : t("info.floor", { n: value, suffix });
-}
+const floorLabel = (tr: Translator, floor?: string) => floorName(tr, floor) || "[FLOOR]";
 
 export default async function InfoPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

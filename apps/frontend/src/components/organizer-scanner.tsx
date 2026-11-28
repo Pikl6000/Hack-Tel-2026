@@ -465,7 +465,7 @@ export function OrganizerScanner({
                 id={manualInputId}
                 value={manualValue}
                 onChange={(e) => setManualValue(e.target.value)}
-                placeholder={`TF:${slug}:a-2 or jana@techforward.example`}
+                placeholder="Ticket code, ID or e-mail"
                 disabled={busy}
                 className="h-11 flex-1 rounded-[10px] border-tf-line-strong bg-tf-surface px-3"
               />

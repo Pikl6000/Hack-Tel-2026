@@ -24,10 +24,17 @@ export function normalizeLocale(value?: string | null): Locale | null {
 export function pickLocale(cookie?: string | null, acceptLanguage?: string | null): Locale {
   const fromCookie = normalizeLocale(cookie);
   if (fromCookie) return fromCookie;
+  // Highest q first ("sk;q=0.5, en;q=0.9" prefers English); equal q keeps the header order.
   const langs = (acceptLanguage ?? "")
     .split(",")
-    .map((part) => part.split(";")[0].trim().toLowerCase().slice(0, 2))
-    .filter(Boolean);
+    .map((part, index) => {
+      const [tag, ...params] = part.split(";").map((x) => x.trim());
+      const q = Number(params.find((p) => p.startsWith("q="))?.slice(2) ?? "1");
+      return { lang: tag.toLowerCase().slice(0, 2), q: Number.isNaN(q) ? 0 : q, index };
+    })
+    .filter((entry) => entry.lang && entry.q > 0)
+    .sort((a, b) => b.q - a.q || a.index - b.index)
+    .map((entry) => entry.lang);
   for (const lang of langs) {
     if (lang === "sk" || lang === "cs") return "sk";
     if (lang === "en") return "en";
@@ -36,6 +43,9 @@ export function pickLocale(cookie?: string | null, acceptLanguage?: string | nul
 }
 
 type Vars = Record<string, string | number>;
+
+/** Base names of plural keys, e.g. "home.inDays" for "home.inDays_one" / "_few" / "_other". */
+export type PluralKey = MessageKey extends infer K ? (K extends `${infer Base}_other` ? Base : never) : never;
 
 const fill = (text: string, vars?: Vars) =>
   vars ? text.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match)) : text;
@@ -46,20 +56,36 @@ export type Translator = {
   intl: string;
   t: (key: MessageKey, vars?: Vars) => string;
   /** Plural: `tn("agenda.sessions", 3)` reads "agenda.sessions_few" in Slovak, "…_other" in English. `{n}` is filled in. */
-  tn: (key: string, n: number, vars?: Vars) => string;
+  tn: (key: PluralKey, n: number, vars?: Vars) => string;
 };
 
 export function translator(locale: Locale): Translator {
   const dict = DICTS[locale];
   const rules = new Intl.PluralRules(locale);
   const t = (key: MessageKey, vars?: Vars) => fill(dict[key] ?? en[key] ?? key, vars);
-  const tn = (key: string, n: number, vars?: Vars) => {
+  const tn = (key: PluralKey, n: number, vars?: Vars) => {
     const category = rules.select(n);
     const pick = (k: string) => (dict as Record<string, string>)[k];
     const text = pick(`${key}_${category}`) ?? pick(`${key}_other`) ?? key;
     return fill(text, { n, ...vars });
   };
   return { locale, intl: locale === "sk" ? "sk-SK" : "en-GB", t, tn };
+}
+
+/**
+ * Room floor from event data ("Ground floor", "Floor 2") in the UI language: "Prízemie", "2. poschodie".
+ * Anything else is shown as the organizer wrote it.
+ */
+export function floorName({ t }: Translator, floor?: string): string {
+  const value = floor?.trim();
+  if (!value) return "";
+  if (/^ground floor$/i.test(value)) return t("info.ground");
+  const number = value.match(/^floor (\d+)$/i)?.[1];
+  if (!number) return value;
+  const n = Number(number);
+  if (n === 0) return t("info.ground");
+  const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
+  return t("info.floor", { n, suffix });
 }
 
 export type { MessageKey };
