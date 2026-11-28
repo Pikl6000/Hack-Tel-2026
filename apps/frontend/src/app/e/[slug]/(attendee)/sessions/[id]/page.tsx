@@ -133,8 +133,10 @@ export default async function SessionPage({
                   <div className={styles.photos}>
                     {photos.map((p) => (
                       <figure key={p.id} className={styles.photo}>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={p.url} alt={p.caption ?? t("photos.alt", { name: p.uploaderName })} loading="lazy" />
+                        <a href={p.url} target="_blank" rel="noopener" className="block">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={p.thumbUrl} alt={p.caption ?? t("photos.alt", { name: p.uploaderName })} loading="lazy" />
+                        </a>
                         <figcaption>{p.caption && <p className="font-semibold">{p.caption}</p>}<p>By {p.uploaderName}</p></figcaption>
                         {isOrganizer && <DeletePhotoButton photoId={p.id} className="absolute top-1.5 right-1.5" />}
                       </figure>

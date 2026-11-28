@@ -334,13 +334,29 @@ Ratings (P-30, O-26). `id`, `sessionId`, `attendeeId`, `rating` (1–5), `commen
 | R14 | **Summaries are not stored (decided 2026-11-28).** When a participant asks for a summary, the AI loads the original PDF / PPTX from file storage, extracts the text (kept in `materials.extractedText` as a cache so the file is parsed only once and the chat can search slide content) and writes the summary directly in its chat reply. | AI service | O-24a, P-26a, P-31 |
 
 ## 6. AI chat data access
-Decision 2026-11-28: **no chat history is stored.** The chat is stateless, and the backend builds its context for each question from the database:
+Decision 2026-11-28: **no chat history is stored in the database.** Conversations are temporary chat sessions in the backend's memory (last turns + an AI summary, expire after 2 hours without activity; see docs/AI_CHAT.md). For each question the backend builds the event context from the database:
 
 - event (overview, practical info, wifi, venue), tracks, rooms with live status and floor, map features (POIs),
 - sessions with speakers and occupancy, announcements,
 - materials: `description` and `extractedText` (slide text); session summaries are generated on the fly from it, not stored.
 
 **Recommendations (P-20a), decided 2026-11-28:** no stored interests. The AI takes the titles, descriptions and topics of **current and upcoming** sessions and their material descriptions, and answers in a friendly way: "if you're into X, go to session Y in room Z". If the user's message already mentions an interest, it is taken into account.
+
+**Semantic search (RAG), decided 2026-11-28:** Postgres with **pgvector** (dev image `pgvector/pgvector:pg16`). The backend creates the table idempotently at startup (`apps/backend/src/ai/vector-store.ts`), so existing volumes get it too:
+
+| Column | Type | Note |
+|---|---|---|
+| `id` | varchar PK | `<eventId>:<sourceType>:<sourceId>:<chunkIndex>` |
+| `eventId` | varchar | every search filters by it; it comes from the signed-in user, never from the model |
+| `sourceType` | varchar | `material` (materials table), `slides` (PDF behind `Session.slidesUrl`, id = session id) or `session` (title + description) |
+| `sourceId` | varchar | material or session id |
+| `chunkIndex` | int | position of the chunk in the source |
+| `content` | text | chunk text (whole slides, about 1200 characters) |
+| `contentHash` | varchar | unchanged text is not embedded again |
+| `embedding` | vector(1024) | bge-m3; HNSW index with cosine distance |
+| `updatedAt` | timestamptz | |
+
+Table `ai_chunks` is derived data: it is rebuilt at backend startup (and refreshed before chat answers) from `materials.extractedText`, the text of `slidesUrl` PDFs and session titles and descriptions, so it needs no backup. A Postgres volume created before the materials seed has no materials: remove it once with `docker volume rm hacktel-dev_postgres-data`.
 
 **Event creation by chat (O-12):** the event and its sessions are saved with `status = draft`, so the organizer reviews them before publishing. No separate draft table.
 

@@ -24,6 +24,7 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       DATA_DIR: /data
       DATA_PROVIDER: mock
+      SEED_FILES_DIR: /app/db/seed/files
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
@@ -37,12 +38,20 @@ services:
       GEOCODER_URL: ${GEOCODER_URL:-}
       OSM_USER_AGENT: ${OSM_USER_AGENT:-}
       MAP_TILE_URL: ${MAP_TILE_URL:-}
+      # AI assistant (#23): OpenAI-compatible provider; slide search in pgvector
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-deepseek-v4.1-flash}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-bge-m3}
+      AI_EMBEDDING_DIM: ${AI_EMBEDDING_DIM:-1024}
+      DATABASE_URL: ${DATABASE_URL:-postgres://hacktel:hacktel@postgres:5432/hacktel}
     volumes:
       - ./apps:/app/apps
       - ./packages:/app/packages
       - /app/apps/frontend/node_modules
       - /app/apps/backend/node_modules
       - /app/apps/frontend/.next
+      - ./db/seed/files:/app/db/seed/files:ro
       - backend-data:/data
     ports:
       - "${BACKEND_PORT:-4000}:4000"
@@ -77,10 +86,11 @@ services:
       backend:
         condition: service_healthy
 
-  # PostgreSQL (target database, see db/README.md). The backend still uses DATA_PROVIDER=mock.
+  # PostgreSQL (target database, see db/README.md). The backend still uses DATA_PROVIDER=mock;
+  # only the AI assistant reads it (materials + pgvector table ai_chunks, created at backend startup).
   # On the first start of an empty volume it runs db/init/*.sql: schema, then demo seed.
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_DB: hacktel
       POSTGRES_USER: hacktel

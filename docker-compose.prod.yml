@@ -11,6 +11,7 @@ services:
     environment:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       DATA_PROVIDER: ${DATA_PROVIDER:-mock}
+      SEED_FILES_DIR: ${SEED_FILES_DIR:-/app/seed-files}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -24,6 +25,13 @@ services:
       GEOCODER_URL: ${GEOCODER_URL:-}
       OSM_USER_AGENT: ${OSM_USER_AGENT:-}
       MAP_TILE_URL: ${MAP_TILE_URL:-}
+      # AI assistant (#23). Without DATABASE_URL (Postgres with pgvector) it answers without slide search.
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-deepseek-v4.1-flash}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-bge-m3}
+      AI_EMBEDDING_DIM: ${AI_EMBEDDING_DIM:-1024}
+      DATABASE_URL: ${DATABASE_URL:-}
       # DEMO_NOW: 2027-05-12T10:40:00+02:00
     volumes:
       - backend-data:/data

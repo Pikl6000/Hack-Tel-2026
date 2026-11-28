@@ -18,9 +18,14 @@ try {
 }
 
 const { app } = await import("./app");
+import { app } from "./app";
+import { startIndexing } from "./ai/indexer";
 
 // API_PORT (not PORT) so it never collides with the frontend's PORT in a shared shell.
 // On a hosting platform that injects PORT, set API_PORT=$PORT.
 serve({ fetch: app.fetch, port: env.API_PORT }, (info) => {
   console.log(`API listening on http://localhost:${info.port}  (DATA_PROVIDER=${env.DATA_PROVIDER})`);
 });
+
+// Embeds slide text and session descriptions into pgvector in the background (#23).
+void startIndexing();

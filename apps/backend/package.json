@@ -9,18 +9,25 @@
     "start": "node --env-file-if-exists=.env dist/index.js",
     "typecheck": "tsc --noEmit",
     "seed:reset": "rm -rf .data",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "ai:ask": "tsx --env-file-if-exists=../../.env tests/tools/ask-ai.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.96",
     "@hacktel/shared": "*",
     "@hono/node-server": "^1.14.0",
+    "ai": "^7.0.184",
     "hono": "^4.7.0",
     "nodemailer": "^10.6.1",
+    "pg": "^8.23.1",
+    "sharp": "^0.35.5",
+    "unpdf": "^2.2.3",
     "zod": "^4.1.0"
   },
   "devDependencies": {
     "@types/node": "^22",
     "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
     "tsup": "^8.4.0",
     "tsx": "^4.19.0",
     "typescript": "^5"
