@@ -65,6 +65,7 @@ check "event includes speaker photoUrl"     200 --body '"photoUrl":"/images/spea
 check "speaker avatar asset loads"          200 --body '<svg' "$BASE/images/speakers/sp-1.svg"
 check "gallery lists seeded photos"         200 --body '"id":"ph-seed-1"' "$BASE/api/events/tech-forward/photos"
 check "seeded gallery photo loads"          200 --body '<svg' "$BASE/api/photos/ph-seed-1"
+check "map tile proxy rejects invalid tiles"  404 "$BASE/api/tiles/20/0/0.png"
 check "attendee cannot edit the program"    403 -H 'content-type: application/json' -d '{"name":"x","capacity":10}' "$BASE/api/events/tech-forward/rooms"
 check "attendee cannot run check-in scan"   403 -H 'content-type: application/json' -d '{"ticket":"TF:tech-forward:a-2"}' "$BASE/api/sessions/s-5/checkin/attendee"
 check "attendee cannot open door QR page"   307 "$BASE/e/tech-forward/admin/qr"

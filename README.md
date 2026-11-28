@@ -101,6 +101,12 @@ The prototype deliberately keeps the existing `404 needsName` registration flow 
 
 `MockStore` provides atomic consumption inside one API process and persists across restarts. Multi-instance deployments still require a shared adapter with atomic token consumption (the planned GraphStore is not implemented).
 
+### Venue map pin
+
+Admins enter only the venue address. When an event is saved, the API looks the address up with OpenStreetMap Nominatim (no API key) and stores `venue.lat`/`venue.lng`, so the attendee map works without anyone typing coordinates. Coordinates typed under "Adjust the map pin" always win. An address that is not found, or a geocoder that is down, never blocks saving: the event is stored without a pin and the admin is told. Lookups run only on save, one per second at most, and are cached in memory. `GEOCODER_URL=off` disables them (offline demo).
+
+Map tiles are proxied through the API (`/api/tiles/{z}/{x}/{y}.png`), because tile.openstreetmap.org blocks browsers that send no Referer (strict privacy settings, blockers). The API fetches each tile once with its own User-Agent and caches it, as the OSM tile usage policy asks. Set `OSM_USER_AGENT` to your app name and contact for production, and `MAP_TILE_URL` to a tile server meant for production traffic.
+
 ## Who works where
 
 Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CONTRIBUTING.md). Rules for AI coding agents: [AGENTS.md](AGENTS.md).
@@ -124,6 +130,7 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | GET/POST | `/api/events/:slug/announcements` | POST = organizer only |
 | GET/POST | `/api/events/:slug/photos` | POST = organizer only, multipart, ≤ 4 MB (client resizes) |
 | GET/DELETE | `/api/photos/:id` | image proxy · DELETE = organizer only |
+| GET | `/api/tiles/:z/:x/:y.png` | venue map tile proxy (OpenStreetMap, cached) · 404 = invalid tile, 503 = tile server down |
 | GET | `/api/sessions/:id` · `/ics` | detail · add to calendar |
 | POST | `/api/sessions/:id/checkin` | attendee self check-in (e.g. room-door QR) |
 | POST | `/api/sessions/:id/checkin/attendee` | organizer check-in `{ticket?, attendeeId?}` (`TF:<slug>:<id>`, ID or e-mail) |

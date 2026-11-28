@@ -1,6 +1,6 @@
-# Third-party files in db/seed/files
+# Files in db/seed/files
 
-Demo data only. Everything here was published under an open licence; keep this file next to the files.
+Demo data only. Third-party files below are openly licensed; team-provided files are listed separately. Keep this file next to the files.
 
 ## Floor plans (`floorplans/`)
 
@@ -18,7 +18,7 @@ Change made for the demo: the SVG `width`/`height` were set to 1200 px (was 210 
 
 ## Photos (`photos/ev-techforward-2027/`)
 
-From the [WordPress Photo Directory](https://wordpress.org/photos/), all CC0 1.0 (public domain, no attribution required; credited anyway).
+`ph-1.jpg` – `ph-10.jpg` are from the [WordPress Photo Directory](https://wordpress.org/photos/), all CC0 1.0 (public domain, no attribution required; credited anyway).
 
 | File | Photo | Author |
 |---|---|---|
@@ -33,6 +33,10 @@ From the [WordPress Photo Directory](https://wordpress.org/photos/), all CC0 1.0
 | `ph-9.jpg` | [Sylhet WordCamp, Contributor’s Day. WordPress TV contribution table.](https://wordpress.org/photos/photo/393665da81/) | Abir |
 | `ph-10.jpg` | [Photo of my workplace setup at WordCamp Asia 2025. There’s a laptop on a laptop stand a...](https://wordpress.org/photos/photo/7567b6aa72/) | johnjullies |
 
+## Team photos (`photos/ev-techforward-2027/ph-11.jpg` – `ph-14.jpg`)
+
+Team photos (`ph-11.jpg` – `ph-14.jpg`): taken by the team at the hackathon, provided by Lina for the demo with the consent of the people shown; not openly licensed, demo use only. EXIF metadata removed. They show the "NO PHOTO" sticker and are seeded as `flagged`. `photo-markers/ev-techforward-2027/pm-1.jpg` is a crop of `ph-11.jpg`.
+
 ## Presentations (`materials/`)
 
-`mat-1.pptx` and `mat-2.pptx` were provided by the team for the demo.
+`mat-2.pptx` was provided by the team for the demo.

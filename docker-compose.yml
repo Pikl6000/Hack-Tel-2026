@@ -34,6 +34,9 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       AUTH_MAIL_EMAIL_LIMIT: ${AUTH_MAIL_EMAIL_LIMIT:-20}
       AUTH_MAIL_GLOBAL_LIMIT: ${AUTH_MAIL_GLOBAL_LIMIT:-300}
+      GEOCODER_URL: ${GEOCODER_URL:-}
+      OSM_USER_AGENT: ${OSM_USER_AGENT:-}
+      MAP_TILE_URL: ${MAP_TILE_URL:-}
       # AI assistant (#23): OpenAI-compatible provider; slide search in pgvector
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
@@ -95,9 +98,10 @@ services:
       - ./db/init:/docker-entrypoint-initdb.d:ro
     # host port 5433 so it does not clash with a local PostgreSQL on 5432
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U hacktel -d hacktel"]
+      # TCP, so it stays unhealthy while db/init runs (the init server listens on the socket only)
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U hacktel -d hacktel"]
       interval: 5s
       timeout: 3s
       retries: 20
