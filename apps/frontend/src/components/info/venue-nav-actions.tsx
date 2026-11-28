@@ -98,7 +98,6 @@ export function VenueNavActions({ venue, variant = "hero" }: Props) {
           {open && (
             <div
               role="menu"
-              data-theme="light"
               className={cn(
                 "absolute top-[calc(100%+8px)] z-40 min-w-48 max-w-[calc(100vw-2rem)] rounded-[16px] border border-tf-line bg-tf-surface p-1.5 text-tf-text",
                 align === "right" ? "right-0" : "left-0",

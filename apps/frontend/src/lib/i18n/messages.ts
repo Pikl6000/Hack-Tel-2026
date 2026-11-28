@@ -5,6 +5,8 @@
 export const en = {
   // language switch: names the language you switch TO
   "lang.switchTo": "Slovenčina",
+  "theme.dark": "Dark mode",
+  "theme.light": "Light mode",
 
   // navigation + top bar
   "nav.main": "Main",
@@ -424,6 +426,8 @@ export type MessageKey = keyof typeof en;
 
 export const sk: Record<MessageKey, string> = {
   "lang.switchTo": "English",
+  "theme.dark": "Tmavý režim",
+  "theme.light": "Svetlý režim",
 
   "nav.main": "Hlavná navigácia",
   "nav.home": "Domov",
