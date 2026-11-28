@@ -249,10 +249,10 @@ export class MockStore implements DataAdapter {
   async listAnnouncements(eventId: string) {
     return this.db.announcements
       .filter((a) => a.eventId === eventId)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   }
   async createAnnouncement(input: Parameters<DataAdapter["createAnnouncement"]>[0]) {
-    const a = { ...input, id: id("an"), createdAt: new Date().toISOString() };
+    const a = { ...input, id: id("an"), createdAt: input.createdAt ?? new Date().toISOString() };
     this.db.announcements.push(a);
     this.save();
     return a;
@@ -308,7 +308,7 @@ export class MockStore implements DataAdapter {
   async listPhotos(eventId: string) {
     return this.db.photos
       .filter((p) => p.eventId === eventId)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   }
 
   async addPhoto(input: NewPhoto) {
@@ -320,7 +320,7 @@ export class MockStore implements DataAdapter {
       uploaderName: input.uploader.name,
       caption: input.caption,
       contentType: input.contentType,
-      createdAt: new Date().toISOString(),
+      createdAt: input.createdAt ?? new Date().toISOString(),
     };
     this.photoBlobs.set(photo.id, input.data);
     try {

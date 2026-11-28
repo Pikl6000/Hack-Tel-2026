@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/tf/empty-state";
 import { trackKey } from "@/components/tf/track";
 import { Time, TimeRange } from "@/components/tz";
 import { loadEvent } from "@/lib/event-context";
-import { eventPhase, formatIn, formatTime, getNowNext, minutesBetween } from "@hacktel/shared";
+import { eventPhase, formatIn, formatTime, getNowNext, minutesBetween, tzLabel } from "@hacktel/shared";
 import type { SessionWithStats } from "@hacktel/shared";
 import { cn } from "@/lib/utils";
 import { getT } from "@/lib/i18n/server";
@@ -56,7 +56,7 @@ export default async function NowPage({ params }: { params: Promise<{ slug: stri
               <h1 className="text-[32px] leading-tight font-extrabold tracking-tight min-[900px]:text-5xl">{t("now.title")}</h1>
               <p className="text-sm text-tf-text-3 min-[900px]:text-[17px]">{current.length ? t("now.findRoom") : phase === "after" ? t("now.finished") : t("now.whereNext")}</p>
             </div>
-            <div className="flex items-center gap-3"><Radio className="size-5 text-tf-accent-text" aria-hidden /><div><p className="tf-num text-[32px] leading-none font-extrabold tracking-tight min-[900px]:text-5xl">{formatTime(now.toISOString(), event.timezone)}</p><p className="mt-1 text-xs text-tf-text-3">{t("now.eventTime", { zone: event.timezone })}</p></div></div>
+            <div className="flex items-center gap-3"><Radio className="size-5 text-tf-accent-text" aria-hidden /><div><p className="tf-num text-[32px] leading-none font-extrabold tracking-tight min-[900px]:text-5xl">{formatTime(now.toISOString(), event.timezone)}</p><p className="mt-1 text-xs text-tf-text-3">{t("now.eventTime", { zone: tzLabel(event.timezone, now) })}</p></div></div>
           </div>
         </div>
       </header>

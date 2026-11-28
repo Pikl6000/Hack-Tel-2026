@@ -80,7 +80,8 @@ export const en = {
   "home.liveCount_few": "{n} sessions are live right now.",
   "home.liveCount_other": "{n} sessions are live right now.",
   "home.shortBreak": "A short break — the next sessions start soon.",
-  "home.yourNext": "Your next session starts at {time} in {room}.",
+  "home.yourNext": "Your next session: {time} · {room}.",
+  "home.nextUp": "Next on the programme: {time} · {room}.",
   "home.theVenue": "the venue",
   "home.whatsOn": "What’s on now",
   "home.openMyDay": "Open my day",
@@ -293,7 +294,6 @@ export const en = {
   "card.everyone": "Everyone",
   "card.onWaitlist": "On waitlist",
   "card.overlaps": "Overlaps with ‘{title}’.",
-  "card.overlapsText": "Adding this keeps both — pick one later in My day.",
 
   // session detail
   "session.back": "Agenda",
@@ -492,7 +492,8 @@ export const sk: Record<MessageKey, string> = {
   "home.liveCount_few": "Práve prebiehajú {n} sessions.",
   "home.liveCount_other": "Práve prebieha {n} sessions.",
   "home.shortBreak": "Krátka prestávka — ďalšie sessions začnú čoskoro.",
-  "home.yourNext": "Vaša ďalšia session začína o {time} v miestnosti {room}.",
+  "home.yourNext": "Vaša ďalšia session: {time} · {room}.",
+  "home.nextUp": "Ďalej v programe: {time} · {room}.",
   "home.theVenue": "na mieste",
   "home.whatsOn": "Čo práve beží",
   "home.openMyDay": "Otvoriť môj deň",
@@ -696,7 +697,6 @@ export const sk: Record<MessageKey, string> = {
   "card.everyone": "Všetci",
   "card.onWaitlist": "Na čakačke",
   "card.overlaps": "Prekrýva sa s ‘{title}’.",
-  "card.overlapsText": "Ak to pridáte, ostanú obe — jednu si vyberiete neskôr v Mojom dni.",
 
   "session.back": "Program",
   "session.ended": "Skončené {time}",
