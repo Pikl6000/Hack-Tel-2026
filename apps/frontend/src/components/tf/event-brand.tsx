@@ -19,7 +19,7 @@ export function EventBrandStyle({ color }: { color: string }) {
   --accent-subtle: color-mix(in srgb, ${c} 10%, white);
   --accent-subtle-line: color-mix(in srgb, ${c} 35%, white);
 }
-.tf-brand [data-theme="dark"], .tf-brand[data-theme="dark"] {
+[data-theme="dark"] .tf-brand, .tf-brand [data-theme="dark"], .tf-brand[data-theme="dark"] {
   --accent: ${c};
   --accent-text: color-mix(in srgb, ${c} 55%, white);
   --accent-subtle: color-mix(in srgb, ${c} 18%, #0a0a0f);
