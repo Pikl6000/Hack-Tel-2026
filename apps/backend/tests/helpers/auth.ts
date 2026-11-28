@@ -7,8 +7,21 @@ export async function authenticatedCookie(email: string, at?: string): Promise<s
   const event = (await data.listEvents())[0];
   const attendee = await data.getAttendeeByEmail(event.id, email);
   if (!attendee) throw new Error(`Missing test attendee: ${email}`);
+  return seedSession({ kind: "attendee", id: attendee.id }, at);
+}
+
+/** Same, for the separate platform-admin session cookie (`ba_admin`). */
+export async function adminCookie(at?: string): Promise<string> {
+  const { data } = await import("../../src/data");
+  const admin = await data.getAdminByEmail("admin@techforward.example");
+  if (!admin) throw new Error("Missing seeded platform admin");
+  return seedSession({ kind: "admin", id: admin.id }, at);
+}
+
+async function seedSession(identity: { kind: "attendee" | "admin"; id: string }, at?: string): Promise<string> {
+  const { issueSession } = await import("../../src/lib/magic-link");
   const fixture = new Hono().post("/", async (c) => {
-    await issueSession(c, { kind: "attendee", id: attendee.id });
+    await issueSession(c, identity);
     return c.json({ ok: true });
   });
   const res = await fixture.request("http://fixture/", {

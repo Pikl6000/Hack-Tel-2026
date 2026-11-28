@@ -31,8 +31,11 @@ async function proxy(req: NextRequest, { params }: { params: Promise<{ path: str
       body: req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer(),
       redirect: "manual",
       cache: "no-store",
+      // Propagate client disconnects (e.g. closed EventSource tab) so upstream SSE streams close immediately.
+      signal: req.signal,
     });
   } catch {
+    if (req.signal.aborted) return new Response(null, { status: 499 });
     return Response.json({ error: "Backend is not reachable" }, { status: 502 });
   }
 

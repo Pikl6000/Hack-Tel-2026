@@ -50,7 +50,9 @@ export default async function NowPage({ params }: { params: Promise<{ slug: stri
 
   return (
     <>
-      <AutoRefresh seconds={20} />
+      {/* Data changes arrive instantly over SSE (LiveUpdates in the layout); this only
+          advances "now" / "starts in 5 min" for a page nobody is writing to. */}
+      <AutoRefresh seconds={60} />
       <header className="border-b border-tf-line bg-tf-surface py-6 min-[900px]:py-10">
         <div className="tf-container">
           <div className="flex flex-wrap items-end justify-between gap-4">
