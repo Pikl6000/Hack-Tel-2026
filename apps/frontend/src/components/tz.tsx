@@ -52,23 +52,17 @@ export function Time({ iso, className }: { iso: string; className?: string }) {
   return <span className={cn("tabular-nums", className)}>{formatTime(iso, tz)}</span>;
 }
 
-export function TzToggle({ at }: { at: string }) {
+/** TF segmented control: event time vs. the viewer's own time zone. */
+export function TzToggle({ at, block, className }: { at: string; block?: boolean; className?: string }) {
   const { mode, setMode, eventTz, localTz } = useTz();
   const d = new Date(at);
   const btn = (m: Mode, label: string) => (
-    <button
-      type="button"
-      onClick={() => setMode(m)}
-      className={cn(
-        "rounded-md px-2 py-1 text-xs font-medium transition-colors",
-        mode === m ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-      )}
-    >
+    <button type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
       {label}
     </button>
   );
   return (
-    <div className="inline-flex items-center gap-1 rounded-lg bg-muted p-0.5" role="group" aria-label="Time zone">
+    <div className={cn("tf-seg", block && "tf-seg--block", className)} role="group" aria-label="Time zone">
       {btn("event", `Event time · ${tzLabel(eventTz, d)}`)}
       {btn("local", `My time${localTz ? ` · ${tzLabel(localTz, d)}` : ""}`)}
     </div>

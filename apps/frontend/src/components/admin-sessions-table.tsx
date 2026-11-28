@@ -5,8 +5,7 @@ import Link from "next/link";
 import { MessageSquare, Star } from "lucide-react";
 import type { FeedbackSummary, SessionFeedbackSummary, SessionWithStats } from "@hacktel/shared";
 import { TimeRange, useTz } from "@/components/tz";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { capacityLevel, trackKey } from "@/components/tf/track";
 import {
   Dialog,
   DialogContent,
@@ -24,6 +23,8 @@ type Props = {
 };
 
 const STARS = [5, 4, 3, 2, 1] as const;
+/** Amber star (capacity "busy" amber token). */
+const STAR_ON = "fill-[var(--cap-busy)] text-[var(--cap-busy)]";
 
 function formatCommentDate(iso: string, timeZone: string) {
   return new Intl.DateTimeFormat("en-GB", {
@@ -82,63 +83,82 @@ export function AdminSessionsTable({ slug, sessions, roomNames, feedback }: Prop
   return (
     <>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-left text-muted-foreground">
-            <tr>
-              <th className="py-1.5 pr-2">Session</th>
-              <th className="pr-2">Room</th>
-              <th className="px-2 text-right">Booked</th>
-              <th className="px-2 text-right">Waitlist</th>
-              <th className="px-2 text-right">Checked in</th>
-              <th className="pl-2 text-right">Feedback</th>
+        <table className="w-full min-w-[880px] border-collapse text-sm tabular-nums">
+          <thead>
+            <tr className="text-left text-xs tracking-[0.06em] text-tf-text-3 uppercase">
+              <th scope="col" className="py-2 pr-2 pl-6 font-bold">Session</th>
+              <th scope="col" className="p-2 font-bold">Slot</th>
+              <th scope="col" className="p-2 font-bold">Room</th>
+              <th scope="col" className="w-[180px] p-2 font-bold">Fill</th>
+              <th scope="col" className="p-2 text-right font-bold">Waitlist</th>
+              <th scope="col" className="p-2 text-right font-bold">Checked in</th>
+              <th scope="col" className="py-2 pr-6 pl-2 text-right font-bold">Feedback</th>
             </tr>
           </thead>
           <tbody>
             {sessions.map((s) => {
               const fb = feedbackBySession.get(s.id);
               const hasFeedback = Boolean(fb && fb.count > 0);
+              const pct = Math.min(100, Math.round((s.stats.going / Math.max(1, s.stats.capacity)) * 100));
+              const level = s.stats.going >= s.stats.capacity ? "full" : capacityLevel(s.stats.going, s.stats.capacity);
               return (
-                <tr key={s.id} className="border-t">
-                  <td className="py-2 pr-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Link href={`/e/${slug}/sessions/${s.id}`} className="font-medium hover:underline">
+                <tr key={s.id} className="border-t border-tf-line">
+                  <td className="min-w-[260px] py-2.5 pr-2 pl-6">
+                    <span className="flex items-center gap-2.5">
+                      <span aria-hidden className="tf-dot" data-track={trackKey(s.trackId)} />
+                      <Link href={`/e/${slug}/sessions/${s.id}`} className="font-semibold text-tf-text hover:text-tf-accent-text hover:underline">
                         {s.title}
                       </Link>
-                      {s.plenary && <Badge variant="secondary">Plenary</Badge>}
-                    </div>
+                      {s.plenary && <span className="tf-badge tf-badge--type shrink-0">Plenary</span>}
+                    </span>
                   </td>
-                  <td className="pr-2 text-muted-foreground">{roomNames[s.roomId] ?? "—"}</td>
-                  <td className="px-2 text-right tabular-nums text-muted-foreground">
-                    {s.plenary ? "—" : <span className="text-foreground">{s.stats.going}/{s.stats.capacity}</span>}
+                  <td className="p-2 whitespace-nowrap text-tf-text-2">
+                    <TimeRange start={s.start} end={s.end} />
                   </td>
-                  <td className="px-2 text-right tabular-nums text-muted-foreground">
-                    {s.plenary ? "—" : <span className="text-foreground">{s.stats.waitlist}</span>}
+                  <td className="p-2 whitespace-nowrap text-tf-text-2">{roomNames[s.roomId] ?? "—"}</td>
+                  <td className="min-w-[180px] p-2">
+                    {s.plenary ? (
+                      <span className="text-tf-text-3">—</span>
+                    ) : (
+                      <span className="tf-cap flex-row items-center gap-2.5" data-level={level}>
+                        <span
+                          className="tf-cap__bar flex-1"
+                          role="meter"
+                          aria-valuemin={0}
+                          aria-valuemax={s.stats.capacity}
+                          aria-valuenow={Math.min(s.stats.going, s.stats.capacity)}
+                          aria-label={`${s.stats.going} of ${s.stats.capacity} seats booked`}
+                        >
+                          <span className="tf-cap__fill block" style={{ width: `${pct}%` }} />
+                        </span>
+                        <span className="tf-cap__status w-[60px] shrink-0 text-xs">
+                          {s.stats.going}/{s.stats.capacity}
+                        </span>
+                      </span>
+                    )}
                   </td>
-                  <td className="px-2 text-right tabular-nums">{s.stats.checkedIn}</td>
-                  <td className="pl-2 text-right">
+                  <td className="p-2 text-right font-bold text-tf-text-2">{s.plenary ? "—" : s.stats.waitlist}</td>
+                  <td className="p-2 text-right text-tf-text-2">{s.stats.checkedIn}</td>
+                  <td className="py-2 pr-6 pl-2 text-right">
                     {hasFeedback && fb ? (
-                      <Button
+                      <button
                         type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-auto px-2 py-1"
+                        className="inline-flex min-h-9 items-center gap-1 rounded-[10px] px-2 hover:bg-tf-sunken"
                         onClick={() => setSelected(s)}
                         aria-label={`View feedback for ${s.title}`}
                       >
-                        <Star className="size-3.5 fill-amber-400 text-amber-400" />
-                        <span className="font-medium tabular-nums">
-                          {fb.average !== null ? fb.average.toFixed(1) : "—"}
-                        </span>
-                        <span className="text-muted-foreground tabular-nums">({fb.count})</span>
+                        <Star className={cn("size-3.5", STAR_ON)} />
+                        <span className="font-bold">{fb.average !== null ? fb.average.toFixed(1) : "—"}</span>
+                        <span className="text-tf-text-3">({fb.count})</span>
                         {fb.commentCount > 0 && (
-                          <span className="ml-1 inline-flex items-center gap-0.5 text-muted-foreground tabular-nums">
+                          <span className="ml-1 inline-flex items-center gap-0.5 text-tf-text-3">
                             <MessageSquare className="size-3" />
                             {fb.commentCount}
                           </span>
                         )}
-                      </Button>
+                      </button>
                     ) : (
-                      <span className="text-muted-foreground">—</span>
+                      <span className="text-tf-text-3">—</span>
                     )}
                   </td>
                 </tr>
@@ -170,21 +190,21 @@ export function AdminSessionsTable({ slug, sessions, roomNames, feedback }: Prop
                 </DialogDescription>
               </DialogHeader>
 
-              {loading && <p className="py-4 text-sm text-muted-foreground">Loading feedback…</p>}
-              {error && <p className="py-4 text-sm text-destructive">{error}</p>}
+              {loading && <p className="py-4 text-sm text-tf-text-3">Loading feedback…</p>}
+              {error && <p className="py-4 tf-conflict">{error}</p>}
 
               {!loading && !error && detail && (
                 <div className="space-y-4">
-                  <div className="flex flex-col gap-4 rounded-lg border bg-muted/30 p-3 sm:flex-row sm:items-center">
+                  <div className="flex flex-col gap-4 rounded-[12px] border border-tf-line bg-tf-surface-2 p-3 sm:flex-row sm:items-center">
                     <div className="flex flex-col items-start sm:min-w-28 sm:items-center">
                       <div className="flex items-baseline gap-1">
                         <span className="text-3xl font-bold tabular-nums">
                           {detail.average !== null ? detail.average.toFixed(1) : "—"}
                         </span>
-                        <span className="text-xs text-muted-foreground">/ 5</span>
+                        <span className="text-xs text-tf-text-3">/ 5</span>
                       </div>
                       <StarRow value={Math.round(detail.average ?? 0)} />
-                      <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                      <p className="mt-1 text-xs text-tf-text-3 tabular-nums">
                         {detail.count} {detail.count === 1 ? "rating" : "ratings"}
                       </p>
                     </div>
@@ -196,14 +216,14 @@ export function AdminSessionsTable({ slug, sessions, roomNames, feedback }: Prop
                           const pct = detail.count ? (n / detail.count) * 100 : 0;
                           return (
                             <div key={star} className="flex items-center gap-2 text-xs">
-                              <span className="w-5 text-right tabular-nums text-muted-foreground">{star}★</span>
-                              <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                              <span className="w-5 text-right tabular-nums text-tf-text-3">{star}★</span>
+                              <div className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--cap-track)]">
                                 <div
-                                  className="h-full rounded-full bg-amber-400"
+                                  className="h-full rounded-full bg-[var(--cap-busy)]"
                                   style={{ width: `${pct}%` }}
                                 />
                               </div>
-                              <span className="w-6 text-right tabular-nums text-muted-foreground">{n}</span>
+                              <span className="w-6 text-right tabular-nums text-tf-text-3">{n}</span>
                             </div>
                           );
                         })}
@@ -218,10 +238,10 @@ export function AdminSessionsTable({ slug, sessions, roomNames, feedback }: Prop
                     {detail.comments && detail.comments.length > 0 ? (
                       <ul className="max-h-72 space-y-2.5 overflow-y-auto pr-1">
                         {detail.comments.map((c) => (
-                          <li key={c.id} className="space-y-1.5 rounded-lg border p-3">
+                          <li key={c.id} className="space-y-1.5 rounded-[12px] border border-tf-line p-3">
                             <div className="flex items-center justify-between gap-2">
                               <StarRow value={c.rating} />
-                              <span className="text-xs text-muted-foreground tabular-nums">
+                              <span className="text-xs text-tf-text-3 tabular-nums">
                                 {formatCommentDate(c.createdAt, tz)}
                               </span>
                             </div>
@@ -230,7 +250,7 @@ export function AdminSessionsTable({ slug, sessions, roomNames, feedback }: Prop
                         ))}
                       </ul>
                     ) : (
-                      <p className="text-sm text-muted-foreground">No written comments for this session yet.</p>
+                      <p className="text-sm text-tf-text-3">No written comments for this session yet.</p>
                     )}
                   </div>
                 </div>
@@ -251,7 +271,7 @@ function StarRow({ value }: { value: number }) {
           key={n}
           className={cn(
             "size-3.5",
-            n <= value ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40",
+            n <= value ? STAR_ON : "text-tf-line-strong",
           )}
         />
       ))}

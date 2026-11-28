@@ -39,8 +39,8 @@ export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratisl
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-dashed p-2 text-xs">
-      <span className="flex items-center gap-1 px-1 font-medium text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-1.5 rounded-[12px] border-[1.5px] border-dashed border-tf-line-strong bg-tf-surface p-2 text-[13px] font-semibold tabular-nums">
+      <span className="tf-overline flex items-center gap-1 px-1">
         <Clock className="size-3.5" /> Demo clock
       </span>
       {presets.map((p) => (
@@ -50,17 +50,17 @@ export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratisl
           disabled={pending}
           onClick={() => set(p.at)}
           className={cn(
-            "rounded-md px-2 py-1 hover:bg-muted",
-            overridden && new Date(p.at).getTime() === new Date(current).getTime() && "bg-primary text-primary-foreground hover:bg-primary",
+            "min-h-9 rounded-[9px] px-2.5 text-tf-text-2 hover:bg-tf-sunken disabled:opacity-60",
+            overridden && new Date(p.at).getTime() === new Date(current).getTime() && "bg-tf-text !text-tf-surface hover:bg-tf-text",
           )}
         >
           {p.label}
         </button>
       ))}
-      <button type="button" disabled={pending} onClick={() => set(null)} className={cn("rounded-md px-2 py-1 hover:bg-muted", !overridden && "bg-muted font-medium")}>
+      <button type="button" disabled={pending} onClick={() => set(null)} className={cn("min-h-9 rounded-[9px] px-2.5 text-tf-text-2 hover:bg-tf-sunken disabled:opacity-60", !overridden && "bg-tf-text !text-tf-surface hover:bg-tf-text")}>
         Real time
       </button>
-      {failed && <span role="status">Could not set the demo clock.</span>}
+      {failed && <span role="status" className="px-1 text-tf-warning-text">Could not set the demo clock.</span>}
     </div>
   );
 }

@@ -1,51 +1,118 @@
-import { MapPin, Wifi } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ArrowUpRight, CircleHelp, MapPin, Navigation, Wifi } from "lucide-react";
+import { CopyWifiButton } from "@/components/info/copy-wifi-button";
+import { HeroArt } from "@/components/tf/hero-art";
 import { loadEvent } from "@/lib/event-context";
 import { formatDate } from "@hacktel/shared";
+
+function floorLabel(floor?: string) {
+  const number = floor?.match(/^Floor (\d+)$/i)?.[1];
+  if (!number) return floor || "[FLOOR]";
+  const value = Number(number);
+  const suffix = value % 100 >= 11 && value % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[value % 10] ?? "th");
+  return value === 0 ? "Ground floor" : `${value}${suffix} floor`;
+}
 
 export default async function InfoPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { event, rooms } = await loadEvent(slug);
+  const floors = [...new Set(rooms.map((room) => floorLabel(room.floor)))];
+  const travel = event.info.filter((entry) => /getting (here|there)|transport|travel/i.test(entry.title));
+  const help = event.info.filter((entry) => /help|contact/i.test(entry.title));
+  const details = event.info.filter((entry) => !travel.includes(entry) && !help.includes(entry));
+  const headingClass = "text-[22px] leading-7 font-extrabold tracking-[-0.02em] min-[900px]:text-[28px] min-[900px]:leading-9";
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Practical info</h1>
-        <p className="text-muted-foreground">{formatDate(event.start, event.timezone)} · {event.venue.name}</p>
+    <>
+      <section className="tf-hero py-6 min-[900px]:py-12" data-theme="dark">
+        <HeroArt size={520} style={{ opacity: 0.4 }} />
+        <div className="tf-container relative">
+          <div className="flex max-w-[720px] flex-col gap-3">
+            <p className="tf-hero__eyebrow">Practical info · Venue</p>
+            <h1 className="text-[32px] leading-[38px] font-extrabold tracking-[-0.03em] min-[900px]:text-[56px] min-[900px]:leading-[60px]">{event.venue.name || "[VENUE NAME]"}</h1>
+            <p className="text-[15px] leading-6 text-tf-text-2 min-[900px]:text-lg">{event.venue.address || "[STREET ADDRESS]"}</p>
+            <p className="text-sm text-tf-text-3">{formatDate(event.start, event.timezone)}</p>
+            <div className="mt-2 flex flex-wrap gap-3">
+              {event.venue.mapUrl && <a href={event.venue.mapUrl} target="_blank" rel="noreferrer" className="tf-btn tf-btn--primary min-h-12 flex-1 min-[900px]:min-h-[52px] min-[900px]:flex-none"><MapPin aria-hidden />Open in Maps<ArrowUpRight aria-hidden /></a>}
+              <a href="#rooms" className="tf-btn tf-btn--ghost min-h-12 flex-1 min-[900px]:min-h-[52px] min-[900px]:flex-none">Room plan</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="tf-container py-6 min-[900px]:py-10">
+        <div className="tf-split flex-col gap-6 min-[900px]:flex-row min-[900px]:gap-8">
+          <div className="tf-split__main contents min-[900px]:block min-[900px]:flex-[999_1_560px] min-[900px]:space-y-10">
+            <section id="rooms" className="order-0 w-full scroll-mt-24 space-y-3" aria-labelledby="rooms-title">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="rooms-title" className={headingClass}>Rooms by floor</h2>
+                {event.venue.floorPlanUrl && <a href={event.venue.floorPlanUrl} target="_blank" rel="noreferrer" className="tf-link gap-1 text-sm">View floor plan<ArrowUpRight className="size-4" aria-hidden /></a>}
+              </div>
+              {floors.length === 0 ? <div className="tf-card text-sm text-tf-text-2">[ROOMS AND FLOORS]</div> : (
+                <div className="space-y-3">
+                  {floors.map((floor) => (
+                    <div key={floor} className="tf-card flex flex-col gap-3 min-[900px]:flex-row min-[900px]:gap-4">
+                      <h3 className="tf-overline min-[900px]:w-24 min-[900px]:shrink-0 min-[900px]:pt-4">{floor}</h3>
+                      <ul className="grid flex-1 gap-2 min-[900px]:grid-cols-2">
+                        {rooms.filter((room) => floorLabel(room.floor) === floor).map((room) => (
+                          <li key={room.id} className="rounded-[var(--radius-md)] bg-tf-surface-2 p-3">
+                            <p className="font-bold">{room.name}</p>
+                            <p className="tf-num mt-1 text-sm text-tf-text-2">{room.capacity} seats</p>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {details.map((entry, index) => (
+              <section key={`${entry.title}-${index}`} className="order-3 w-full space-y-3" aria-labelledby={`info-${index}`}>
+                <h2 id={`info-${index}`} className={headingClass}>{entry.title}</h2>
+                <div className="tf-card"><p className="max-w-[720px] text-[15px] leading-relaxed whitespace-pre-line text-tf-text-2">{entry.body || "[DETAILS]"}</p></div>
+              </section>
+            ))}
+          </div>
+
+          <aside className="tf-split__side contents min-[900px]:block min-[900px]:flex-[1_1_340px] min-[900px]:space-y-8" aria-label="Venue essentials">
+            <section className="order-1 w-full space-y-3" aria-labelledby="wifi-title">
+              <h2 id="wifi-title" className={headingClass}>Wi-Fi</h2>
+              <div className="tf-card tf-card--inverse p-0">
+                <div data-theme="dark" className="space-y-4 rounded-[inherit] p-4 text-tf-text min-[900px]:p-5">
+                  <div className="flex items-start gap-3">
+                    <span className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-tf-accent-subtle text-tf-accent-text"><Wifi className="size-[22px]" aria-hidden /></span>
+                    <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+                      <dt className="text-tf-text-3">Network</dt><dd className="font-bold break-words">{event.wifi?.ssid || "[WIFI NETWORK]"}</dd>
+                      <dt className="text-tf-text-3">Password</dt><dd className="tf-num font-bold break-words select-all">{event.wifi?.password || "[WIFI PASSWORD]"}</dd>
+                    </dl>
+                  </div>
+                  {event.wifi?.password && <CopyWifiButton password={event.wifi.password} />}
+                </div>
+              </div>
+            </section>
+
+            <section className="order-2 w-full space-y-3" aria-labelledby="travel-title">
+              <h2 id="travel-title" className={headingClass}>Getting here</h2>
+              <div className="tf-card flex items-start gap-3">
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-tf-info-bg text-tf-info-text"><Navigation className="size-[22px]" aria-hidden /></span>
+                <div className="space-y-3 text-[15px] leading-relaxed text-tf-text-2">
+                  {travel.length > 0 ? travel.map((entry, index) => <div key={`${entry.title}-${index}`}>{entry.title !== "Getting here" && <h3 className="mb-1 font-bold text-tf-text">{entry.title}</h3>}<p className="whitespace-pre-line">{entry.body || "[TRAVEL DETAILS]"}</p></div>) : <p>[TRAVEL DETAILS]</p>}
+                </div>
+              </div>
+            </section>
+
+            <section className="order-4 w-full space-y-3" aria-labelledby="help-title">
+              <h2 id="help-title" className={headingClass}>Need help?</h2>
+              <div className="tf-card flex items-start gap-3">
+                <CircleHelp className="mt-0.5 size-[22px] shrink-0 text-tf-text-3" aria-hidden />
+                <div className="space-y-2 text-sm leading-relaxed text-tf-text-2">
+                  {help.length > 0 ? help.map((entry, index) => <div key={`${entry.title}-${index}`}><h3 className="font-bold text-tf-text">{entry.title}</h3><p className="whitespace-pre-line">{entry.body || "[HELP DETAILS]"}</p></div>) : <><p>Help desk: [HELP DESK LOCATION]</p><p>Contact: [HELP CONTACT]</p></>}
+                </div>
+              </div>
+            </section>
+          </aside>
+        </div>
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2"><MapPin className="size-5" /> Venue</CardTitle></CardHeader>
-          <CardContent className="space-y-2">
-            <p className="font-medium">{event.venue.name}</p>
-            <p className="text-muted-foreground">{event.venue.address}</p>
-            {event.venue.mapUrl && <a href={event.venue.mapUrl} className="text-sm text-primary hover:underline" target="_blank" rel="noreferrer">Open map ↗</a>}
-            <ul className="pt-2 text-sm">
-              {rooms.map((r) => (
-                <li key={r.id} className="flex justify-between border-b py-1.5 last:border-0">
-                  <span>{r.name}</span>
-                  <span className="text-muted-foreground">{r.floor}</span>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-        {event.wifi && (
-          <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2"><Wifi className="size-5" /> Wi-Fi</CardTitle></CardHeader>
-            <CardContent className="space-y-1">
-              <p>Network: <strong>{event.wifi.ssid}</strong></p>
-              <p>Password: <strong className="font-mono">{event.wifi.password}</strong></p>
-            </CardContent>
-          </Card>
-        )}
-        {event.info.map((i) => (
-          <Card key={i.title}>
-            <CardHeader><CardTitle>{i.title}</CardTitle></CardHeader>
-            <CardContent><p className="text-muted-foreground">{i.body}</p></CardContent>
-          </Card>
-        ))}
-      </div>
-    </div>
+    </>
   );
 }

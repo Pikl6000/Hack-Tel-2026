@@ -4,18 +4,21 @@ export function formatTime(iso: string, timeZone: string) {
   return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone }).format(new Date(iso));
 }
 
+/** "Wed 12 May 2027" (design-system date format). */
 export function formatDate(iso: string, timeZone: string) {
   return new Intl.DateTimeFormat("en-GB", {
-    weekday: "long",
+    weekday: "short",
     day: "numeric",
-    month: "long",
+    month: "short",
     year: "numeric",
     timeZone,
-  }).format(new Date(iso));
+  })
+    .format(new Date(iso))
+    .replace(",", "");
 }
 
 export function formatRange(start: string, end: string, timeZone: string) {
-  return `${formatTime(start, timeZone)} – ${formatTime(end, timeZone)}`;
+  return `${formatTime(start, timeZone)}–${formatTime(end, timeZone)}`; // en dash, no spaces
 }
 
 export function minutesBetween(a: Date, b: Date) {
