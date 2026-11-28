@@ -1,14 +1,14 @@
 import { Hono } from "hono";
-import { FeedbackInput } from "@hacktel/shared";
+import { FeedbackInput, QuestionAnsweredInput, QuestionInput, type FeedbackSummary, type RatingDistribution } from "@hacktel/shared";
 import { data } from "../data";
-import { HttpError, parseJson, publicBaseUrl, requireAttendee } from "../lib/http";
+import { HttpError, currentAttendee, parseJson, publicBaseUrl, requireAttendee, requireOrganizer } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
 
 export const sessions = new Hono();
 
-async function sessionOr404(id: string) {
+async function sessionOr404(id: string, eventId?: string) {
   const s = await data.getSession(id);
-  if (!s) throw new HttpError(404, "Session not found");
+  if (!s || (eventId !== undefined && s.eventId !== eventId)) throw new HttpError(404, "Session not found");
   return s;
 }
 
@@ -23,9 +23,29 @@ sessions.post("/:id/checkin", async (c) => {
 });
 
 sessions.get("/:id/feedback", async (c) => {
-  const list = await data.listFeedback(c.req.param("id"));
+  const session = await sessionOr404(c.req.param("id"));
+  const list = await data.listFeedback(session.id);
   const average = list.length ? list.reduce((s, f) => s + f.rating, 0) / list.length : null;
-  return c.json({ count: list.length, average });
+  const me = await currentAttendee(c);
+  if (me?.role !== "organizer" || me.eventId !== session.eventId) {
+    return c.json({ count: list.length, average } satisfies FeedbackSummary);
+  }
+  const distribution: RatingDistribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  for (const f of list) {
+    if (f.rating >= 1 && f.rating <= 5) {
+      distribution[f.rating as 1 | 2 | 3 | 4 | 5] += 1;
+    }
+  }
+  const comments = list
+    .filter((f): f is typeof f & { comment: string } => Boolean(f.comment?.trim()))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((f) => ({
+      id: f.id,
+      rating: f.rating,
+      comment: f.comment.trim(),
+      createdAt: f.createdAt,
+    }));
+  return c.json({ count: list.length, average, distribution, comments } satisfies FeedbackSummary);
 });
 
 sessions.post("/:id/feedback", async (c) => {
@@ -34,6 +54,39 @@ sessions.post("/:id/feedback", async (c) => {
   const body = await parseJson(c, FeedbackInput);
   const feedback = await data.addFeedback({ sessionId, attendeeId: me.id, ...body });
   return c.json({ feedback }, 201);
+});
+
+sessions.get("/:id/questions", async (c) => {
+  const session = await sessionOr404(c.req.param("id"));
+  const me = await currentAttendee(c);
+  const questions = await data.listQuestions(session.id, me?.id);
+  c.header("Cache-Control", "private, no-store");
+  return c.json({ questions });
+});
+
+sessions.post("/:id/questions", async (c) => {
+  const me = await requireAttendee(c);
+  const session = await sessionOr404(c.req.param("id"), me.eventId);
+  const { text } = await parseJson(c, QuestionInput);
+  const question = await data.addQuestion({ sessionId: session.id, text, author: me.name });
+  return c.json({ question }, 201);
+});
+
+sessions.post("/:id/questions/:questionId/vote", async (c) => {
+  const me = await requireAttendee(c);
+  const session = await sessionOr404(c.req.param("id"), me.eventId);
+  const question = await data.voteQuestion(session.id, c.req.param("questionId"), me.id);
+  if (!question) throw new HttpError(404, "Question not found");
+  return c.json({ question });
+});
+
+sessions.patch("/:id/questions/:questionId/answered", async (c) => {
+  const me = await requireOrganizer(c);
+  const session = await sessionOr404(c.req.param("id"), me.eventId);
+  const { answered } = await parseJson(c, QuestionAnsweredInput);
+  const question = await data.setQuestionAnswered(session.id, c.req.param("questionId"), answered);
+  if (!question) throw new HttpError(404, "Question not found");
+  return c.json({ question });
 });
 
 /** Single session as .ics — "Add to calendar" for anyone. */

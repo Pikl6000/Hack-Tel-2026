@@ -4,6 +4,8 @@ import type {
   EventConfig,
   Feedback,
   Photo,
+  Question,
+  QuestionDto,
   Registration,
   Room,
   Session,
@@ -58,6 +60,10 @@ export interface DataAdapter {
   // Live
   listAnnouncements(eventId: string): Promise<Announcement[]>;
   createAnnouncement(input: Omit<Announcement, "id" | "createdAt">): Promise<Announcement>;
+  listQuestions(sessionId: string, attendeeId?: string): Promise<QuestionDto[]>;
+  addQuestion(input: Pick<Question, "sessionId" | "text" | "author">): Promise<Question>;
+  voteQuestion(sessionId: string, questionId: string, attendeeId: string): Promise<Question | null>;
+  setQuestionAnswered(sessionId: string, questionId: string, answered: boolean): Promise<Question | null>;
 
   // After
   listPhotos(eventId: string): Promise<Photo[]>;
@@ -65,4 +71,5 @@ export interface DataAdapter {
   getPhotoFile(photoId: string): Promise<{ photo: Photo; data: Buffer } | null>;
   addFeedback(input: Omit<Feedback, "id" | "createdAt">): Promise<Feedback>;
   listFeedback(sessionId: string): Promise<Feedback[]>;
+  listEventFeedback(eventId: string): Promise<Feedback[]>;
 }

@@ -15,6 +15,7 @@
  *   Attendee      → list "Attendees"      (Email as TEXT, not Person — external guests have no tenant account)
  *   Registration  → list "Registrations"  (index AttendeeId + SessionId columns!)
  *   Announcement  → list "Announcements"
+ *   Question      → list "Questions" (SessionId), with one vote per QuestionId + AttendeeId
  *   Photo         → document library "EventPhotos", folder /{eventId}/
  *   Feedback      → list "Feedback"
  *

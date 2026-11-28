@@ -2,6 +2,7 @@ import type {
   Announcement,
   Attendee,
   EventConfig,
+  Question,
   Registration,
   Room,
   Session,
@@ -14,6 +15,8 @@ import type {
  * guests, parallel breakouts. All people and companies are fictional.
  */
 
+export type StoredQuestion = Omit<Question, "votes"> & { voterIds: string[] };
+
 export type DbState = {
   events: EventConfig[];
   rooms: Room[];
@@ -23,6 +26,7 @@ export type DbState = {
   attendees: Attendee[];
   registrations: Registration[];
   announcements: Announcement[];
+  questions: StoredQuestion[];
   photos: import("@hacktel/shared").Photo[];
   feedback: import("@hacktel/shared").Feedback[];
 };
@@ -278,6 +282,7 @@ export function createSeed(): DbState {
     attendees,
     registrations,
     announcements,
+    questions: [],
     photos: [],
     feedback: [],
   };
