@@ -3,6 +3,7 @@ import type {
   Attendee,
   EventConfig,
   Photo,
+  Question,
   Registration,
   Room,
   Session,
@@ -25,6 +26,7 @@ export type SessionWithStats = Session & { stats: SessionStats };
 export type Me = Omit<Attendee, "token"> & { calendarPath: string };
 
 export type PhotoDto = Photo & { url: string };
+export type QuestionDto = Question & { voted: boolean };
 
 export type EventResponse = { event: EventConfig; rooms: Room[]; tracks: Track[]; speakers: Speaker[] };
 export type EventsResponse = { events: EventConfig[] };
@@ -41,4 +43,5 @@ export type PhotosResponse = { photos: PhotoDto[] };
 export type ClockResponse = { now: string; overridden: boolean };
 export type NowNextResponse = { now: string; current: SessionWithStats[]; next: SessionWithStats[] };
 export type FeedbackSummary = { count: number; average: number | null };
+export type QuestionsResponse = { questions: QuestionDto[] };
 export type ApiError = { error: string; details?: unknown };

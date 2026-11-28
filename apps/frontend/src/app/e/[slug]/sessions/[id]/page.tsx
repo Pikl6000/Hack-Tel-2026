@@ -5,6 +5,7 @@ import { CapacityBar } from "@/components/capacity-bar";
 import { PhotoUpload } from "@/components/photo-upload";
 import { RegisterButton } from "@/components/register-button";
 import { AddToCalendarButton, CheckInButton, FeedbackForm } from "@/components/session-actions";
+import { SessionQuestions } from "@/components/session-questions";
 import { TimeRange } from "@/components/tz";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -85,6 +86,16 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
             ))}
           </div>
         </section>
+      )}
+
+      {started && !ended && (
+        <SessionQuestions
+          key={`${s.id}:${me?.id ?? ""}`}
+          sessionId={s.id}
+          slug={slug}
+          loggedIn={!!me}
+          isOrganizer={me?.role === "organizer"}
+        />
       )}
 
       {ended && (
