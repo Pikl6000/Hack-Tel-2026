@@ -24,7 +24,7 @@ app.use("*", logger());
 app.use(
   "/api/*",
   cors({
-    origin: (process.env.FRONTEND_URL ?? "http://localhost:3000").split(","),
+    origin: (process.env.FRONTEND_URL?.trim() || "http://localhost:3000").split(",").map((o) => o.trim()),
     credentials: true,
   }),
 );
