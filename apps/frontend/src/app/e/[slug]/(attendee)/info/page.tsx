@@ -30,7 +30,7 @@ export default async function InfoPage({ params }: { params: Promise<{ slug: str
 
   return (
     <>
-      <section className="tf-hero overflow-visible py-6 min-[900px]:py-12" data-theme="dark">
+      <section className="tf-hero overflow-visible py-6 min-[900px]:py-12">
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
           <HeroArt size={520} style={{ opacity: 0.4 }} />
         </div>
@@ -86,8 +86,8 @@ export default async function InfoPage({ params }: { params: Promise<{ slug: str
           <aside className="tf-split__side contents min-[900px]:block min-[900px]:flex-[1_1_340px] min-[900px]:space-y-8" aria-label={t("info.essentials")}>
             <section className="order-1 w-full space-y-3" aria-labelledby="wifi-title">
               <h2 id="wifi-title" className={headingClass}>{t("info.wifi")}</h2>
-              <div className="tf-card tf-card--inverse p-0">
-                <div data-theme="dark" className="space-y-4 rounded-[inherit] p-4 text-tf-text min-[900px]:p-5">
+              <div className="tf-card p-0">
+                <div className="space-y-4 rounded-[inherit] p-4 text-tf-text min-[900px]:p-5">
                   <div className="flex items-start gap-3">
                     <span className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-tf-accent-subtle text-tf-accent-text"><Wifi className="size-[22px]" aria-hidden /></span>
                     <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">

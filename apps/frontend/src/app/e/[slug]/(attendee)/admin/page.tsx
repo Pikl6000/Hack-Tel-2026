@@ -58,7 +58,7 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
       </div>
 
       <section aria-label="Key numbers" className="flex flex-wrap gap-4">
-        <Stat dark label="Breakout seats booked" value={totalGoing} sub={`of ${totalSeats} seats · ${Math.round((totalGoing / Math.max(1, totalSeats)) * 100)} %`} />
+        <Stat highlight label="Breakout seats booked" value={totalGoing} sub={`of ${totalSeats} seats · ${Math.round((totalGoing / Math.max(1, totalSeats)) * 100)} %`} />
         <Stat label="On waitlists" value={totalWait} sub={`${full.length} ${full.length === 1 ? "session is" : "sessions are"} full`} />
         <Stat label="Checked in" value={totalChecked} sub="Across all sessions" />
         <Stat
@@ -124,11 +124,13 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
   );
 }
 
-function Stat({ label, value, sub, dark }: { label: string; value: ReactNode; sub: string; dark?: boolean }) {
+function Stat({ label, value, sub, highlight }: { label: string; value: ReactNode; sub: string; highlight?: boolean }) {
   return (
     <div
-      data-theme={dark ? "dark" : undefined}
-      className="flex min-w-[200px] flex-[1_1_220px] flex-col gap-1 rounded-[16px] border border-tf-line bg-tf-surface p-5 text-tf-text"
+      className={cn(
+        "flex min-w-[200px] flex-[1_1_220px] flex-col gap-1 rounded-[16px] border p-5 text-tf-text",
+        highlight ? "border-tf-accent-subtle-line bg-tf-accent-subtle" : "border-tf-line bg-tf-surface",
+      )}
     >
       <span className="text-[13px] font-semibold text-tf-text-2">{label}</span>
       <span className="text-[40px] leading-[44px] font-extrabold tracking-[-0.03em] tabular-nums">{value}</span>

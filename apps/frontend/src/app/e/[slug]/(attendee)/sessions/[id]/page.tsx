@@ -59,7 +59,7 @@ export default async function SessionPage({
   return (
     <>
       <SessionClockRefresh startsAt={startsAt} endsAt={endsAt} renderedAt={renderedAt} />
-      <section className={`tf-hero ${styles.hero}`} data-theme="dark" data-track={trackKey(s.trackId)}>
+      <section className={`tf-hero ${styles.hero}`} data-track={trackKey(s.trackId)}>
         <HeroArt size={560} style={{ "--accent": "var(--track)", "--accent-text": "var(--track-text)", opacity: 0.45 } as CSSProperties} />
         <div className="tf-container">
           <div className={styles.heroBody}>

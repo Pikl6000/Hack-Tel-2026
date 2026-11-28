@@ -106,7 +106,7 @@ export function AgendaView({ slug, sessions, rooms, tracks, speakers, myStatus, 
                       </span>
                     </div>
                   )}
-                  <div className={breaks ? "space-y-3" : plenary ? styles.plenary : cn(styles.cards, items.length === 1 && styles.single)} data-theme={plenary && !breaks ? "dark" : undefined}>
+                  <div className={breaks ? "space-y-3" : plenary ? styles.plenary : cn(styles.cards, items.length === 1 && styles.single)}>
                     {items.map((s) => {
                       const room = roomById.get(s.roomId);
                       if (s.type === "break") return (

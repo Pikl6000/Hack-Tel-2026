@@ -16,7 +16,7 @@ export function HeroArt({ size = 380, className, style }: { size?: number; class
       height={size}
       viewBox="0 0 380 380"
       className={cn("pointer-events-none absolute", className)}
-      style={{ right: -size * 0.4, top: -size * 0.1, opacity: 0.9, ...style }}
+      style={{ right: -size * 0.4, top: -size * 0.1, opacity: "var(--heroart-opacity, 0.9)", ...style }}
     >
       <defs>
         <radialGradient id={`${id}-g`} cx="50%" cy="50%" r="50%">
