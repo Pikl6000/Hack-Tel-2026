@@ -46,6 +46,7 @@ All you need is Docker Desktop, no Node.js on your machine.
 
 ```bash
 npm run docker:dev     # = docker compose up --build
+npm run docker:dev:detached   # same in the background (waits until ready), handy for AI agents
 ```
 
 **Dev** (`docker-compose.yml`): code from `apps/` and `packages/` is mounted into the container and changes hot-reload. Frontend: http://localhost:3000, API: http://localhost:4000. Re-run with `--build` only after a `package.json` change.
@@ -73,6 +74,8 @@ Configuration: copy `apps/backend/.env.example` → `apps/backend/.env` and `app
 - Reset data: `curl -X POST localhost:4000/api/demo/reset` or delete `apps/backend/.data/`.
 
 ## Who works where
+
+Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CONTRIBUTING.md). Rules for AI coding agents: [AGENTS.md](AGENTS.md).
 
 | Task | Where |
 |---|---|

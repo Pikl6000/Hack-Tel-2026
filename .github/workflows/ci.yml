@@ -38,4 +38,23 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build
+
+  docker:
+    name: Docker images + smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # The same production stack the team runs with `npm run docker:prod`.
+      - name: Build and start the production stack
+        run: docker compose -f docker-compose.prod.yml up --build -d --wait
+
+      - name: Smoke test (pages, API proxy, login, permissions)
+        run: scripts/smoke.sh http://localhost:3000
+
+      - name: Container logs
+        if: failure()
+        run: docker compose -f docker-compose.prod.yml logs --no-color
