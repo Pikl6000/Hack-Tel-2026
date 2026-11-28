@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, ChevronRight, Info, Megaphone, Ticket, Users } from "lucide-react";
+import { AlertTriangle, ArrowRight, ChevronRight, Info, Megaphone, Pin, Ticket, Users } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { DemoClock } from "@/components/demo-clock";
 import { LivePill } from "@/components/tf/badges";
@@ -300,7 +300,14 @@ function AnnouncementCard({ a, tz, now, tr }: { a: Announcement; tz: string; now
       </span>
       <div className="tf-ann__body">
         <div className="tf-ann__head">
-          <span>{important ? tr.t("home.important") : tr.t("home.info")}</span>
+          <span className="flex items-center gap-1.5">
+            {important ? tr.t("home.important") : tr.t("home.info")}
+            {a.pinned && (
+              <span className="tf-badge tf-badge--mine tf-badge--pill" title={tr.t("home.pinned")}>
+                <Pin className="size-3" aria-hidden /> {tr.t("home.pinned")}
+              </span>
+            )}
+          </span>
           <time dateTime={a.createdAt} className="tf-num">
             {sameDay ? formatTime(a.createdAt, tz) : formatDate(a.createdAt, tz, tr.locale)}
           </time>

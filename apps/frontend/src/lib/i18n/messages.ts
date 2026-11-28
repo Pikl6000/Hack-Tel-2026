@@ -132,6 +132,7 @@ export const en = {
   "home.full": "Full",
   "home.important": "Important",
   "home.info": "Info",
+  "home.pinned": "Pinned",
 
   // agenda
   "agenda.title": "Agenda",
@@ -549,6 +550,7 @@ export const sk: Record<MessageKey, string> = {
   "home.full": "Plné",
   "home.important": "Dôležité",
   "home.info": "Info",
+  "home.pinned": "Pripnuté",
 
   "agenda.title": "Program",
   "agenda.tracks_one": "{n} track",

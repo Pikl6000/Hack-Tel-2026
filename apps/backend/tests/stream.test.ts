@@ -167,3 +167,31 @@ test("an admin edit of the event config is broadcast too", async () => {
   assert.match(await until((f) => f.startsWith("event: event")), /"type":"event"/);
   await close();
 });
+
+test("editing and deleting an announcement reaches an open stream", async () => {
+  const petra = await authenticatedCookie("petra@techforward.example");
+  const created = await app.request(
+    `${BASE}/events/tech-forward/announcements`,
+    json("POST", { message: "Lunch moved to 13:00", level: "info" }, petra),
+  );
+  assert.equal(created.status, 201);
+  const { announcement } = (await created.json()) as { announcement: { id: string } };
+
+  const { until, close } = await openStream();
+  await until((frame) => frame.startsWith("event: ready"));
+
+  const edited = await app.request(
+    `${BASE}/events/tech-forward/announcements/${announcement.id}`,
+    json("PUT", { message: "Lunch moved to 13:30" }, petra),
+  );
+  assert.equal(edited.status, 200);
+  assert.match(await until((f) => f.startsWith("event: announcement")), /"type":"announcement"/);
+
+  const deleted = await app.request(
+    `${BASE}/events/tech-forward/announcements/${announcement.id}`,
+    { method: "DELETE", headers: { cookie: petra } },
+  );
+  assert.equal(deleted.status, 200);
+  assert.match(await until((f) => f.startsWith("event: announcement")), /"type":"announcement"/);
+  await close();
+});

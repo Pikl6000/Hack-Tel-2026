@@ -51,6 +51,11 @@ export const loadAnnouncements = cache(async (slug: string) =>
   (await api<AnnouncementsResponse>(`/api/events/${encodeURIComponent(slug)}/announcements`)).announcements,
 );
 
+/** Organizer view: drafts and scheduled announcements included. */
+export const loadAllAnnouncements = cache(async (slug: string) =>
+  (await api<AnnouncementsResponse>(`/api/events/${encodeURIComponent(slug)}/announcements/all`)).announcements,
+);
+
 /** Public schedule and live updates for the venue display. */
 export const loadDisplayEvent = cache(async (slug: string) => {
   const details = await loadEventDetails(slug);

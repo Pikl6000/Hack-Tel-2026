@@ -4,9 +4,9 @@ import { redirect } from "next/navigation";
 import { CalendarCog, QrCode, ScanLine, Star } from "lucide-react";
 import { AdminSessionsTable } from "@/components/admin-sessions-table";
 import { AnnouncementForm } from "@/components/announcement-form";
+import { AnnouncementList } from "@/components/announcements/announcement-list";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { cn } from "@/lib/utils";
-import { loadAnnouncements, loadEvent, loadEventFeedback } from "@/lib/event-context";
+import { loadAllAnnouncements, loadEvent, loadEventFeedback } from "@/lib/event-context";
 import { formatTime } from "@hacktel/shared";
 
 export default async function AdminPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -14,7 +14,7 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
   const { event, sessions, rooms, me, now } = await loadEvent(slug);
   if (me?.role !== "organizer" || me.eventId !== event.id) redirect(`/e/${slug}/login?next=/e/${slug}/admin`);
 
-  const [feedback, announcements] = await Promise.all([loadEventFeedback(slug), loadAnnouncements(slug)]);
+  const [feedback, announcements] = await Promise.all([loadEventFeedback(slug), loadAllAnnouncements(slug)]);
   const feedbackCountBySession = new Map(feedback.sessions.map((f) => [f.sessionId, f.count]));
 
   const roomNames = Object.fromEntries(rooms.map((r) => [r.id, r.name]));
@@ -82,26 +82,14 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
           <h2 id="composer-title" className="text-xl leading-[26px] font-bold">
             Send announcement
           </h2>
-          <AnnouncementForm slug={slug} eventName={event.name} />
-          {announcements.length > 0 && (
-            <div className="flex flex-col gap-2 border-t border-tf-line pt-4">
-              <h3 className="tf-overline">Recently sent</h3>
-              <ul className="flex flex-col gap-2">
-                {announcements.slice(0, 3).map((a) => (
-                  <li
-                    key={a.id}
-                    className={cn(
-                      "rounded-[12px] border px-3 py-2.5 text-[13px] leading-[18px]",
-                      a.level === "warning" ? "border-tf-warning-line bg-tf-warning-bg text-tf-warning-text" : "border-tf-line bg-tf-surface-2 text-tf-text-2",
-                    )}
-                  >
-                    <span className="mr-1.5 font-bold tabular-nums">{formatTime(a.createdAt, event.timezone)}</span>
-                    {a.message}
-                  </li>
-                ))}
-              </ul>
+          <AnnouncementForm slug={slug} eventName={event.name} timezone={event.timezone} now={now} />
+          <div className="flex flex-col gap-2 border-t border-tf-line pt-4">
+            <div className="flex items-baseline justify-between gap-2">
+              <h3 className="tf-overline">Announcements</h3>
+              <span className="text-[12px] text-tf-text-3">{announcements.length} total · drafts &amp; scheduled included</span>
             </div>
-          )}
+            <AnnouncementList slug={slug} announcements={announcements} timezone={event.timezone} now={now} />
+          </div>
         </section>
 
         <section className="tf-card flex min-w-0 flex-[999_1_560px] flex-col px-0 pt-6 pb-2" aria-labelledby="fill-title">
