@@ -197,7 +197,7 @@ export function EventForm({ event }: { event?: EventConfig }) {
         if (!pinMissing) toast.success(pinFromAddress ? "Event saved. Map pin placed from the address." : "Event saved");
         router.refresh();
       } else {
-        if (!pinMissing) toast.success(`${saved.name} created. Now add an organizer.`);
+        if (!pinMissing) toast.success(`${saved.name} created. Next: add rooms and sessions.`);
         router.push(`/admin/events/${body.event.slug}`);
         router.refresh();
       }
