@@ -155,3 +155,17 @@ Typical questions: "How do I get there from the airport?", "Is the venue step-fr
 - Render each card type as its own small component; ignore unknown types so new types do not break older clients.
 - Cards are compact and tappable on a phone; the whole card is the link (`href`).
 - `session` and `room` cards can show a live badge from `status`.
+
+## Trying it out
+
+1. Put `AI_BASE_URL` and `AI_API_KEY` into the root `.env` (git-ignored, see `.env.example`).
+2. Start Postgres with pgvector: `docker compose up -d --wait postgres`. A volume created before the materials seed has no materials; remove it once with `docker volume rm hacktel-dev_postgres-data` (then the seed runs again).
+3. Ask from the terminal, without the UI (follow-up questions in one call share the history):
+
+```bash
+npm run ai:ask -w @hacktel/backend -- "What's on now?" "And what's next in Room Alpha?"
+```
+
+The script runs the real `POST /api/chat` in-process as `jana@techforward.example` at the demo time 12 May 2027 10:40 (`ASK_AT`, `ASK_EMAIL` change that) on a throwaway copy of the demo data. On the first run it embeds the slides and sessions (a few seconds).
+
+In the full Docker stack (`npm run docker:dev:detached`) the endpoint is `POST /api/chat` with the session cookie from signing in; the chat widget in the frontend is the next step.
