@@ -43,21 +43,21 @@ function createPinIcon(color: string): L.DivIcon {
     className: "tf-leaflet-pin",
     iconSize: [40, 48],
     iconAnchor: [20, 43],
-    popupAnchor: [0, -38],
+    popupAnchor: [0, -34],
   });
 }
 
 function buildPopupHtml(name: string, address: string, navUrl: string, navLabel: string, color: string): string {
   const accent = safeColor(color);
   return `
-    <div style="font-family:var(--font-sans,system-ui,sans-serif);min-width:170px;line-height:1.4;">
-      <div style="font-weight:700;font-size:14px;color:#191919;">${escapeHtml(name)}</div>
+    <div style="font-family:var(--font-sans,system-ui,sans-serif);min-width:160px;line-height:1.35;">
+      <div style="font-weight:700;font-size:13px;color:#191919;">${escapeHtml(name)}</div>
       ${address ? `<div style="font-size:12px;color:#4d4d4d;margin-top:2px;">${escapeHtml(address)}</div>` : ""}
       <a
         href="${escapeHtml(navUrl)}"
         target="_blank"
         rel="noreferrer"
-        style="display:inline-flex;align-items:center;gap:4px;margin-top:8px;font-weight:700;font-size:13px;color:${accent};text-decoration:none;"
+        style="display:inline-flex;align-items:center;gap:4px;margin-top:6px;font-weight:700;font-size:12px;color:${accent};text-decoration:none;"
       >Open in ${escapeHtml(navLabel)} ↗</a>
     </div>
   `;
@@ -89,23 +89,10 @@ export default function VenueMapCanvas({
     });
     mapRef.current = map;
 
-    let fellBackToOsm = false;
-    const cartoLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-      subdomains: "abcd",
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    });
-
-    cartoLayer.on("tileerror", () => {
-      if (fellBackToOsm) return;
-      fellBackToOsm = true;
-      map.removeLayer(cartoLayer);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map);
-    });
-    cartoLayer.addTo(map);
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(map);
 
     const marker = L.marker([lat, lng], {
       icon: createPinIcon(brandColor),
@@ -115,7 +102,10 @@ export default function VenueMapCanvas({
 
     marker.bindPopup(buildPopupHtml(name, address, primaryNavUrl, primaryNavLabel, brandColor), {
       closeButton: true,
-      maxWidth: 260,
+      maxWidth: 220,
+      autoPan: true,
+      autoPanPaddingTopLeft: L.point(54, 54),
+      autoPanPaddingBottomRight: L.point(16, 16),
     });
     markerRef.current = marker;
 
