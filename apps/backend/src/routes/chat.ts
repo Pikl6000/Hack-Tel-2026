@@ -1,12 +1,11 @@
 import { Hono } from "hono";
-import { APICallError } from "ai";
+import { APICallError, RetryError } from "ai";
 import { ChatInput, type ChatResponse } from "@hacktel/shared";
 import { data } from "../data";
 import { aiEnabled } from "../ai/config";
 import { runChat } from "../ai/chat";
 import { hydrateCards } from "../ai/cards";
 import { openSession, recordExchange } from "../ai/chat-sessions";
-import { loadEventData } from "../ai/tools";
 import { HttpError, getNow, parseJson, requireAttendee } from "../lib/http";
 
 /**
@@ -27,6 +26,8 @@ function rateLimit(attendeeId: string) {
   if (recent.length >= LIMIT) throw new HttpError(429, "Too many questions, please wait a moment");
   recent.push(now);
   hits.set(attendeeId, recent);
+  // Keep the map small: drop attendees without recent questions now and then.
+  if (hits.size > 1000) for (const [k, v] of hits) if (!v.some((t) => now - t < WINDOW_MS)) hits.delete(k);
 }
 
 chat.post("/", async (c) => {
@@ -39,20 +40,23 @@ chat.post("/", async (c) => {
   if (!event) throw new HttpError(404, "Event not found");
 
   const session = await openSession(input.sessionId, { attendeeId: me.id, eventId: event.id });
-  const now = getNow(c).now;
+  const { now, overridden } = getNow(c);
   let answer: Awaited<ReturnType<typeof runChat>>;
   try {
     answer = await runChat(
       { message: input.message, history: [...session.turns], summary: session.summary },
-      { event, attendee: me, now },
+      { event, attendee: me, now, clockOverridden: overridden },
     );
   } catch (err) {
-    console.error("[ai] chat failed:", err instanceof APICallError ? `${err.statusCode} ${err.message}` : err);
+    // Short log only: a RetryError wraps the request, including the user's messages and the tool definitions.
+    const cause = RetryError.isInstance(err) ? err.lastError : err;
+    const detail = APICallError.isInstance(cause) ? `${cause.statusCode ?? ""} ${cause.message}` : cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error";
+    console.error(`[ai] chat failed: ${detail.slice(0, 300)}`);
     throw new HttpError(503, "The assistant could not answer right now, please try again");
   }
 
   // Only a full exchange becomes context; a failed answer leaves the session as it was.
   recordExchange(session, input.message, answer.text);
-  const cards = hydrateCards(answer.cards, event, await loadEventData(event.id), now);
+  const cards = answer.cards.length ? hydrateCards(answer.cards, event, await answer.load(), now) : [];
   return c.json({ sessionId: session.id, text: answer.text, cards } satisfies ChatResponse);
 });

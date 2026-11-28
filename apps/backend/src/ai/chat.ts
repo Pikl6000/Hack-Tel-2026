@@ -1,8 +1,8 @@
 import { generateText, isStepCount, type ModelMessage } from "ai";
-import type { Attendee, ChatCard, ChatTurn, EventConfig } from "@hacktel/shared";
+import type { ChatCard, ChatTurn, EventConfig } from "@hacktel/shared";
 import { chatModel, ragEnabled } from "./config";
 import { ensureIndexed } from "./indexer";
-import { createChatTools } from "./tools";
+import { type ChatContext, type EventData, createChatTools } from "./tools";
 
 /** Tool rounds per question: enough for search → details → cards → answer. */
 const MAX_STEPS = 8;
@@ -44,12 +44,12 @@ function instructions(event: EventConfig, now: Date, summary: string) {
  */
 export async function runChat(
   input: { message: string; history: ChatTurn[]; summary: string },
-  ctx: { event: EventConfig; attendee: Attendee; now: Date },
-): Promise<{ text: string; cards: ChatCard[] }> {
+  ctx: ChatContext,
+): Promise<{ text: string; cards: ChatCard[]; load: () => Promise<EventData> }> {
   // Embeds new or changed slides/sessions before searching (throttled, never throws).
   await ensureIndexed(ctx.event.id);
 
-  const { tools, cards } = createChatTools(ctx);
+  const { tools, cards, load } = createChatTools(ctx);
   const messages: ModelMessage[] = [
     ...input.history.map((t) => ({ role: t.role, content: t.content }) as ModelMessage),
     { role: "user", content: input.message },
@@ -71,5 +71,6 @@ export async function runChat(
   const text =
     result.steps.map((s) => s.text.trim()).reduce((a, b) => (b.length > a.length ? b : a), "") ||
     "Sorry, I couldn't put an answer together. Please try asking differently.";
-  return { text, cards };
+  // `load` reuses the event data the tools already read, for filling the cards.
+  return { text, cards, load };
 }
