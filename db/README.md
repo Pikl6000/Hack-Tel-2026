@@ -5,14 +5,18 @@ Schema design and rules: [docs/DATABASE.md](../docs/DATABASE.md), source schema:
 | Path | What |
 |---|---|
 | `init/01_schema.sql` | Tables, enums, constraints (incl. the room double-booking exclusion) and indexes. Hand-written from `docs/schema.dbml`; keep the two in sync. |
-| `init/02_seed.sql` | TECH FORWARD demo data. **Generated**, do not edit by hand. |
-| `seed/generate-seed-sql.ts` | Generates `02_seed.sql` and the placeholder floor plans from `apps/backend/src/data/seed.ts` (same data as `MockStore`). |
-| `seed/floorplans/*.svg` | Placeholder floor plans (1200 × 800 px) matching the room shapes in the seed, until the real plans arrive. |
+| `init/02_seed.sql` | TECH FORWARD demo data: floors and map on real plans, a photo gallery (incl. 4 flagged photos in the review queue), 2 presentations and ~300 generated feedback ratings. **Generated**, do not edit by hand. |
+| `seed/generate-seed-sql.ts` | Generates `02_seed.sql` from `apps/backend/src/data/seed.ts` (same data as `MockStore`) plus the demo-only data below. |
+| `seed/files/` | Demo files referenced by `storageKey` / `planImageUrl` (copy into the backend file volume when the file store is built). Licences: [`seed/files/ATTRIBUTION.md`](seed/files/ATTRIBUTION.md). |
+| `seed/files/floorplans/ntk-<level>.svg` | Floor plans 1-4 (open-access plans of the National Technical Library, Prague), 1200 × 1200 px; room polygons and POIs in the seed are pixels of these images. |
+| `seed/files/photos/<eventId>/*.jpg` | Gallery: 10 CC0 conference photos (published) and 4 team photos with the "NO PHOTO" sticker (flagged). |
+| `seed/files/photo-markers/<eventId>/*.jpg` | Reference image of the "NO PHOTO" sticker, as the organizer uploads it for the classifier (`photo_markers`). |
+| `seed/files/materials/<eventId>/*.pptx` | Demo presentations referenced by `materials.storageKey`. |
+| `seed/materials-text.json` | Slide text of those presentations, pre-filled into `materials.extractedText` so the AI chat can answer and summarize right away (summaries are generated in the chat, never stored). |
 
 ## Run
 
-`npm run docker:dev` (or `docker:dev:detached`) also starts `postgres` on `localhost:5433`
-(host port 5433, so it does not clash with a locally installed PostgreSQL on 5432; inside the Docker network it is `postgres:5432`)
+`npm run docker:dev` (or `docker:dev:detached`) also starts `postgres` on `localhost:5433` (host port 5433, so it does not clash with a local PostgreSQL)
 (db / user / password: `hacktel` / `hacktel` / `hacktel`, dev only). On the **first** start of an
 empty volume, Postgres runs `init/*.sql` in order: schema, then seed.
 

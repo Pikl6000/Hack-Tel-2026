@@ -22,7 +22,6 @@ CREATE TYPE photo_status        AS ENUM ('pending_check', 'published', 'flagged'
 CREATE TYPE photo_source        AS ENUM ('upload', 'sharepoint', 'google_drive', 'local');
 CREATE TYPE import_status       AS ENUM ('running', 'done', 'failed');
 CREATE TYPE material_kind       AS ENUM ('slides', 'document', 'other');
-CREATE TYPE summary_status      AS ENUM ('none', 'generating', 'draft', 'published', 'failed');
 
 -------------------------------------------------------------------------------
 -- Platform
@@ -138,7 +137,6 @@ CREATE TABLE sessions (
   "slidesUrl"       varchar,
   "recordingUrl"    varchar,
   -- new
-  "summary"         text,
   "bookingRequired" boolean NOT NULL DEFAULT false,
   CHECK ("end" > "start"),
   -- O-06 / R1: a room can never be double-booked. '[)' lets 11:00-end and 11:00-start touch.
@@ -234,6 +232,21 @@ CREATE TABLE photo_imports (
   "finishedAt"     timestamptz
 );
 
+-- Reference images of the "do not photograph" marker (O-22d). The organizer uploads them from
+-- the frontend; the classifier compares every new photo against the event's active markers.
+CREATE TABLE photo_markers (
+  "id"          varchar PRIMARY KEY,
+  "eventId"     varchar NOT NULL REFERENCES events("id") ON DELETE CASCADE,
+  "label"       varchar(100) NOT NULL,   -- e.g. 'NO PHOTO sticker'
+  "storageKey"  varchar NOT NULL,        -- reference image in the file volume
+  "contentType" varchar NOT NULL,
+  "sizeBytes"   int NOT NULL CHECK ("sizeBytes" > 0),
+  "active"      boolean NOT NULL DEFAULT true,
+  "uploadedBy"  varchar NOT NULL,        -- organizer / admin id
+  "createdAt"   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX photo_markers_event_idx ON photo_markers ("eventId") WHERE "active";
+
 CREATE TABLE photos (
   "id"               varchar PRIMARY KEY,
   "eventId"          varchar NOT NULL REFERENCES events("id") ON DELETE CASCADE,
@@ -252,6 +265,7 @@ CREATE TABLE photos (
   "status"           photo_status NOT NULL DEFAULT 'published',
   "markerDetected"   boolean,
   "markerConfidence" numeric(4,3) CHECK ("markerConfidence" BETWEEN 0 AND 1),
+  "markerId"         varchar REFERENCES photo_markers("id") ON DELETE SET NULL, -- marker that matched
   "reviewedBy"       varchar,
   "reviewedAt"       timestamptz,
   UNIQUE ("eventId", "externalId")
@@ -271,9 +285,9 @@ CREATE TABLE materials (
   "sizeBytes"     int NOT NULL CHECK ("sizeBytes" > 0 AND "sizeBytes" <= 52428800), -- 50 MB
   "uploaderId"    varchar NOT NULL,
   "createdAt"     timestamptz NOT NULL DEFAULT now(),
-  "extractedText" text,
-  "summary"       text,
-  "summaryStatus" summary_status NOT NULL DEFAULT 'none'
+  -- cache of the slide text, filled the first time the AI reads the file;
+  -- AI summaries are NOT stored, they are generated in the chat reply on request
+  "extractedText" text
 );
 CREATE INDEX materials_event_session_idx ON materials ("eventId", "sessionId");
 

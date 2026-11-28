@@ -103,8 +103,6 @@ export const SessionSchema = z.object({
   teamsJoinUrl: z.string().optional(),
   slidesUrl: z.string().optional(),
   recordingUrl: z.string().optional(),
-  /** Published AI summary for the archive (P-26a). */
-  summary: z.string().optional(),
   /** Only then a registration takes a seat / can be waitlisted (R2). Missing = false. */
   bookingRequired: z.boolean().optional(),
 });
@@ -174,10 +172,25 @@ export const PhotoSchema = z.object({
   status: z.enum(["pending_check", "published", "flagged", "discarded", "expired"]).optional(),
   markerDetected: z.boolean().optional(),
   markerConfidence: z.number().min(0).max(1).optional(),
+  markerId: z.string().optional(),
   reviewedBy: z.string().optional(),
   reviewedAt: z.string().optional(),
 });
 export type Photo = z.infer<typeof PhotoSchema>;
+
+/* DB design v7: reference image of the "do not photograph" marker, uploaded by the organizer (O-22d). */
+export const PhotoMarkerSchema = z.object({
+  id: z.string(),
+  eventId: z.string(),
+  label: z.string().max(100),
+  storageKey: z.string(),
+  contentType: z.string(),
+  sizeBytes: z.number().int().positive(),
+  active: z.boolean(),
+  uploadedBy: z.string(),
+  createdAt: z.string(),
+});
+export type PhotoMarker = z.infer<typeof PhotoMarkerSchema>;
 
 export const FeedbackSchema = z.object({
   id: z.string(),
@@ -403,9 +416,7 @@ export const MaterialSchema = z.object({
   sizeBytes: z.number().int().positive(),
   uploaderId: z.string(),
   createdAt: z.string(),
-  /** Cache of the text the AI extracted from the PDF / PPTX. */
+  /** Cache of the text the AI extracted from the PDF / PPTX. Summaries are not stored (generated in the chat). */
   extractedText: z.string().optional(),
-  summary: z.string().optional(),
-  summaryStatus: z.enum(["none", "generating", "draft", "published", "failed"]),
 });
 export type Material = z.infer<typeof MaterialSchema>;
