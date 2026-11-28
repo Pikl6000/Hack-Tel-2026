@@ -17,9 +17,7 @@ try {
   process.exit(1);
 }
 
-const { app } = await import("./app");
-import { app } from "./app";
-import { startIndexing } from "./ai/indexer";
+const [{ app }, { startIndexing }] = await Promise.all([import("./app"), import("./ai/indexer")]);
 
 // API_PORT (not PORT) so it never collides with the frontend's PORT in a shared shell.
 // On a hosting platform that injects PORT, set API_PORT=$PORT.

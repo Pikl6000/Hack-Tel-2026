@@ -73,10 +73,15 @@ test("mistyped values are reported with the variable name", () => {
   assert.deepEqual(problems({ DATA_PROVIDER: "postgres" }), ['DATA_PROVIDER: must be "mock" or "graph"']);
   assert.deepEqual(problems({ SMTP_SECURE: "yes" }), ['SMTP_SECURE: must be "true" or "false"']);
   assert.deepEqual(problems({ DEMO_NOW: "tomorrow" }), ["DEMO_NOW: must be an ISO date-time, e.g. 2027-05-12T10:40:00+02:00"]);
+  assert.deepEqual(problems({ DEMO_NOW: "2027" }), ["DEMO_NOW: must be an ISO date-time, e.g. 2027-05-12T10:40:00+02:00"]);
   assert.deepEqual(problems({ ADMIN_EMAILS: "petra" }), ["ADMIN_EMAILS: must be comma-separated e-mail addresses"]);
+  assert.deepEqual(problems({ MAP_TILE_URL: "not-a-url" }), ["MAP_TILE_URL: must be an http(s) URL"]);
   assert.deepEqual(problems({ MAP_TILE_URL: "https://tiles.test/{z}.png" }), [
     "MAP_TILE_URL: must contain the {z}, {x} and {y} placeholders",
   ]);
+  assert.deepEqual(problems({ TEAMS_WORKFLOW_URL: "not-a-url" }), ["TEAMS_WORKFLOW_URL: must be an http(s) URL without credentials"]);
+  assert.deepEqual(problems({ AI_BASE_URL: "ftp://ai.example" }), ["AI_BASE_URL: must be an http(s) URL without credentials"]);
+  assert.deepEqual(problems({ AI_EMBEDDING_DIM: "abc" }), ["AI_EMBEDDING_DIM: must be a whole number between 1 and 65536"]);
   assert.deepEqual(problems({ AUTH_MAIL_EMAIL_LIMIT: "0" }), ["AUTH_MAIL_EMAIL_LIMIT: must be a whole number between 1 and 1000000"]);
 });
 
@@ -96,4 +101,32 @@ test('GEOCODER_URL may be "off" for offline demos', () => {
   assert.equal(parseEnv({ GEOCODER_URL: "off" }).GEOCODER_URL, "off");
   assert.equal(parseEnv({ GEOCODER_URL: "http://127.0.0.1:8080/search" }).GEOCODER_URL, "http://127.0.0.1:8080/search");
   assert.deepEqual(problems({ GEOCODER_URL: "nominatim" }), ["GEOCODER_URL: must be an http(s) URL or \"off\""]);
+});
+
+test("runtime helpers also treat empty-string env variables as unset defaults", async () => {
+  const { authMailLimits, signInBaseUrl } = await import("../src/lib/auth-config");
+  const snapshot = {
+    AUTH_MAIL_EMAIL_LIMIT: process.env.AUTH_MAIL_EMAIL_LIMIT,
+    AUTH_MAIL_GLOBAL_LIMIT: process.env.AUTH_MAIL_GLOBAL_LIMIT,
+    FRONTEND_URL: process.env.FRONTEND_URL,
+    NODE_ENV: process.env.NODE_ENV,
+  };
+  try {
+    process.env.AUTH_MAIL_EMAIL_LIMIT = "";
+    process.env.AUTH_MAIL_GLOBAL_LIMIT = "   ";
+    process.env.FRONTEND_URL = "";
+    process.env.NODE_ENV = "development";
+
+    assert.deepEqual(authMailLimits(), { perEmail: 20, total: 300, windowMs: 15 * 60_000 });
+    assert.equal(signInBaseUrl().origin, "http://localhost:3000");
+
+    // Explicitly invalid "0" still fails closed at request time.
+    process.env.AUTH_MAIL_EMAIL_LIMIT = "0";
+    assert.throws(() => authMailLimits());
+  } finally {
+    for (const [k, v] of Object.entries(snapshot)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
 });

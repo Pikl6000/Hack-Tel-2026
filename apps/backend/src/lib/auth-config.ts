@@ -6,7 +6,8 @@ export const AUTH_SESSION_SECONDS = 14 * 86400;
 export const AUTH_MAIL_WINDOW_MS = 15 * 60_000;
 
 function limit(name: string, fallback: number) {
-  const value = Number(process.env[name] ?? fallback);
+  const raw = process.env[name]?.trim();
+  const value = raw ? Number(raw) : fallback;
   if (!Number.isSafeInteger(value) || value < 1 || value > 1_000_000) {
     throw new HttpError(503, "E-mail sign-in limits are not configured correctly.");
   }
@@ -22,7 +23,7 @@ export function authMailLimits() {
 }
 
 export function signInBaseUrl() {
-  const configured = process.env.FRONTEND_URL;
+  const configured = process.env.FRONTEND_URL?.trim() || undefined;
   if (!configured && process.env.NODE_ENV === "production") {
     throw new HttpError(503, "E-mail sign-in is not configured. Contact the organizer.");
   }

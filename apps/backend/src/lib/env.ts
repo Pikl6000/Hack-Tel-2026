@@ -54,6 +54,16 @@ const httpUrl = (hint: string) =>
       }
     }, { error: hint });
 
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+const optionalInteger = (min: number, max: number) => {
+  const range = `must be a whole number between ${min} and ${max}`;
+  return z.preprocess(
+    blankToUndefined,
+    z.coerce.number({ error: range }).int({ error: range }).min(min, { error: range }).max(max, { error: range }).optional(),
+  );
+};
+
 const GRAPH_VARS = ["AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "SP_SITE_ID"] as const;
 
 const schema = z
@@ -75,11 +85,15 @@ const schema = z
       ),
     DATA_PROVIDER: z.preprocess(blankToUndefined, z.enum(["mock", "graph"], { error: 'must be "mock" or "graph"' }).default("mock")),
     DATA_DIR: text(),
+    SEED_FILES_DIR: text(),
     DEMO_NOW: z.preprocess(
       blankToUndefined,
       z
         .string()
-        .refine((value) => Number.isFinite(Date.parse(value)), { error: "must be an ISO date-time, e.g. 2027-05-12T10:40:00+02:00" })
+        .refine(
+          (value) => ISO_DATE_TIME.test(value.trim()) && Number.isFinite(Date.parse(value.trim())),
+          { error: "must be an ISO date-time, e.g. 2027-05-12T10:40:00+02:00" },
+        )
         .optional(),
     ),
     // Same shape bootstrapAdmins() accepts, so a typo fails at startup instead of silently adding nobody.
@@ -121,9 +135,14 @@ const schema = z
       blankToUndefined,
       z
         .string()
-        .refine((value) => httpUrl("must be an http(s) URL").safeParse(value).success, { error: "must be an http(s) URL" })
-        .refine((value) => ["{z}", "{x}", "{y}"].every((placeholder) => value.includes(placeholder)), {
-          error: "must contain the {z}, {x} and {y} placeholders",
+        .superRefine((value, ctx) => {
+          if (!httpUrl("must be an http(s) URL").safeParse(value).success) {
+            ctx.addIssue({ code: "custom", message: "must be an http(s) URL" });
+            return;
+          }
+          if (!["{z}", "{x}", "{y}"].every((placeholder) => value.includes(placeholder))) {
+            ctx.addIssue({ code: "custom", message: "must contain the {z}, {x} and {y} placeholders" });
+          }
         })
         .optional(),
     ),
@@ -133,7 +152,16 @@ const schema = z
     AZURE_CLIENT_ID: text(),
     AZURE_CLIENT_SECRET: text(),
     SP_SITE_ID: text(),
-    TEAMS_WORKFLOW_URL: text(),
+    TEAMS_WORKFLOW_URL: z.preprocess(blankToUndefined, httpUrl("must be an http(s) URL without credentials").optional()),
+
+    // AI assistant (#23) — optional; without them the assistant disables slide search / chat gracefully.
+    AI_BASE_URL: z.preprocess(blankToUndefined, httpUrl("must be an http(s) URL without credentials").optional()),
+    AI_API_KEY: text(),
+    AI_CHAT_MODEL: text(),
+    AI_EMBEDDING_MODEL: text(),
+    AI_EMBEDDING_DIM: optionalInteger(1, 65536),
+    DATABASE_URL: text(),
+    SLIDES_DIR: text(),
   })
   // Fields are only reported when the base object parses, so a broken API_PORT hides the Azure list
   // for one run. That is fine: the process still refuses to start, and the next run shows the rest.
