@@ -11,7 +11,11 @@
     "dev:frontend": "npm run dev -w @hacktel/frontend",
     "build": "npm run build -w @hacktel/backend && npm run build -w @hacktel/frontend",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present"
+    "lint": "npm run lint --workspaces --if-present",
+    "docker:dev": "docker compose up --build",
+    "docker:prod": "docker compose -f docker-compose.prod.yml up --build -d",
+    "docker:down": "docker compose down && docker compose -f docker-compose.prod.yml down",
+    "docker:reset-data": "docker compose down -v && docker compose -f docker-compose.prod.yml down -v"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

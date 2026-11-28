@@ -1,0 +1,37 @@
+# Production-like: optimized images, no source mounts.
+#   docker compose -f docker-compose.prod.yml up --build -d   → http://localhost:3000
+name: hacktel
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    image: hacktel-backend
+    environment:
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      DATA_PROVIDER: ${DATA_PROVIDER:-mock}
+      # DEMO_NOW: 2027-05-12T10:40:00+02:00
+    volumes:
+      - backend-data:/data
+    # Not published: the frontend proxies /api/*. Uncomment to call the API directly.
+    # ports:
+    #   - "4000:4000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+    image: hacktel-frontend
+    environment:
+      BACKEND_URL: http://backend:4000
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  backend-data:
