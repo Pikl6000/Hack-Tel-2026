@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { toast } from "sonner";
 import { WifiOff } from "lucide-react";
 
 const canSave = (path: string) => /^\/e\/[^/]+\/(agenda|my|info)\/?$/.test(path);
@@ -9,7 +10,7 @@ const canSave = (path: string) => /^\/e\/[^/]+\/(agenda|my|info)\/?$/.test(path)
 export function OfflineSupport() {
   const path = usePathname();
   const [offline, setOffline] = useState(false);
-  const [savedPath, setSavedPath] = useState<string | null>(null);
+  const announcedPath = useRef<string | null>(null);
 
   useEffect(() => {
     const update = () => setOffline(!navigator.onLine);
@@ -32,9 +33,12 @@ export function OfflineSupport() {
       }
     };
     const message = (event: MessageEvent) => {
-      if (event.data?.type === "PAGE_SAVED") setSavedPath(event.data.path);
+      if (event.data?.type === "PAGE_SAVED" && event.data.path === path && announcedPath.current !== path) {
+        announcedPath.current = path;
+        toast.success("Saved for offline reading on this device.", { id: "offline-saved", duration: 3000 });
+      }
       if (event.data?.type === "PAGES_CLEARED") {
-        setSavedPath(null);
+        announcedPath.current = null;
         save();
       }
     };
@@ -69,14 +73,12 @@ export function OfflineSupport() {
     return () => document.removeEventListener("click", navigate, true);
   }, []);
 
-  if (!offline && (!canSave(path) || savedPath !== path)) return null;
+  if (!offline) return null;
   return (
     <div role="status" className="border-b border-tf-warning-line bg-tf-warning-bg text-tf-warning-text">
       <p className="tf-container flex items-start gap-2 py-2.5 text-sm">
-        {offline && <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden />}
-        <span>{offline
-          ? "You’re offline. Saved pages are read-only; bookings and live updates need a connection."
-          : "Saved for offline reading on this device. Visit Agenda, My day and Practical info online to save each page."}</span>
+        <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span>You’re offline. Saved pages are read-only; bookings and live updates need a connection.</span>
       </p>
     </div>
   );

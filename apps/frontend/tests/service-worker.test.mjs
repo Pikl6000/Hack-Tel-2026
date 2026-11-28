@@ -38,6 +38,7 @@ function runtime() {
   vm.runInNewContext(source, { self, caches: cacheApi, fetch: (...args) => network(...args), URL, Response, Date });
   return {
     messages,
+    async evictAssets() { await cacheApi.delete("bta-offline-assets-v2"); },
     setNetwork(handler) { network = handler; },
     async save(path = page) {
       const pending = [];
@@ -56,7 +57,7 @@ function runtime() {
       await Promise.all(pending);
       return result;
     },
-    async saved() { return (await cacheApi.open("bta-offline-pages-v1")).match(page); },
+    async saved(path = page) { return (await cacheApi.open("bta-offline-pages-v2")).match(path); },
     async install() { const pending = []; handlers.install({ waitUntil: (p) => pending.push(p) }); await Promise.all(pending); },
   };
 }
@@ -136,4 +137,75 @@ test("offline app launch reopens a saved agenda", async () => {
   const response = await app.request(`${origin}/`);
   assert.equal(response.status, 302);
   assert.equal(response.headers.get("Location"), `${origin}/e/any-event/agenda`);
+});
+
+test("votes and feedback keep the saved ticket, agenda and practical info without refetching", async () => {
+  const app = runtime();
+  const paths = [page, `${origin}/e/any-event/agenda`, `${origin}/e/any-event/info`];
+  for (const path of paths) await app.save(path);
+  const fetched = [];
+  app.setNetwork(async (request) => {
+    fetched.push(request.url);
+    return new Response('{"ok":true}');
+  });
+  await app.request(`${origin}/api/sessions/s1/questions/q1/vote`, { method: "POST" });
+  await app.request(`${origin}/api/sessions/s1/feedback`, { method: "POST" });
+  assert.equal(fetched.length, 2);
+  for (const path of paths) assert.match(await (await app.saved(path)).text(), /Jana’s ticket/);
+});
+
+test("booking changes refresh every saved page while preserving the last copies on network failure", async () => {
+  const app = runtime();
+  const paths = [page, `${origin}/e/any-event/agenda`, `${origin}/e/any-event/info`];
+  for (const path of paths) await app.save(path);
+  app.setNetwork(async (request) => {
+    if (request.url?.includes("/api/")) return new Response('{"ok":true}');
+    return new Response(html.replace("Jana’s ticket", "Updated booking"), { headers: { "Content-Type": "text/html" } });
+  });
+  await app.request(`${origin}/api/me/registrations`, { method: "POST" });
+  for (const path of paths) assert.match(await (await app.saved(path)).text(), /Updated booking/);
+  app.setNetwork(async (request) => {
+    if (request.url?.includes("/api/")) return new Response('{"ok":true}');
+    throw new Error("network lost after booking");
+  });
+  await app.request(`${origin}/api/me/registrations`, { method: "DELETE" });
+  for (const path of paths) assert.match(await (await app.saved(path)).text(), /Updated booking/);
+});
+
+test("logout during a background booking refresh cannot restore the previous ticket", async () => {
+  const app = runtime();
+  await app.save();
+  let finish;
+  let refreshStarted;
+  const refreshing = new Promise((resolve) => { refreshStarted = resolve; });
+  app.setNetwork((request) => {
+    if (request.url?.includes("/api/")) return Promise.resolve(new Response('{"ok":true}'));
+    refreshStarted();
+    return new Promise((resolve) => { finish = resolve; });
+  });
+  const booking = app.request(`${origin}/api/me/registrations`, { method: "POST" });
+  await refreshing;
+  await app.request(`${origin}/api/auth/logout`, { method: "POST" });
+  finish(new Response(html, { headers: { "Content-Type": "text/html" } }));
+  await booking;
+  assert.equal(await app.saved(), undefined);
+});
+
+test("trailing slashes use the same snapshot key and offline launch target", async () => {
+  const app = runtime();
+  await app.save(`${page}/`);
+  await app.save(`${origin}/e/any-event/agenda/`);
+  app.setNetwork(async () => { throw new Error("offline"); });
+  assert.match(await (await app.request(`${page}/`)).text(), /Jana’s ticket/);
+  assert.equal((await app.request(`${origin}/`)).headers.get("Location"), `${origin}/e/any-event/agenda`);
+});
+
+test("a missing offline shell still returns a valid response after asset cache eviction", async () => {
+  const app = runtime();
+  await app.install();
+  await app.evictAssets();
+  app.setNetwork(async () => { throw new Error("offline"); });
+  const response = await app.request();
+  assert.equal(response.status, 503);
+  assert.match(await response.text(), /Reconnect/);
 });

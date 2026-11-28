@@ -1,15 +1,24 @@
 /* Offline copies are deliberately script-free: personal tickets and schedules
  * stay readable without replaying bookings or serving stale Next.js RSC trees. */
 const PREFIX = "bta-offline-";
-const VERSION = "v1";
+const VERSION = "v2";
 const PAGES = `${PREFIX}pages-${VERSION}`;
 const ASSETS = `${PREFIX}assets-${VERSION}`;
 const PAGE_LIMIT = 20;
 let generation = 0;
 let mutations = 0;
+let refreshPending = false;
 let writes = Promise.resolve();
 
 const isPage = (url) => url.origin === self.location.origin && !url.search && /^\/e\/[^/]+\/(agenda|my|info)\/?$/.test(url.pathname);
+const pageKey = (input) => {
+  const url = new URL(input, self.location.origin);
+  url.pathname = url.pathname.replace(/\/+$/, "") || "/";
+  return url.href;
+};
+// Votes, questions, feedback and photos do not change any saved page content.
+const unrelatedWrite = (path) => /^\/api\/sessions\/[^/]+\/(questions|feedback)(\/|$)/.test(path)
+  || /^\/api\/(events\/[^/]+\/photos|photos)(\/|$)/.test(path);
 const isAsset = (url) => url.origin === self.location.origin && /^\/_next\/static\/.*\.(css|woff2?)$/.test(url.pathname);
 
 // Serialize writes and invalidations; a response started before an account
@@ -31,6 +40,7 @@ async function notify(message) {
 }
 
 async function savePage(url, response, started) {
+  url = pageKey(url);
   if (!response.ok || response.redirected || !response.headers.get("content-type")?.includes("text/html")) return false;
   const html = await response.text();
   // Fetch the CSS and preloaded fonts even on the first visit, before the worker
@@ -62,10 +72,21 @@ async function savePage(url, response, started) {
   });
 }
 
+async function refreshSavedPages(started) {
+  const pages = await caches.open(PAGES);
+  const keys = await pages.keys();
+  await Promise.all(keys.map(async (key) => {
+    try {
+      const response = await fetch(key.url, { credentials: "same-origin", cache: "no-store", headers: { Accept: "text/html" } });
+      await savePage(key.url, response, started);
+    } catch { /* Keep the last good ticket/info copy if refreshing fails. */ }
+  }));
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const assets = await caches.open(ASSETS);
-    await assets.addAll(["/offline.html", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png", "/icons/apple-touch-icon.png"]);
+    await assets.addAll(["/offline.html", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"]);
     await self.skipWaiting();
   })());
 });
@@ -79,7 +100,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data?.type !== "SAVE_PAGE") return;
-  const url = new URL(event.data.path, self.location.origin);
+  const url = new URL(pageKey(event.data.path));
   if (!isPage(url)) return;
   const started = generation;
   event.waitUntil((async () => {
@@ -99,21 +120,26 @@ self.addEventListener("fetch", (event) => {
     if (!url.pathname.startsWith("/api/")) return;
     event.respondWith((async () => {
       const authChange = /^\/api\/auth\/(login|logout)\/?$/.test(url.pathname);
-      let invalidated = authChange;
       mutations += 1;
       if (authChange) await clearPages();
       try {
         // Never cache or queue writes, including login and logout.
         const response = await fetch(request);
-        if (response.ok && !authChange) {
-          invalidated = true;
-          await clearPages();
+        if (response.ok && !authChange && !unrelatedWrite(url.pathname)) {
+          // Reject old in-flight saves without deleting the last usable copy.
+          generation += 1;
+          refreshPending = true;
         }
         return response;
       } finally {
         if (authChange) await clearPages();
         mutations -= 1;
-        if (invalidated) await notify({ type: "PAGES_CLEARED" });
+        if (authChange) await notify({ type: "PAGES_CLEARED" });
+        if (!mutations && refreshPending) {
+          refreshPending = false;
+          // Do not delay the API response while refreshing previously saved pages.
+          event.waitUntil(refreshSavedPages(generation).catch(() => {}));
+        }
       }
     })());
     return;
@@ -155,8 +181,9 @@ self.addEventListener("fetch", (event) => {
         const last = agenda || keys.at(-1);
         if (last) return Response.redirect(last.url);
       }
-      const cached = isPage(url) && await pages.match(url.href);
-      return cached || (await (await caches.open(ASSETS)).match("/offline.html"));
+      const cached = isPage(url) && await pages.match(pageKey(url.href));
+      return cached || (await (await caches.open(ASSETS)).match("/offline.html"))
+        || new Response("You’re offline. Reconnect to open this page.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
   })());
 });
