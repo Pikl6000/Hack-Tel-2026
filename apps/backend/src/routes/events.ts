@@ -8,6 +8,7 @@ import {
 } from "@hacktel/shared";
 import { data } from "../data";
 import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../lib/http";
+import { publish } from "../lib/live";
 import { WEBP, toWebpPhoto } from "../lib/images";
 import type { Photo, PhotoDto } from "@hacktel/shared";
 
@@ -23,6 +24,16 @@ function assertPublishAt(status: string, publishAt: string | undefined) {
   }
   if (status === "scheduled" && !publishAt) {
     throw new HttpError(422, "Scheduled announcements need publishAt");
+  }
+}
+
+/** Wake open SSE streams when a scheduled announcement's real-time publishAt arrives. */
+function scheduleAnnouncementPublish(eventId: string, status: string | undefined, publishAt: string | undefined) {
+  if (status !== "scheduled" || !publishAt) return;
+  const delay = Date.parse(publishAt) - Date.now();
+  // Guard against past dates and Node's 32-bit timer cap (~24.8 days).
+  if (delay > 0 && delay <= 86_400_000) {
+    setTimeout(() => publish(eventId, "announcement"), delay).unref?.();
   }
 }
 
@@ -84,6 +95,8 @@ events.post("/:slug/announcements", async (c) => {
   // Stamp with the (demo) clock so a post at 10:40 on the event day is the newest one and shows as the banner.
   const createdAt = getNow(c).now.toISOString();
   const announcement = await data.createAnnouncement({ eventId: event.id, author: me.name, ...body, createdAt });
+  publish(event.id, "announcement");
+  scheduleAnnouncementPublish(event.id, announcement.status, announcement.publishAt);
   // Phase 3: also post to the Teams channel via a Workflows webhook (TEAMS_WORKFLOW_URL).
   return c.json({ announcement }, 201);
 });
@@ -98,6 +111,8 @@ events.put("/:slug/announcements/:id", async (c) => {
   assertPublishAt(body.status ?? existing.status, body.publishAt ?? existing.publishAt);
   const announcement = await data.updateAnnouncement(existing.id, event.id, body);
   if (!announcement) throw new HttpError(404, "Announcement not found");
+  publish(event.id, "announcement");
+  scheduleAnnouncementPublish(event.id, announcement.status, announcement.publishAt);
   return c.json({ announcement });
 });
 
@@ -106,6 +121,7 @@ events.delete("/:slug/announcements/:id", async (c) => {
   const event = await eventOr404(c.req.param("slug"));
   if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
   if (!(await data.deleteAnnouncement(c.req.param("id"), event.id))) throw new HttpError(404, "Announcement not found");
+  publish(event.id, "announcement");
   return c.json({ ok: true });
 });
 
@@ -144,6 +160,7 @@ events.post("/:slug/photos", async (c) => {
     ...meta.data,
     createdAt: getNow(c).now.toISOString(),
   });
+  publish(event.id, "photos");
   return c.json({ photo: photoDto(photo) }, 201);
 });
 

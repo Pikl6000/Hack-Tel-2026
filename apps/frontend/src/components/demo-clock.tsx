@@ -7,6 +7,19 @@ import { useT } from "@/components/i18n";
 import { Clock, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+export const DEMO_CLOCK_CHANNEL = "ba_demo_clock";
+
+function broadcastClockChange() {
+  if (typeof BroadcastChannel === "undefined") return;
+  try {
+    const channel = new BroadcastChannel(DEMO_CLOCK_CHANNEL);
+    channel.postMessage("clock");
+    channel.close();
+  } catch {
+    /* ignore in restricted contexts */
+  }
+}
+
 /** Presenter tool: jump the app clock to moments of the event day. */
 export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratislava", canReset = false, onChange }: {
   day: string;
@@ -36,6 +49,7 @@ export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratisl
         signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) throw new Error(t("demo.clockFailed"));
+      broadcastClockChange();
       if (onChange) onChange();
       else router.refresh();
     } catch {
@@ -55,6 +69,7 @@ export function DemoClock({ day, current, overridden, timeZone = "Europe/Bratisl
       });
       if (!response.ok) throw new Error(t("demo.resetFailed"));
       toast.success(t("demo.resetDone"));
+      broadcastClockChange();
       if (onChange) onChange();
       else router.refresh();
     } catch {

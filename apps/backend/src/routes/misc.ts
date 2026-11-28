@@ -4,6 +4,7 @@ import { z } from "zod";
 import { bootstrapAdmins, data } from "../data";
 import { CLOCK_COOKIE, HttpError, getNow, parseJson, publicBaseUrl, requireOrganizer } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
+import { publish, publishAll } from "../lib/live";
 import type { MockStore } from "../data/mock-store";
 
 /**
@@ -26,6 +27,7 @@ photos.get("/:id", async (c) => {
 photos.delete("/:id", async (c) => {
   const me = await requireOrganizer(c);
   if (!(await data.deletePhoto(c.req.param("id"), me.eventId))) throw new HttpError(404, "Photo not found");
+  publish(me.eventId, "photos");
   return c.json({ ok: true });
 });
 
@@ -69,6 +71,7 @@ demo.post("/clock", async (c) => {
   const { at } = await parseJson(c, z.object({ at: z.string().datetime({ offset: true }).nullable() }));
   if (at) setCookie(c, CLOCK_COOKIE, at, { path: "/", sameSite: "Lax" });
   else deleteCookie(c, CLOCK_COOKIE, { path: "/" });
+  // Demo clock is a per-browser cookie; same-browser tabs sync over BroadcastChannel instead of global SSE.
   return c.json({ at });
 });
 
@@ -80,5 +83,6 @@ demo.post("/reset", async (c) => {
   deleteCookie(c, CLOCK_COOKIE, { path: "/" });
   // The seed only has the demo admin: bring back the ones from ADMIN_EMAILS too.
   await bootstrapAdmins();
+  publishAll("reset");
   return c.json({ ok: true });
 });

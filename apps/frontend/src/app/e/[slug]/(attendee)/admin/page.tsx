@@ -33,7 +33,7 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
 
   return (
     <div className="tf-container flex flex-col gap-6 py-6 min-[900px]:py-8">
-      <AutoRefresh seconds={15} />
+      <AutoRefresh seconds={60} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
           <span className="text-xs font-extrabold tracking-[0.08em] text-tf-accent-text uppercase">Organizer</span>
