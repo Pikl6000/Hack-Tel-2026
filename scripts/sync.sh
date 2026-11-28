@@ -8,6 +8,8 @@
 #   - dependency / Docker / .env.example changes that need a reinstall or rebuild
 #   - other open PRs that change the same files as your branch (talk to that person before you continue)
 set -uo pipefail
+# English git output ("[gone]") and the same sort order for sort/comm on every OS.
+export LC_ALL=C
 cd "$(git rev-parse --show-toplevel)" || exit 0
 
 apply=false
@@ -19,7 +21,7 @@ if ! git fetch --quiet --prune origin 2>/dev/null; then
   exit 0
 fi
 
-branch="$(git rev-parse --abbrev-ref HEAD)"
+branch="$(git rev-parse --abbrev-ref HEAD)"   # "HEAD" when detached
 base="$(git merge-base HEAD origin/main)"
 behind="$(git rev-list --count HEAD..origin/main)"
 # Files you changed on this branch, committed or not.
@@ -40,19 +42,21 @@ fi
 
 needs_ci=false
 if [[ "$behind" != 0 ]]; then
-  grep -qE '(^|/)package-lock\.json$|(^|/)package\.json$' <<<"$incoming" && needs_ci=true \
+  # Every dependency change also changes the lockfile; a scripts-only package.json edit needs no reinstall.
+  grep -qE '(^|/)package-lock\.json$' <<<"$incoming" && needs_ci=true \
     && echo "  Dependencies changed: npm ci, then rebuild Docker (npm run docker:dev:detached)."
   grep -qE 'Dockerfile|docker-compose' <<<"$incoming" && echo "  Docker setup changed: rebuild (npm run docker:dev:detached)."
   grep -qE '\.env\.example$' <<<"$incoming" && echo "  .env.example changed: compare it with your local .env files."
 fi
 
 # Other open PRs touching the same files: the earliest warning that two people are on the same thing.
-if [[ -n "$GH" && "$branch" != "main" && -n "$mine" ]]; then
+if [[ -n "$GH" && "$branch" != "main" && "$branch" != "HEAD" && -n "$mine" ]]; then
   others="$("$GH" pr list --state open --limit 50 --json number,title,author,headRefName,files \
-    --jq ".[] | select(.headRefName != \"$branch\") | \"\(.number)\t\(.author.login)\t\(.title)\t\([.files[].path] | join(\" \"))\"" 2>/dev/null || true)"
+    --jq ".[] | select(.headRefName != \"$branch\") | \"\(.number)\t\(.author.login)\t\(.title)\t\([.files[].path] | join(\"\\u001f\"))\"" 2>/dev/null || true)"
   while IFS=$'\t' read -r num author title files; do
     [[ -z "${num:-}" ]] && continue
-    shared="$(comm -12 <(tr ' ' '\n' <<<"$files" | sort -u) <(echo "$mine"))"
+    # Paths are joined with the unit separator (0x1f): some file names contain spaces.
+    shared="$(comm -12 <(tr '\037' '\n' <<<"$files" | sort -u) <(echo "$mine"))"
     if [[ -n "$shared" ]]; then
       echo "sync: PR #$num ($author, \"$title\") also changes:"
       echo "$shared" | sed 's/^/    /'
@@ -63,14 +67,29 @@ fi
 
 # Local branches whose remote was deleted (usually: PR squash-merged).
 gone="$(git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads | awk '$2=="[gone]"{print $1}')"
+current_gone=false
+grep -qxF -- "$branch" <<<"$gone" && current_gone=true
+if $current_gone; then
+  echo "sync: the remote of your current branch $branch is gone (its PR was probably merged)."
+  echo "  Don't keep working here: git switch main && npm run sync"
+fi
 
 if ! $apply; then
-  [[ "$behind" != 0 ]] && echo "  Update with: npm run sync"
+  [[ "$behind" != 0 ]] && ! $current_gone && echo "  Update with: npm run sync"
   [[ -n "$gone" ]] && echo "sync: local branches whose remote is gone: $(echo $gone). npm run sync deletes the merged ones."
   exit 0
 fi
 
 # --- apply ---
+if [[ "$branch" == "HEAD" ]]; then
+  echo "sync: detached HEAD, nothing merged. Switch to a branch first (git switch <branch>)."
+  exit 1
+fi
+if $current_gone; then
+  # Merging main here would bring in this branch's own squash commit and cause conflicts with itself.
+  echo "sync: nothing merged into $branch. Switch to main first."
+  exit 1
+fi
 if [[ "$behind" != 0 ]]; then
   if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
     echo "sync: you have uncommitted changes. Commit (or git stash) first, then run npm run sync again."
@@ -88,7 +107,7 @@ if [[ "$behind" != 0 ]]; then
   fi
   if $needs_ci; then
     echo "sync: dependencies changed, running npm ci…"
-    npm ci --no-audit --no-fund --loglevel=error
+    npm ci --no-audit --no-fund --loglevel=error || { echo "sync: npm ci failed, see the output above."; exit 1; }
   fi
 fi
 
