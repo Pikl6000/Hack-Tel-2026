@@ -31,6 +31,7 @@ export type DbState = {
   photos: import("@hacktel/shared").Photo[];
   feedback: import("@hacktel/shared").Feedback[];
   admins: Admin[];
+  notifications: import("@hacktel/shared").AttendeeNotification[];
 };
 
 const EVENT_ID = "ev-techforward-2027";
@@ -293,5 +294,6 @@ export function createSeed(): DbState {
     admins: [
       { id: "adm-1", email: "admin@techforward.example", name: "Platform Admin", token: token(), createdAt: "2027-01-01T00:00:00.000Z" },
     ],
+    notifications: [],
   };
 }

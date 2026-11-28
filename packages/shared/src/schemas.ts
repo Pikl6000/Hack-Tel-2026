@@ -312,14 +312,6 @@ export const RoleInput = z.object({ role: AttendeeRoleSchema });
 
 /* ---------- Program editor (event organizer or platform admin) ---------- */
 
-const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .optional()
-    .transform((v) => v || undefined);
-
 export const RoomInput = z.object({
   name: z.string().trim().min(1).max(80),
   capacity: z.number().int().positive().max(100000),
@@ -366,3 +358,20 @@ export const SessionInput = z
     recordingUrl: optionalImageUrl,
   })
   .refine(endAfterStart, { message: "End must be after start", path: ["end"] });
+
+/* ---------- Personal notifications ---------- */
+
+export const NotificationTypeSchema = z.enum(["waitlist_promoted"]);
+export type NotificationType = z.infer<typeof NotificationTypeSchema>;
+
+/** A message for one attendee, e.g. "a seat opened up" after a waitlist promotion. */
+export const AttendeeNotificationSchema = z.object({
+  id: z.string(),
+  attendeeId: z.string(),
+  type: NotificationTypeSchema,
+  sessionId: z.string(),
+  createdAt: z.string(),
+  /** Set when the attendee closes it; a dismissed notification is never shown again. */
+  dismissedAt: z.string().optional(),
+});
+export type AttendeeNotification = z.infer<typeof AttendeeNotificationSchema>;

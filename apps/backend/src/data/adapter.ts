@@ -17,6 +17,7 @@ import type {
 
 import type { SessionStats, SessionWithStats } from "@hacktel/shared";
 export type { SessionStats, SessionWithStats };
+import type { NotificationDto } from "@hacktel/shared";
 
 export type RegisterResult =
   | { ok: true; registration: Registration; conflicts: Session[] }
@@ -103,4 +104,10 @@ export interface DataAdapter {
   updateSession(sessionId: string, input: Omit<Session, "id" | "eventId">): Promise<SessionWithStats | null>;
   /** Also removes the session's registrations, questions and feedback; its photos stay in the event gallery. */
   deleteSession(sessionId: string): Promise<boolean>;
+
+  // Personal notifications (e.g. "a seat opened up" after a waitlist promotion)
+  /** Not yet dismissed and still true (the seat is still theirs), newest first. */
+  listNotifications(attendeeId: string): Promise<NotificationDto[]>;
+  /** Returns false when the notification does not exist or belongs to someone else. */
+  dismissNotification(attendeeId: string, notificationId: string): Promise<boolean>;
 }
