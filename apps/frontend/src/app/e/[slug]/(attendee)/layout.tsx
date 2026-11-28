@@ -4,6 +4,7 @@ import { EventBrandStyle } from "@/components/tf/event-brand";
 import { TopBar } from "@/components/tf/top-bar";
 import { TzProvider } from "@/components/tz";
 import { loadAnnouncements, loadEvent } from "@/lib/event-context";
+import { getT } from "@/lib/i18n/server";
 
 /**
  * Event shell: TF top bar, optional important-announcement strip, page content
@@ -13,6 +14,7 @@ export default async function EventLayout({ children, params }: { children: Reac
   const { slug } = await params;
   const { event, me } = await loadEvent(slug);
   const [latest] = await loadAnnouncements(slug);
+  const { t } = await getT();
   const base = `/e/${slug}`;
 
   return (
@@ -25,7 +27,7 @@ export default async function EventLayout({ children, params }: { children: Reac
             <div className="tf-container flex items-start gap-2 py-2.5 text-sm">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-tf-warning-icon" aria-hidden />
               <p>
-                <span className="tf-overline mr-2 !text-tf-warning-icon">Important</span>
+                <span className="tf-overline mr-2 !text-tf-warning-icon">{t("home.important")}</span>
                 {latest.message}
               </p>
             </div>
