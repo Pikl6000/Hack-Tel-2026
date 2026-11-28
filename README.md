@@ -16,7 +16,7 @@ docs/
 
 ```
 Browser ──► frontend :3000 ──/api/* proxy──► backend :4000 ──► DataAdapter
-            (server components fetch           ├─ MockStore  (now: JSON + photos in apps/backend/.data)
+            (server components fetch           ├─ MockStore  (now: JSON + photo files in apps/backend/.data)
              the backend directly)             └─ GraphStore (later: SharePoint + Teams via Microsoft Graph)
 ```
 

@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import type { DataAdapter, NewPhoto, RegisterResult, SessionWithStats, StoredMagicLink, StoredAuthSession, AuthMailLimits } from "./adapter";
+import type { DataAdapter, NewPhoto, PhotoVariant, RegisterResult, SessionWithStats, StoredMagicLink, StoredAuthSession, AuthMailLimits } from "./adapter";
 import { createSeed, type DbState, type StoredQuestion } from "./seed";
-import { getSeedPhotoBuffer } from "./seed-photos";
+import { readSeedFile } from "./seed-photos";
+import { WEBP, toWebpThumb } from "../lib/images";
 import type {
   Admin,
   Announcement,
@@ -20,6 +21,11 @@ import type { NotificationDto } from "@hacktel/shared";
 
 const id = (prefix: string) => `${prefix}-${randomBytes(6).toString("hex")}`;
 const overlaps = (a: Session, b: Session) => a.start < b.end && b.start < a.end;
+/** Files (photos, later materials) live under <dataDir>/files/<storageKey>, as in docs/DATABASE.md. */
+const FILES_DIR = "files";
+const EXTENSIONS: Record<string, string> = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
+/** photos/ev/ph-1.jpg → photos/ev/ph-1.thumb.webp */
+const thumbKey = (storageKey: string) => `${storageKey.replace(/\.[^./]+$/, "")}.thumb.webp`;
 
 function toQuestion({ voterIds, ...question }: StoredQuestion) {
   return { ...question, votes: voterIds.length };
@@ -27,7 +33,8 @@ function toQuestion({ voterIds, ...question }: StoredQuestion) {
 
 /**
  * In-memory store seeded with demo data and persisted to a JSON file so data
- * survives dev-server restarts. Photos are stored as files next to it.
+ * survives dev-server restarts. Photo files (WebP + a WebP thumbnail) are stored
+ * next to it in files/photos/<eventId>/, metadata keeps the relative storageKey.
  *
  * On Vercel the filesystem is read-only except /tmp and each serverless
  * instance has its own memory, so data there is best-effort — fine for a demo,
@@ -38,7 +45,10 @@ export class MockStore implements DataAdapter {
   private dir: string;
   private file: string;
   private persistable = true;
+  /** Bytes by storageKey. Unbounded, which is fine for a demo gallery; also covers read-only filesystems. */
   private photoBlobs = new Map<string, Buffer>();
+  /** Thumbnails being generated, so parallel first requests share one sharp run. */
+  private thumbJobs = new Map<string, Promise<Buffer | undefined>>();
 
   private authMailWindow?: { count: number; emails: Map<string, number> };
 
@@ -71,25 +81,51 @@ export class MockStore implements DataAdapter {
     return seed;
   }
 
+  /** Copies the seeded gallery files into the data volume (db/seed/files → <dataDir>/files). */
   private hydrateSeedPhotos() {
+    if (!this.persistable) return;
     for (const photo of this.db.photos) {
-      const buf = getSeedPhotoBuffer(photo.id);
+      if (!photo.storageKey) continue;
+      const target = this.filePath(photo.storageKey);
+      if (fs.existsSync(target)) continue;
+      const buf = readSeedFile(photo.storageKey);
       if (!buf) continue;
-      this.photoBlobs.set(photo.id, buf);
-      if (!this.persistable) continue;
-      try {
-        fs.mkdirSync(path.join(this.dir, "photos"), { recursive: true });
-        fs.writeFileSync(path.join(this.dir, "photos", photo.id), buf);
-      } catch {
-        /* in-memory only */
-      }
+      this.writeFile(photo.storageKey, buf);
     }
+  }
+
+  private filePath(storageKey: string) {
+    return path.join(this.dir, FILES_DIR, storageKey);
+  }
+
+  /** Best effort: on a read-only filesystem the bytes stay in memory only. */
+  private writeFile(storageKey: string, buf: Buffer) {
+    try {
+      const target = this.filePath(storageKey);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, buf);
+    } catch {
+      /* in-memory only */
+    }
+  }
+
+  private readFile(storageKey: string): Buffer | undefined {
+    const cached = this.photoBlobs.get(storageKey);
+    if (cached) return cached;
+    let buf: Buffer | undefined;
+    try {
+      buf = fs.readFileSync(this.filePath(storageKey));
+    } catch {
+      buf = readSeedFile(storageKey);
+    }
+    if (buf) this.photoBlobs.set(storageKey, buf);
+    return buf;
   }
 
   private save() {
     if (!this.persistable) return;
     try {
-      fs.mkdirSync(path.join(this.dir, "photos"), { recursive: true });
+      fs.mkdirSync(this.dir, { recursive: true });
       fs.writeFileSync(this.file, JSON.stringify(this.db));
     } catch (e) {
       this.persistable = false;
@@ -100,20 +136,13 @@ export class MockStore implements DataAdapter {
   /** Dev helper: wipe everything back to the seed. */
   reset() {
     this.photoBlobs.clear();
-    try {
-      const photosDir = path.join(this.dir, "photos");
-      if (fs.existsSync(photosDir)) {
-        for (const entry of fs.readdirSync(photosDir)) {
-          const target = path.join(photosDir, entry);
-          try {
-            fs.unlinkSync(target);
-          } catch {
-            fs.rmSync(target, { force: true, recursive: true });
-          }
-        }
+    // files/ holds uploads and thumbnails; photos/ is the flat layout from before files/.
+    for (const dir of [FILES_DIR, "photos"]) {
+      try {
+        fs.rmSync(path.join(this.dir, dir), { recursive: true, force: true });
+      } catch {
+        /* ignore cleanup errors on read-only fs */
       }
-    } catch {
-      /* ignore cleanup errors on read-only fs */
     }
     this.db = createSeed();
     this.hydrateSeedPhotos();
@@ -351,8 +380,10 @@ export class MockStore implements DataAdapter {
   }
 
   async addPhoto(input: NewPhoto) {
+    const photoId = id("ph");
+    const storageKey = `photos/${input.eventId}/${photoId}.${EXTENSIONS[input.contentType] ?? "bin"}`;
     const photo = {
-      id: id("ph"),
+      id: photoId,
       eventId: input.eventId,
       sessionId: input.sessionId,
       uploaderId: input.uploader.id,
@@ -360,44 +391,61 @@ export class MockStore implements DataAdapter {
       caption: input.caption,
       contentType: input.contentType,
       createdAt: input.createdAt ?? new Date().toISOString(),
+      storageKey,
     };
-    this.photoBlobs.set(photo.id, input.data);
-    try {
-      fs.mkdirSync(path.join(this.dir, "photos"), { recursive: true });
-      fs.writeFileSync(path.join(this.dir, "photos", photo.id), input.data);
-    } catch {
-      /* in-memory only */
-    }
+    this.photoBlobs.set(storageKey, input.data);
+    this.writeFile(storageKey, input.data);
     this.db.photos.push(photo);
     this.save();
     return photo;
   }
 
-  async getPhotoFile(photoId: string) {
+  async getPhotoFile(photoId: string, variant: PhotoVariant = "full") {
     const photo = this.db.photos.find((p) => p.id === photoId);
     if (!photo) return null;
-    let data = this.photoBlobs.get(photoId);
-    if (!data) {
-      try {
-        data = fs.readFileSync(path.join(this.dir, "photos", photoId));
-        this.photoBlobs.set(photoId, data);
-      } catch {
-        data = getSeedPhotoBuffer(photoId);
-        if (data) this.photoBlobs.set(photoId, data);
-      }
+    // Photos uploaded before storageKey existed sit flat in photos/<id>.
+    const key = photo.storageKey ?? `../photos/${photo.id}`;
+    const full = this.readFile(key);
+    if (!full) return null;
+    if (variant === "full") return { photo, data: full, contentType: photo.contentType };
+
+    // Thumbnails are made on first request and kept next to the photo.
+    const tKey = thumbKey(key);
+    const thumb = this.readFile(tKey) ?? (await this.makeThumb(photo.id, tKey, full));
+    if (!thumb) return { photo, data: full, contentType: photo.contentType };
+    return { photo, data: thumb, contentType: WEBP };
+  }
+
+  private makeThumb(photoId: string, tKey: string, full: Buffer) {
+    let job = this.thumbJobs.get(tKey);
+    if (!job) {
+      job = toWebpThumb(full)
+        .then((thumb) => {
+          // Deleted while sharp was running: do not leave an orphan thumbnail behind.
+          if (!this.db.photos.some((p) => p.id === photoId)) return undefined;
+          this.photoBlobs.set(tKey, thumb);
+          this.writeFile(tKey, thumb);
+          return thumb;
+        })
+        .catch(() => undefined)
+        .finally(() => this.thumbJobs.delete(tKey));
+      this.thumbJobs.set(tKey, job);
     }
-    return data ? { photo, data } : null;
+    return job;
   }
 
   async deletePhoto(photoId: string, eventId: string) {
-    const before = this.db.photos.length;
-    this.db.photos = this.db.photos.filter((p) => !(p.id === photoId && p.eventId === eventId));
-    if (this.db.photos.length === before) return false;
-    this.photoBlobs.delete(photoId);
-    try {
-      fs.unlinkSync(path.join(this.dir, "photos", photoId));
-    } catch {
-      /* in-memory only */
+    const photo = this.db.photos.find((p) => p.id === photoId && p.eventId === eventId);
+    if (!photo) return false;
+    this.db.photos = this.db.photos.filter((p) => p !== photo);
+    const key = photo.storageKey ?? `../photos/${photo.id}`;
+    for (const k of [key, thumbKey(key)]) {
+      this.photoBlobs.delete(k);
+      try {
+        fs.unlinkSync(this.filePath(k));
+      } catch {
+        /* in-memory only or never written */
+      }
     }
     this.save();
     return true;

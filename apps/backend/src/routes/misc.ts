@@ -8,16 +8,17 @@ import { publish, publishAll } from "../lib/live";
 import type { MockStore } from "../data/mock-store";
 
 /**
- * Image proxy. With SharePoint the browser can't load library URLs directly
- * (they need auth), so the server fetches via Graph and streams the bytes.
+ * Photo files from the backend's file volume (the browser never sees storage paths).
+ * ?size=thumb returns a small WebP preview for the gallery grid.
  */
 export const photos = new Hono();
 
 photos.get("/:id", async (c) => {
-  const file = await data.getPhotoFile(c.req.param("id"));
+  const variant = c.req.query("size") === "thumb" ? "thumb" : "full";
+  const file = await data.getPhotoFile(c.req.param("id"), variant);
   if (!file) throw new HttpError(404, "Photo not found");
   return c.body(new Uint8Array(file.data), 200, {
-    "Content-Type": file.photo.contentType,
+    "Content-Type": file.contentType ?? file.photo.contentType,
     // Short TTL, not immutable: organizers can delete photos.
     "Cache-Control": "public, max-age=300",
   });

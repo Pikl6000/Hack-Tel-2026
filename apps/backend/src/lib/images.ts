@@ -1,0 +1,35 @@
+import sharp from "sharp";
+
+/** Longest edge of a stored photo; the client already downscales to this. */
+export const PHOTO_MAX_EDGE = 1600;
+/** Longest edge of a gallery thumbnail (2 columns on a 3x phone, 4 on desktop). */
+export const THUMB_MAX_EDGE = 640;
+export const WEBP = "image/webp";
+/** 50 Mpx is above any phone camera and caps memory for a crafted small PNG (sharp's default is ~268 Mpx). */
+const INPUT = { failOn: "error", limitInputPixels: 50_000_000 } as const;
+
+/**
+ * Re-encodes an uploaded image as WebP: rotated by its EXIF orientation, EXIF/GPS dropped
+ * (sharp keeps no metadata unless asked) but the ICC profile kept, so Display P3 photos
+ * from iPhones keep their colours; at most PHOTO_MAX_EDGE px.
+ * failOn "error" tolerates the harmless libjpeg warnings of many phone JPEGs.
+ * Throws when the bytes are not a decodable image, whatever the Content-Type said.
+ */
+export async function toWebpPhoto(input: Buffer): Promise<Buffer> {
+  return sharp(input, INPUT)
+    .rotate()
+    .resize({ width: PHOTO_MAX_EDGE, height: PHOTO_MAX_EDGE, fit: "inside", withoutEnlargement: true })
+    .keepIccProfile()
+    .webp({ quality: 80 })
+    .toBuffer();
+}
+
+/** Small WebP preview for the gallery grid. */
+export async function toWebpThumb(input: Buffer): Promise<Buffer> {
+  return sharp(input, INPUT)
+    .rotate()
+    .resize({ width: THUMB_MAX_EDGE, height: THUMB_MAX_EDGE, fit: "inside", withoutEnlargement: true })
+    .keepIccProfile()
+    .webp({ quality: 70 })
+    .toBuffer();
+}

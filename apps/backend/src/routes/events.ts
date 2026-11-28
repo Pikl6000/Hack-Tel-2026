@@ -9,9 +9,13 @@ import {
 import { data } from "../data";
 import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../lib/http";
 import { publish } from "../lib/live";
+import { WEBP, toWebpPhoto } from "../lib/images";
+import type { Photo, PhotoDto } from "@hacktel/shared";
 
-const MAX_PHOTO_BYTES = 4 * 1024 * 1024; // Graph simple upload limit — the client resizes first
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // docs/DATABASE.md; the client downscales first anyway
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+const photoDto = (p: Photo): PhotoDto => ({ ...p, url: `/api/photos/${p.id}`, thumbUrl: `/api/photos/${p.id}?size=thumb` });
 
 /** A scheduled announcement without a valid ISO time would never show up. */
 function assertPublishAt(status: string, publishAt: string | undefined) {
@@ -112,7 +116,7 @@ events.delete("/:slug/announcements/:id", async (c) => {
 events.get("/:slug/photos", async (c) => {
   const event = await eventOr404(c.req.param("slug"));
   const photos = await data.listPhotos(event.id);
-  return c.json({ photos: photos.map((p) => ({ ...p, url: `/api/photos/${p.id}` })) });
+  return c.json({ photos: photos.map(photoDto) });
 });
 
 /** Only organizers add photos; attendees just browse the gallery. */
@@ -124,7 +128,7 @@ events.post("/:slug/photos", async (c) => {
   const file = form?.get("file");
   if (!(file instanceof File)) throw new HttpError(400, "Missing file");
   if (!PHOTO_TYPES.includes(file.type)) throw new HttpError(400, "Only JPEG, PNG or WebP images");
-  if (file.size > MAX_PHOTO_BYTES) throw new HttpError(413, "Image too large (max 4 MB)");
+  if (file.size > MAX_PHOTO_BYTES) throw new HttpError(413, "Image too large (max 10 MB)");
 
   const meta = PhotoMetaInput.safeParse({
     caption: form?.get("caption") || undefined,
@@ -132,11 +136,15 @@ events.post("/:slug/photos", async (c) => {
   });
   if (!meta.success) throw new HttpError(422, "Validation failed", meta.error.issues);
 
+  // Every photo is stored as WebP; decoding it also proves it is a real image.
+  const image = await toWebpPhoto(Buffer.from(await file.arrayBuffer())).catch(() => {
+    throw new HttpError(400, "The file is not a valid image");
+  });
   const photo = await data.addPhoto({
     eventId: event.id,
     uploader: me,
-    contentType: file.type,
-    data: Buffer.from(await file.arrayBuffer()),
+    contentType: WEBP,
+    data: image,
     ...meta.data,
     createdAt: getNow(c).now.toISOString(),
   });
