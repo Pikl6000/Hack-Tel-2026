@@ -1,85 +1,123 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Star } from "lucide-react";
 import { AdminSessionsTable } from "@/components/admin-sessions-table";
 import { AnnouncementForm } from "@/components/announcement-form";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { loadEvent, loadEventFeedback } from "@/lib/event-context";
+import { cn } from "@/lib/utils";
+import { loadAnnouncements, loadEvent, loadEventFeedback } from "@/lib/event-context";
+import { formatTime } from "@hacktel/shared";
 
 export default async function AdminPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { event, sessions, rooms, me } = await loadEvent(slug);
+  const { event, sessions, rooms, me, now } = await loadEvent(slug);
   if (me?.role !== "organizer" || me.eventId !== event.id) redirect(`/e/${slug}/login?next=/e/${slug}/admin`);
 
-  const feedback = await loadEventFeedback(slug);
+  const [feedback, announcements] = await Promise.all([loadEventFeedback(slug), loadAnnouncements(slug)]);
   const feedbackCountBySession = new Map(feedback.sessions.map((f) => [f.sessionId, f.count]));
 
   const roomNames = Object.fromEntries(rooms.map((r) => [r.id, r.name]));
   const breakouts = sessions.filter((s) => !s.plenary);
-  const adminSessions = sessions.filter(
-    (s) => s.type !== "break" || (feedbackCountBySession.get(s.id) ?? 0) > 0,
-  );
+  const fill = (s: (typeof sessions)[number]) => s.stats.going / Math.max(1, s.stats.capacity);
+  // Breakouts sorted by fill (fullest first), then plenary/break rows that have feedback.
+  const adminSessions = [
+    ...breakouts.filter((s) => s.type !== "break").sort((a, b) => fill(b) - fill(a)),
+    ...sessions.filter((s) => s.plenary && (s.type !== "break" || (feedbackCountBySession.get(s.id) ?? 0) > 0)),
+  ];
   const totalGoing = breakouts.reduce((n, s) => n + s.stats.going, 0);
+  const totalSeats = breakouts.reduce((n, s) => n + s.stats.capacity, 0);
   const totalWait = breakouts.reduce((n, s) => n + s.stats.waitlist, 0);
+  const totalChecked = sessions.reduce((n, s) => n + s.stats.checkedIn, 0);
+  const full = breakouts.filter((s) => s.stats.going >= s.stats.capacity);
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-3xl font-bold tracking-tight">Organizer</h1>
+    <div className="tf-container flex flex-col gap-6 py-6 min-[900px]:py-8">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-extrabold tracking-[0.08em] text-tf-accent-text uppercase">Organizer</span>
+          <h1 className="text-[32px] leading-[38px] font-extrabold tracking-[-0.02em] min-[900px]:text-[36px] min-[900px]:leading-[42px]">
+            Event control
+          </h1>
+        </div>
+        <span className="text-sm text-tf-text-3 tabular-nums">Live data · updated {formatTime(now.toISOString(), event.timezone)}</span>
+      </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Breakout seats booked" value={totalGoing} />
-        <Stat label="On waitlists" value={totalWait} />
-        <Stat label="Full sessions" value={breakouts.filter((s) => s.stats.going >= s.stats.capacity).length} />
+      <section aria-label="Key numbers" className="flex flex-wrap gap-4">
+        <Stat dark label="Breakout seats booked" value={totalGoing} sub={`of ${totalSeats} seats · ${Math.round((totalGoing / Math.max(1, totalSeats)) * 100)} %`} />
+        <Stat label="On waitlists" value={totalWait} sub={`${full.length} ${full.length === 1 ? "session is" : "sessions are"} full`} />
+        <Stat label="Checked in" value={totalChecked} sub="Across all sessions" />
         <Stat
-          label={
-            feedback.totalCount > 0
-              ? `Avg rating (${feedback.totalCount} ${feedback.totalCount === 1 ? "response" : "responses"})`
-              : "Avg rating"
-          }
+          label="Average rating"
           value={
             feedback.average !== null ? (
-              <span className="inline-flex items-center gap-1.5">
-                <Star className="size-6 fill-amber-400 text-amber-400" />
+              <span className="inline-flex items-center gap-2">
+                <Star className="size-7 fill-[var(--cap-busy)] text-[var(--cap-busy)]" aria-hidden />
                 {feedback.average.toFixed(1)}
               </span>
             ) : (
               "—"
             )
           }
+          sub={feedback.totalCount > 0 ? `${feedback.totalCount} ${feedback.totalCount === 1 ? "response" : "responses"}` : "No feedback yet"}
         />
+      </section>
+
+      <div className="flex flex-wrap items-start gap-6">
+        <section className="tf-card flex min-w-0 flex-[1_1_380px] flex-col gap-4 p-6" aria-labelledby="composer-title">
+          <h2 id="composer-title" className="text-xl leading-[26px] font-bold">
+            Send announcement
+          </h2>
+          <AnnouncementForm slug={slug} eventName={event.name} />
+          {announcements.length > 0 && (
+            <div className="flex flex-col gap-2 border-t border-tf-line pt-4">
+              <h3 className="tf-overline">Recently sent</h3>
+              <ul className="flex flex-col gap-2">
+                {announcements.slice(0, 3).map((a) => (
+                  <li
+                    key={a.id}
+                    className={cn(
+                      "rounded-[12px] border px-3 py-2.5 text-[13px] leading-[18px]",
+                      a.level === "warning" ? "border-tf-warning-line bg-tf-warning-bg text-tf-warning-text" : "border-tf-line bg-tf-surface-2 text-tf-text-2",
+                    )}
+                  >
+                    <span className="mr-1.5 font-bold tabular-nums">{formatTime(a.createdAt, event.timezone)}</span>
+                    {a.message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+
+        <section className="tf-card flex min-w-0 flex-[999_1_560px] flex-col px-0 pt-6 pb-2" aria-labelledby="fill-title">
+          <div className="flex flex-wrap items-baseline justify-between gap-3 px-6 pb-3">
+            <h2 id="fill-title" className="text-xl leading-[26px] font-bold">
+              Session fill rate &amp; feedback
+            </h2>
+            <span className="text-[13px] text-tf-text-3">
+              Sorted by fill · {breakouts.filter((s) => s.type !== "break").length} breakouts ·{" "}
+              <Link href={`/e/${slug}/display`} className="tf-link min-h-0 text-[13px]">
+                Venue display
+              </Link>
+            </span>
+          </div>
+          <p className="px-6 pb-3 text-[13px] text-tf-text-2">Select a rating to see the breakdown and attendee comments.</p>
+          <AdminSessionsTable slug={slug} sessions={adminSessions} roomNames={roomNames} feedback={feedback.sessions} />
+        </section>
       </div>
-
-      <Card>
-        <CardHeader><CardTitle>Send an announcement</CardTitle></CardHeader>
-        <CardContent>
-          <AnnouncementForm slug={slug} />
-          <p className="mt-2 text-xs text-muted-foreground">Shown on every attendee’s screen. With Microsoft 365 connected it is also posted to the event’s Teams channel.</p>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Session fill rate &amp; feedback</CardTitle>
-          <CardDescription>Click any session’s rating to inspect the breakdown and attendee comments.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <AdminSessionsTable
-            slug={slug}
-            sessions={adminSessions}
-            roomNames={roomNames}
-            feedback={feedback.sessions}
-          />
-        </CardContent>
-      </Card>
     </div>
   );
 }
 
-function Stat({ label, value }: { label: string; value: ReactNode }) {
+function Stat({ label, value, sub, dark }: { label: string; value: ReactNode; sub: string; dark?: boolean }) {
   return (
-    <div className="rounded-xl border p-5">
-      <p className="text-3xl font-bold tabular-nums">{value}</p>
-      <p className="text-sm text-muted-foreground">{label}</p>
+    <div
+      data-theme={dark ? "dark" : undefined}
+      className="flex min-w-[200px] flex-[1_1_220px] flex-col gap-1 rounded-[16px] border border-tf-line bg-tf-surface p-5 text-tf-text"
+    >
+      <span className="text-[13px] font-semibold text-tf-text-2">{label}</span>
+      <span className="text-[40px] leading-[44px] font-extrabold tracking-[-0.03em] tabular-nums">{value}</span>
+      <span className="text-[13px] text-tf-text-3">{sub}</span>
     </div>
   );
 }

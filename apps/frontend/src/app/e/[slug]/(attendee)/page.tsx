@@ -1,109 +1,314 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Images, MapPin, Radio, Ticket } from "lucide-react";
+import { AlertTriangle, ArrowRight, ChevronRight, Info, Megaphone, Ticket, Users } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { DemoClock } from "@/components/demo-clock";
-import { TimeRange, TzToggle } from "@/components/tz";
-import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LivePill } from "@/components/tf/badges";
+import { EmptyState } from "@/components/tf/empty-state";
+import { HeroArt } from "@/components/tf/hero-art";
+import { trackKey } from "@/components/tf/track";
+import { Time, TimeRange, TzToggle } from "@/components/tz";
+import { cn } from "@/lib/utils";
 import { loadAnnouncements, loadEvent } from "@/lib/event-context";
-import { getNowNext } from "@hacktel/shared";
-import { eventPhase, formatDate, minutesBetween } from "@hacktel/shared";
+import { eventPhase, formatDate, formatIn, formatTime, getNowNext, minutesBetween } from "@hacktel/shared";
+import type { Announcement, SessionWithStats } from "@hacktel/shared";
+
+type Row = { s: SessionWithStats; live?: boolean; when?: string; sub: string };
 
 export default async function EventHome({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { event, sessions, rooms, me, now, registrations, clockOverridden: overridden } = await loadEvent(slug);
+  const { event, sessions, rooms, tracks, me, now, registrations, clockOverridden } = await loadEvent(slug);
   const announcements = await loadAnnouncements(slug);
   const phase = eventPhase(event, now);
   const base = `/e/${slug}`;
   const { current, next } = getNowNext(sessions, now);
-  const roomName = new Map(rooms.map((r) => [r.id, r.name]));
-  const myCount = registrations.length;
+
+  const roomById = new Map(rooms.map((r) => [r.id, r]));
+  const trackById = new Map(tracks.map((t) => [t.id, t]));
+  const statusById = new Map(registrations.map((r) => [r.sessionId, r.status]));
+  const where = (s: SessionWithStats) => {
+    const r = roomById.get(s.roomId);
+    return r ? [r.name, r.floor].filter(Boolean).join(" · ") : "";
+  };
+  const isMine = (s: SessionWithStats) => statusById.has(s.id);
+  const sorted = [...sessions].sort((a, b) => a.start.localeCompare(b.start));
+  const talks = sorted.filter((s) => s.type !== "break");
+  const myUpcoming = sorted.filter((s) => (isMine(s) || (s.plenary && s.type !== "break")) && Date.parse(s.end) > now.getTime());
+  const myNext = myUpcoming.find((s) => Date.parse(s.start) > now.getTime());
   const daysTo = Math.ceil(minutesBetween(now, new Date(event.start)) / 1440);
 
+  // ---------- hero copy per phase ----------
+  const hero =
+    phase === "before"
+      ? {
+          eyebrow: `${formatDate(event.start, event.timezone)} · ${event.venue.name}`,
+          title: daysTo > 1 ? `In ${daysTo} days` : daysTo === 1 ? "Tomorrow" : "Today",
+          sub: event.description || event.tagline,
+          cta: { label: "Build my agenda", href: `${base}/agenda` },
+          cta2: { label: "Practical info", href: `${base}/info` },
+        }
+      : phase === "during"
+        ? {
+            eyebrow: `${formatDate(now.toISOString(), event.timezone)} · ${formatTime(now.toISOString(), event.timezone)}`,
+            title: "Happening now",
+            sub: [
+              current.length > 0
+                ? `${current.length} ${current.length === 1 ? "session is" : "sessions are"} live right now.`
+                : "A short break — the next sessions start soon.",
+              myNext
+                ? `Your next session starts at ${formatTime(myNext.start, event.timezone)} in ${roomById.get(myNext.roomId)?.name ?? "the venue"}.`
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" "),
+            cta: { label: "What’s on now", href: `${base}/now` },
+            cta2: me ? { label: "Open my day", href: `${base}/my` } : { label: "Full agenda", href: `${base}/agenda` },
+          }
+        : {
+            eyebrow: `${event.name} · ${formatDate(event.start, event.timezone)}`,
+            title: "Thank you for coming",
+            sub: "Photos from the day are up, and session feedback is open. Tell the speakers what worked.",
+            cta: { label: "See the photos", href: `${base}/gallery` },
+            cta2: me ? { label: "Rate my sessions", href: `${base}/my` } : { label: "Full agenda", href: `${base}/agenda` },
+          };
+
+  // ---------- main list per phase ----------
+  const list: { title: string; link: string; href: string; rows: Row[] } =
+    phase === "during"
+      ? {
+          title: "Now & next",
+          link: "All rooms",
+          href: `${base}/now`,
+          rows: [
+            ...current.filter((s) => s.type !== "break").map((s) => ({ s, live: true, sub: liveSub(s, where(s), statusById.get(s.id)) })),
+            ...next.map((s) => ({
+              s,
+              when: `in ${formatIn(minutesBetween(now, new Date(s.start)))}`,
+              sub: where(s),
+            })),
+          ].slice(0, 6),
+        }
+      : phase === "before"
+        ? {
+            title: `First up on ${formatDate(event.start, event.timezone).replace(/\s\d{4}$/, "")}`,
+            link: "Full agenda",
+            href: `${base}/agenda`,
+            rows: sorted.slice(0, 5).map((s) => ({ s, sub: [where(s), s.trackId && trackById.get(s.trackId)?.name].filter(Boolean).join(" · ") })),
+          }
+        : {
+            title: me ? "Rate your sessions" : "Sessions to revisit",
+            link: me ? "My day" : "Full agenda",
+            href: me ? `${base}/my` : `${base}/agenda`,
+            rows: (me && registrations.length ? talks.filter(isMine) : talks.filter((s) => !s.plenary).slice(-5)).map((s) => ({
+              s,
+              sub: `${where(s)} · ${me ? "Tap to rate" : "See the session"}`,
+            })),
+          };
+
+  // ---------- desktop hero side card ----------
+  const side = me
+    ? {
+        kicker: "My day",
+        title: myUpcoming.length ? `${myUpcoming.length} ${myUpcoming.length === 1 ? "session" : "sessions"} ahead` : "Your agenda is empty",
+        rows: myUpcoming.slice(0, 4),
+        cta: { label: "Open my day", href: `${base}/my` },
+      }
+    : {
+        kicker: "Programme",
+        title: `${talks.length} sessions · ${tracks.length} tracks`,
+        rows: talks.filter((s) => Date.parse(s.end) > now.getTime()).slice(0, 4),
+        cta: { label: "Sign in to plan your day", href: `${base}/login` },
+      };
+
   return (
-    <div className="space-y-8">
+    <>
       <AutoRefresh seconds={30} />
 
-      <section className="relative overflow-hidden rounded-3xl bg-neutral-950 px-6 py-10 text-white sm:px-10">
-        <div className="absolute -right-24 -top-24 size-80 rounded-full bg-primary/40 blur-3xl" aria-hidden />
-        <div className="relative space-y-4">
-          <p className="text-sm font-medium uppercase tracking-widest text-primary">
-            {phase === "before" ? (daysTo > 1 ? `In ${daysTo} days` : "Tomorrow") : phase === "during" ? "Happening now" : "Thank you for coming"}
-          </p>
-          <h1 className="text-4xl font-bold tracking-tight sm:text-6xl">{event.name}</h1>
-          <p className="max-w-2xl text-lg text-white/80">{event.tagline}</p>
-          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/70">
-            <span className="flex items-center gap-1.5"><CalendarDays className="size-4" /> {formatDate(event.start, event.timezone)}</span>
-            <span className="flex items-center gap-1.5"><MapPin className="size-4" /> {event.venue.name}, Bratislava</span>
-          </p>
-          <div className="flex flex-wrap gap-2 pt-2">
+      {/* HERO */}
+      <section className="tf-hero" data-theme="dark">
+        <HeroArt size={380} className="min-[900px]:hidden" />
+        <HeroArt size={760} className="hidden min-[900px]:block" style={{ right: -140, top: -170 }} />
+        <div className="tf-container relative flex flex-wrap items-center gap-12 pt-7 pb-8 min-[900px]:pt-[72px] min-[900px]:pb-20">
+          <div className="tf-hero__body min-w-0 flex-[999_1_520px]">
+            <div className="tf-hero__eyebrow min-h-7 min-[900px]:text-[15px]">
+              {phase === "during" && <LivePill size="md" />}
+              <span className="tf-num">{hero.eyebrow}</span>
+            </div>
+            <h1 className="tf-hero__title max-w-[640px]">{hero.title}</h1>
+            <p className="tf-hero__sub">{hero.sub}</p>
             {phase === "before" && (
-              <Link href={`${base}/agenda`} className={buttonVariants({ size: "lg" })}>
-                Build my agenda <ArrowRight />
-              </Link>
+              <ul className="flex flex-wrap gap-2" aria-label="At a glance">
+                {[`${rooms.length} rooms`, `${tracks.length} tracks`, `${talks.length} sessions`].map((t) => (
+                  <li key={t} className="rounded-full border border-tf-line-strong px-3 py-1.5 text-[13px] font-semibold text-tf-text-2">
+                    {t}
+                  </li>
+                ))}
+              </ul>
             )}
-            {phase === "during" && (
-              <Link href={`${base}/now`} className={buttonVariants({ size: "lg" })}>
-                What’s on now <Radio />
+            <div className="mt-2 flex flex-col gap-2.5 min-[900px]:flex-row min-[900px]:flex-wrap min-[900px]:gap-3">
+              <Link href={hero.cta.href} className="tf-btn tf-btn--primary tf-btn--lg min-[900px]:min-h-14 min-[900px]:px-7 min-[900px]:text-[17px]">
+                {hero.cta.label} <ArrowRight aria-hidden />
               </Link>
-            )}
-            {phase === "after" && (
-              <Link href={`${base}/gallery`} className={buttonVariants({ size: "lg" })}>
-                See the photos <Images />
+              <Link href={hero.cta2.href} className="tf-btn tf-btn--ghost min-h-12 min-[900px]:min-h-14 min-[900px]:px-6">
+                {hero.cta2.label}
               </Link>
-            )}
-            {me && (
-              <Link href={`${base}/my`} className={buttonVariants({ size: "lg", variant: "outline" }) + " border-white/30 bg-transparent text-white hover:bg-white/10"}>
-                <Ticket /> My ticket {myCount > 0 && `· ${myCount} sessions`}
-              </Link>
-            )}
+            </div>
           </div>
+
+          <aside
+            className="hidden min-w-0 max-w-[420px] flex-[1_1_340px] flex-col gap-3.5 rounded-[24px] border border-tf-line-strong bg-tf-surface/90 p-6 min-[900px]:flex"
+            aria-label={side.kicker}
+          >
+            <span className="text-xs font-extrabold tracking-[0.08em] text-tf-accent-text uppercase">{side.kicker}</span>
+            <strong className="text-[22px] leading-7 font-extrabold">{side.title}</strong>
+            {side.rows.map((s) => (
+              <Link
+                key={s.id}
+                href={`${base}/sessions/${s.id}`}
+                className="flex gap-3.5 border-t border-tf-line pt-3 hover:text-tf-accent-text"
+              >
+                <Time iso={s.start} className="w-[52px] shrink-0 text-sm font-bold text-tf-accent-text" />
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-[15px] font-semibold">{s.title}</span>
+                  <span className="text-[13px] text-tf-text-3">{where(s)}</span>
+                </span>
+              </Link>
+            ))}
+            <Link href={side.cta.href} className="tf-btn tf-btn--inverse mt-1 min-h-12">
+              {side.cta.label}
+            </Link>
+          </aside>
         </div>
       </section>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <TzToggle at={event.start} />
-        <DemoClock day={event.start.slice(0, 10)} current={now.toISOString()} overridden={overridden} />
-      </div>
+      {/* CONTENT */}
+      <div className="tf-container py-6 min-[900px]:pt-10 min-[900px]:pb-16">
+        <div className="tf-split gap-6 min-[900px]:gap-8">
+          <section className="tf-split__main flex flex-col gap-3 min-[900px]:gap-3.5" aria-labelledby="list-title">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="list-title" className="text-[22px] leading-7 font-bold min-[900px]:text-[28px] min-[900px]:leading-[34px] min-[900px]:font-extrabold min-[900px]:tracking-[-0.02em]">
+                {list.title}
+              </h2>
+              <Link href={list.href} className="tf-link text-sm min-[900px]:text-[15px]">
+                {list.link} →
+              </Link>
+            </div>
+            {list.rows.length === 0 ? (
+              <EmptyState icon={<Megaphone />} title="Nothing scheduled here yet">
+                Browse the full agenda and add the sessions you want to attend.
+              </EmptyState>
+            ) : (
+              <ul className="overflow-hidden rounded-[16px] border border-tf-line bg-tf-surface">
+                {list.rows.map((r, i) => (
+                  <li key={r.s.id} className={cn(i > 0 && "border-t border-tf-line")}>
+                    <SessionRow
+                      href={`${base}/sessions/${r.s.id}`}
+                      row={r}
+                      mine={isMine(r.s)}
+                      track={trackKey(r.s.trackId)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>{phase === "during" ? "Now & next" : phase === "before" ? "First up" : "Sessions to revisit"}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {(phase === "during" ? [...current, ...next] : phase === "before" ? next : sessions.filter((s) => s.type !== "break").slice(-4))
-              .filter((s) => s.type !== "break" || phase === "during")
-              .slice(0, 6)
-              .map((s) => (
-                <Link key={s.id} href={`${base}/sessions/${s.id}`} className="flex items-center justify-between gap-3 rounded-lg border p-3 hover:bg-muted/50">
-                  <div>
-                    <p className="font-medium">{s.title}</p>
-                    <p className="text-sm text-muted-foreground">
-                      <TimeRange start={s.start} end={s.end} /> · {roomName.get(s.roomId)}
-                    </p>
-                  </div>
-                  {current.includes(s) && <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">LIVE</span>}
-                </Link>
-              ))}
-          </CardContent>
-        </Card>
+          <aside className="tf-split__side flex flex-col gap-3 min-[900px]:gap-3.5" aria-labelledby="news-title">
+            <h2 id="news-title" className="flex min-h-11 items-center text-[22px] leading-7 font-bold min-[900px]:text-[28px] min-[900px]:leading-[34px] min-[900px]:font-extrabold min-[900px]:tracking-[-0.02em]">
+              Announcements
+            </h2>
+            {announcements.length === 0 ? (
+              <p className="tf-card text-sm text-tf-text-2">No announcements yet. Updates from the organizers will appear here.</p>
+            ) : (
+              announcements.slice(0, 4).map((a) => <AnnouncementCard key={a.id} a={a} tz={event.timezone} now={now} />)
+            )}
+            <div className="grid grid-cols-2 gap-2.5">
+              <QuickLink href={`${base}/info`} icon={<Info />} title="Practical info" sub="Rooms, Wi-Fi, travel" />
+              {me ? (
+                <QuickLink href={`${base}/my`} icon={<Ticket />} title="My ticket" sub="QR for the entrance" />
+              ) : (
+                <QuickLink href={`${base}/speakers`} icon={<Users />} title="Speakers" sub="Who’s on stage" />
+              )}
+            </div>
+          </aside>
+        </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Announcements</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {announcements.length === 0 && <p className="text-sm text-muted-foreground">Nothing yet.</p>}
-            {announcements.slice(0, 5).map((a) => (
-              <div key={a.id} className={a.level === "warning" ? "rounded-lg border-l-4 border-amber-500 bg-amber-500/10 p-3" : "rounded-lg bg-muted p-3"}>
-                <p className="text-sm">{a.message}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{a.author}</p>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+        <div className="mt-10 flex flex-col items-start gap-3 border-t border-tf-line pt-6 min-[900px]:flex-row min-[900px]:flex-wrap min-[900px]:items-center min-[900px]:justify-between">
+          <TzToggle at={event.start} />
+          <DemoClock day={event.start.slice(0, 10)} current={now.toISOString()} overridden={clockOverridden} timeZone={event.timezone} />
+        </div>
       </div>
-    </div>
+    </>
+  );
+}
+
+function liveSub(s: SessionWithStats, where: string, status?: string) {
+  if (s.plenary) return where;
+  if (status === "waitlist") return `${where} · You’re on the waitlist`;
+  if (s.stats.going >= s.stats.capacity) return `${where} · Full`;
+  return `${where} · ${s.stats.going}/${s.stats.capacity} seats`;
+}
+
+function SessionRow({ href, row, mine, track }: { href: string; row: Row; mine: boolean; track: string }) {
+  const { s, live, when, sub } = row;
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "flex min-h-11 gap-3 px-4 py-3.5 hover:bg-tf-surface-2 min-[900px]:items-center min-[900px]:gap-4 min-[900px]:px-5 min-[900px]:py-4",
+        mine && "bg-tf-accent-subtle/50 shadow-[inset_3px_0_0_var(--accent)]",
+      )}
+    >
+      <span className="flex w-[74px] shrink-0 flex-col gap-1 pt-0.5 min-[900px]:w-[120px] min-[900px]:flex-row min-[900px]:items-center min-[900px]:gap-2 min-[900px]:pt-0">
+        {live && <LivePill />}
+        <span className="text-xs font-semibold text-tf-text-3 tabular-nums min-[900px]:text-sm">
+          {when ?? (live ? <TimeRange start={s.start} end={s.end} /> : <Time iso={s.start} />)}
+        </span>
+      </span>
+      <span aria-hidden className="tf-dot mt-1.5 hidden min-[900px]:mt-0 min-[900px]:inline-block" data-track={track} />
+      <span className="flex min-w-0 flex-1 flex-col gap-1 min-[900px]:gap-0.5">
+        <span className="text-[15px] leading-5 font-semibold text-tf-text min-[900px]:text-[17px] min-[900px]:leading-[23px] min-[900px]:font-bold">
+          {s.title}
+        </span>
+        <span className="flex items-center gap-1.5 text-[13px] leading-[18px] text-tf-text-3 min-[900px]:text-sm min-[900px]:text-tf-text-2">
+          <span aria-hidden className="tf-dot min-[900px]:hidden" data-track={track} />
+          {sub}
+        </span>
+        {mine && <span className="tf-badge tf-badge--mine tf-badge--pill mt-0.5 self-start min-[900px]:hidden">★ In my agenda</span>}
+      </span>
+      {mine && <span className="tf-badge tf-badge--mine tf-badge--pill hidden min-[900px]:inline-flex">★ In my agenda</span>}
+      <ChevronRight aria-hidden className="mt-0.5 size-5 shrink-0 self-start text-tf-text-3 min-[900px]:self-center" />
+    </Link>
+  );
+}
+
+function AnnouncementCard({ a, tz, now }: { a: Announcement; tz: string; now: Date }) {
+  const important = a.level === "warning";
+  const sameDay = formatDate(a.createdAt, tz) === formatDate(now.toISOString(), tz);
+  return (
+    <article className={cn("tf-ann", important && "tf-ann--important")}>
+      <span className="tf-ann__icon" aria-hidden>
+        {important ? <AlertTriangle /> : <Info />}
+      </span>
+      <div className="tf-ann__body">
+        <div className="tf-ann__head">
+          <span>{important ? "Important" : "Info"}</span>
+          <time dateTime={a.createdAt} className="tf-num">
+            {sameDay ? formatTime(a.createdAt, tz) : formatDate(a.createdAt, tz)}
+          </time>
+        </div>
+        <p className="tf-ann__title">{a.message}</p>
+        <p className="tf-ann__text">{a.author}</p>
+      </div>
+    </article>
+  );
+}
+
+function QuickLink({ href, icon, title, sub }: { href: string; icon: React.ReactNode; title: string; sub: string }) {
+  return (
+    <Link href={href} className="tf-card flex flex-col gap-1 hover:border-tf-line-strong [&_svg]:mb-1 [&_svg]:size-5 [&_svg]:text-tf-text-2">
+      {icon}
+      <strong className="text-[15px]">{title}</strong>
+      <span className="text-[13px] text-tf-text-3">{sub}</span>
+    </Link>
   );
 }

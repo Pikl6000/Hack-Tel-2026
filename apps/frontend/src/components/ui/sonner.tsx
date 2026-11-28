@@ -5,10 +5,11 @@ import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme()
+  const { theme = "light" } = useTheme()
 
   return (
     <Sonner
+      richColors
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
       icons={{
@@ -30,15 +31,24 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
+          "--normal-bg": "var(--toast-bg)",
+          "--normal-text": "var(--toast-text)",
+          "--normal-border": "var(--toast-bg)",
+          "--success-bg": "var(--success-bg)",
+          "--success-text": "var(--success-text)",
+          "--success-border": "var(--success-line)",
+          "--warning-bg": "var(--warning-bg)",
+          "--warning-text": "var(--warning-text)",
+          "--warning-border": "var(--warning-line)",
+          "--error-bg": "var(--warning-bg)",
+          "--error-text": "var(--warning-text)",
+          "--error-border": "var(--warning-line)",
+          "--border-radius": "var(--radius-lg)",
         } as React.CSSProperties
       }
       toastOptions={{
         classNames: {
-          toast: "cn-toast",
+          toast: "cn-toast !font-semibold !text-[15px] !shadow-[var(--shadow-toast)]",
         },
       }}
       {...props}

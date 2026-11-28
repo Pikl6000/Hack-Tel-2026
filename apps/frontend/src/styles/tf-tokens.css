@@ -1,0 +1,239 @@
+/* TECH FORWARD — generated from tokens.json */
+:root, [data-theme="light"] {
+  --magenta: #e20074; /* Telekom magenta, the fixed brand constant. Never change it per event; use accent instead. */
+  --accent: var(--magenta); /* EVENT TOKEN. Primary button fill, LIVE pill, active nav indicator, selected ★ chip. One accent per screen. White text on it passes 4.68:1. */
+  --accent-hover: #c4006a; /* Primary button hover. */
+  --accent-press: #a3005a; /* Primary button pressed. */
+  --accent-text: #b8005e; /* Magenta TEXT: links, “★ In my agenda”, active bottom-nav label. 6.56:1 on white; on dark the lighter #ff5cad (6.95:1). Never set body text in raw magenta on dark. */
+  --accent-subtle: #fde6f1; /* Tint behind added / mine states, “In my agenda” button, mine row highlight. */
+  --accent-subtle-line: #f7b6d6; /* Border of accent-subtle elements and of a live session card. */
+  --on-accent: #ffffff; /* Text and icons on accent. */
+  --bg: #f4f4f4; /* Page background. In dark (hero areas, ticket, TV) the near-black ground. */
+  --surface: #ffffff; /* Cards, sheets, top bar on light screens. */
+  --surface-2: #f6f6f6; /* Nested blocks inside a card: “next” row, room chips, venue-display tiles. */
+  --surface-sunken: #f1f1f1; /* Segmented-control track, neutral badges, skeleton blocks, icon wells. */
+  --line: #e6e6e6; /* Card borders and dividers. */
+  --line-strong: #cfcfcf; /* Chip and secondary-button borders, dashed break rows, slot-header rule. */
+  --text: #191919; /* Primary text on bg and surface. */
+  --text-2: #4d4d4d; /* Secondary text: meta lines, descriptions. 8.45:1 / 12:1. */
+  --text-3: #5c5c5c; /* Tertiary text: timestamps, captions, overline labels. 6.08:1 on bg / 8.5:1. */
+  --inverse: #0a0a0f; /* Inverse slab: a dark block on light pages (plenary card, Wi-Fi card) and the light slab on dark. */
+  --on-inverse: #f5f5f7; /* Text on inverse. */
+  --track-ai: #e20074; /* AI & Data track: 4 px left stripe on session cards, dots in chips and lists. Never as text. */
+  --track-ai-text: #b8005e; /* AI & Data label text on its tint (≥4.5:1 in both themes). */
+  --track-ai-tint: #fde6f1; /* AI & Data badge background. */
+  --track-cloud: #2563eb; /* Cloud & Platforms track: 4 px left stripe on session cards, dots in chips and lists. Never as text. */
+  --track-cloud-text: #1d4ed8; /* Cloud & Platforms label text on its tint (≥4.5:1 in both themes). */
+  --track-cloud-tint: #eaf1fe; /* Cloud & Platforms badge background. */
+  --track-sec: #059669; /* Security & Trust track: 4 px left stripe on session cards, dots in chips and lists. Never as text. */
+  --track-sec-text: #047857; /* Security & Trust label text on its tint (≥4.5:1 in both themes). */
+  --track-sec-tint: #e4f5ee; /* Security & Trust badge background. */
+  --track-product: #d97706; /* Product & Experience track: 4 px left stripe on session cards, dots in chips and lists. Never as text. */
+  --track-product-text: #9a4a06; /* Product & Experience label text on its tint (≥4.5:1 in both themes). */
+  --track-product-tint: #fdf1df; /* Product & Experience badge background. */
+  --cap-ok: #16a34a; /* Capacity bar fill below 70 % booked. */
+  --cap-ok-text: #15803d; /* “Seats available” label. */
+  --cap-busy: #f59e0b; /* Capacity bar fill 70–89 %. */
+  --cap-busy-text: #9a4a06; /* “Filling up” label. */
+  --cap-full: #dc2626; /* Capacity bar fill at 90 % or more, and full. */
+  --cap-full-text: #b91c1c; /* “Almost full” / “Full” label. */
+  --cap-track: #ebebeb; /* Empty part of the capacity bar. */
+  --warning-bg: #fff7e6; /* Important announcement, conflict warning, waitlist state. */
+  --warning-line: #f1c77e; /* Border on warning-bg; icon well of an important announcement. */
+  --warning-text: #7a3e00; /* Text on warning-bg (7.8:1). */
+  --warning-icon: #9a4a06; /* Warning icon and the “Important” overline. */
+  --success-bg: #e4f5ee; /* Checked in, feedback sent, seat freed up. */
+  --success-line: #9fdcc5; /* Border on success-bg. */
+  --success-text: #035e45; /* Text on success-bg (6.9:1). */
+  --info-bg: #eaf1fe; /* Time-zone notice. */
+  --info-text: #1e3a8a; /* Time-zone text: “20:00 your time · GMT+9”, BTS/VIE wells. */
+  --teams-bg: #eef0ff; /* Microsoft Teams hint (“Also on Teams”, organizer posting note). */
+  --teams-text: #3730a3; /* Text on teams-bg. */
+  --toast-bg: #191919; /* Neutral toast. */
+  --toast-text: #ffffff; /* Text on toast-bg. */
+  --toast-action: #ff8ac4; /* Toast action (Undo) on toast-bg, 8.1:1. */
+  --shadow-panel: 0 8px 24px rgba(0,0,0,0.06); /* Sticky action panel on web session detail. Cards themselves use borders, not shadows. */
+  --shadow-toast: 0 12px 32px rgba(0,0,0,0.18); /* Toasts. */
+  --shadow-fab: 0 8px 24px rgba(226,0,116,0.35); /* Floating “Share a photo” button only. */
+  --glow-live: 0 0 16px rgba(226,0,116,0.45); /* LIVE pill glow. */
+  --ring-mine: 0 0 0 4px rgba(226,0,116,0.10); /* Outer ring on the attendee’s own live session (with a 1.5px accent border). */
+}
+[data-theme="dark"] {
+  --accent: var(--magenta);
+  --accent-text: #ff5cad;
+  --accent-subtle: #2a0f1e;
+  --accent-subtle-line: #5c1a3d;
+  --bg: #0a0a0f;
+  --surface: #111118;
+  --surface-2: #15151c;
+  --surface-sunken: #1c1c25;
+  --line: #23232d;
+  --line-strong: #3a3a48;
+  --text: #f5f5f7;
+  --text-2: #c9c9d1;
+  --text-3: #a9a9b4;
+  --inverse: #f5f5f7;
+  --on-inverse: #0a0a0f;
+  --track-ai-text: #ff7ab8;
+  --track-ai-tint: #2a0f1e;
+  --track-cloud-text: #93b4ff;
+  --track-cloud-tint: #10203f;
+  --track-sec-text: #6ee7b7;
+  --track-sec-tint: #0e2a21;
+  --track-product-text: #fbbf24;
+  --track-product-tint: #2b1d05;
+  --cap-ok: #22c55e;
+  --cap-ok-text: #4ade80;
+  --cap-busy-text: #fbbf24;
+  --cap-full: #ef4444;
+  --cap-full-text: #f87171;
+  --cap-track: #2a2a35;
+  --warning-bg: #2b1d05;
+  --warning-line: #d97706;
+  --warning-text: #fde7b0;
+  --warning-icon: #fbbf24;
+  --success-bg: #0e2a21;
+  --success-line: #136b4f;
+  --success-text: #6ee7b7;
+  --info-bg: #10203f;
+  --info-text: #93b4ff;
+  --teams-bg: #1b1b3a;
+  --teams-text: #c7c9ff;
+  --toast-bg: #26262f;
+}
+:root {
+  --space-1: 4px; /* Icon-to-label gap inside badges. */
+  --space-2: 8px; /* Gap between chips, badges, stacked buttons. */
+  --space-3: 12px; /* Gap inside cards between rows; list gap. */
+  --space-4: 16px; /* Card padding; phone side padding. */
+  --space-5: 20px; /* Card padding with stripe (left 20). */
+  --space-6: 24px; /* Section gap on phone; web card padding. */
+  --space-8: 32px; /* Web side padding and column gap. */
+  --space-10: 40px; /* Web section gap. */
+  --space-14: 56px; /* Venue display padding. */
+  --radius-sm: 6px; /* Type and track badges. */
+  --radius-md: 12px; /* Buttons, inputs, segmented control, icon wells, break rows. */
+  --radius-lg: 16px; /* Cards (Tailwind rounded-2xl), toasts, announcements. */
+  --radius-xl: 24px; /* Ticket card, hero side card, bottom-sheet top corners, TV tiles. */
+  --radius-full: 9999px; /* Chips, LIVE pill, avatars, capacity bar. */
+  --tap-min: 44px; /* Minimum height and width of anything tappable. */
+  --topbar-height: 64px; /* Sticky top bar, phone and web. */
+  --bottomnav-height: 76px; /* Phone bottom tab bar (hidden from 900px up). */
+  --track-stripe: 4px; /* Left track stripe on session and room cards (5px web, 8px TV). */
+  --container-max: 1280px; /* Web content max width. */
+  --phone-width: 390px; /* Reference phone width for mockups. */
+  --font-sans: TeleNeo, Inter, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --text-display: 800 44px/46px var(--font-sans); /* Phone hero title. One per screen. */
+  --text-h1: 800 32px/38px var(--font-sans); /* Screen title on phone (Agenda, My day, session title). */
+  --text-h2: 700 22px/28px var(--font-sans); /* Section heading. */
+  --text-h3: 700 17px/23px var(--font-sans); /* Session title in cards and lists. */
+  --text-body: 400 15px/22px var(--font-sans); /* Default text. */
+  --text-small: 500 13px/18px var(--font-sans); /* Meta lines, captions. Use tabular numbers for times and counts. */
+  --text-micro: 700 11px/14px var(--font-sans); /* Overline labels and badges, always uppercase. Never for sentences. */
+  --text-web-display: 800 72px/74px var(--font-sans); /* Web hero title. */
+  --text-web-h1: 800 48px/52px var(--font-sans); /* Web page title in a dark header (40px on light pages). */
+  --text-web-h2: 800 28px/34px var(--font-sans); /* Web section heading. */
+  --text-body-lg: 400 17px/27px var(--font-sans); /* Long-form text on web (session description). */
+  --text-tv-clock: 800 120px/110px var(--font-sans); /* Clock on the 1920×1080 foyer screen. */
+  --text-tv-title: 800 38px/44px var(--font-sans); /* Session title on a room tile. */
+  --text-tv-body: 600 24px/30px var(--font-sans); /* Smallest text on TV. Nothing below 20px. */
+}
+.display {
+  font-family: var(--font-sans);
+  font-size: 44px;
+  line-height: 46px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.h1 {
+  font-family: var(--font-sans);
+  font-size: 32px;
+  line-height: 38px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.h2 {
+  font-family: var(--font-sans);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.h3 {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 23px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.small {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.micro {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.web-display {
+  font-family: var(--font-sans);
+  font-size: 72px;
+  line-height: 74px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.web-h1 {
+  font-family: var(--font-sans);
+  font-size: 48px;
+  line-height: 52px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.web-h2 {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.body-lg {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 27px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.tv-clock {
+  font-family: var(--font-sans);
+  font-size: 120px;
+  line-height: 110px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.tv-title {
+  font-family: var(--font-sans);
+  font-size: 38px;
+  line-height: 44px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.tv-body {
+  font-family: var(--font-sans);
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
