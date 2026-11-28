@@ -74,6 +74,8 @@ Configuration: copy `apps/backend/.env.example` → `apps/backend/.env` and `app
 
 ## Who works where
 
+Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CONTRIBUTING.md). Rules for AI coding agents: [AGENTS.md](AGENTS.md).
+
 | Task | Where |
 |---|---|
 | UI, design, pages | `apps/frontend/src/app/e/[slug]/*`, `apps/frontend/src/components/*` |
