@@ -37,6 +37,12 @@ const lit = (v: Value): string => {
 function insert(table: string, rows: Record<string, Value>[]): string {
   if (!rows.length) return `-- ${table}: no rows\n`;
   const cols = Object.keys(rows[0]);
+  rows.forEach((r, i) => {
+    const keys = Object.keys(r);
+    if (keys.length !== cols.length || !cols.every((c) => keys.includes(c))) {
+      throw new Error(`${table}: row ${i} has different columns`);
+    }
+  });
   const header = `INSERT INTO ${table} (${cols.map((c) => `"${c}"`).join(", ")}) VALUES\n`;
   const body = rows.map((r) => `  (${cols.map((c) => lit(r[c])).join(", ")})`).join(",\n");
   return `${header}${body};\n`;
@@ -164,13 +170,6 @@ const material = (id: string, title: string, description: string, fileName: stri
   };
 };
 const materials = [
-  material(
-    "mat-1",
-    "Estimating software effort with COCOMO II",
-    "How the COCOMO II model estimates effort, duration and cost of software projects: the core equation, scale factors, effort multipliers and calibration (slides in Ukrainian).",
-    "cocomo-ii.pptx",
-    "s-6", // Platform engineering developers actually love (Cloud & Platforms)
-  ),
   material(
     "mat-2",
     "Let's talk about cats in English",
