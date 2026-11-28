@@ -2,11 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import type { DataAdapter, NewPhoto, RegisterResult, SessionWithStats } from "./adapter";
-import { createSeed, type DbState } from "./seed";
+import { createSeed, type DbState, type StoredQuestion } from "./seed";
 import type { Attendee, Registration, Session } from "@hacktel/shared";
 
 const id = (prefix: string) => `${prefix}-${randomBytes(6).toString("hex")}`;
 const overlaps = (a: Session, b: Session) => a.start < b.end && b.start < a.end;
+
+function toQuestion({ voterIds, ...question }: StoredQuestion) {
+  return { ...question, votes: voterIds.length };
+}
 
 /**
  * In-memory store seeded with demo data and persisted to a JSON file so data
@@ -31,7 +35,9 @@ export class MockStore implements DataAdapter {
   private load(): DbState {
     try {
       if (fs.existsSync(this.file)) {
-        return JSON.parse(fs.readFileSync(this.file, "utf8")) as DbState;
+        const stored = JSON.parse(fs.readFileSync(this.file, "utf8")) as Omit<DbState, "questions"> &
+          Partial<Pick<DbState, "questions">>;
+        return { ...stored, questions: stored.questions ?? [] };
       }
     } catch (e) {
       console.warn("[MockStore] could not read db.json, reseeding", e);
@@ -200,6 +206,51 @@ export class MockStore implements DataAdapter {
     this.db.announcements.push(a);
     this.save();
     return a;
+  }
+
+  async listQuestions(sessionId: string, attendeeId?: string) {
+    return this.db.questions
+      .filter((question) => question.sessionId === sessionId)
+      .map((question) => ({
+        ...toQuestion(question),
+        voted: attendeeId !== undefined && question.voterIds.includes(attendeeId),
+      }))
+      .sort((a, b) => b.votes - a.votes || a.createdAt.localeCompare(b.createdAt));
+  }
+
+  async addQuestion(input: Parameters<DataAdapter["addQuestion"]>[0]) {
+    const question: StoredQuestion = {
+      ...input,
+      id: id("q"),
+      answered: false,
+      createdAt: new Date().toISOString(),
+      voterIds: [],
+    };
+    this.db.questions.push(question);
+    this.save();
+    return toQuestion(question);
+  }
+
+  async voteQuestion(sessionId: string, questionId: string, attendeeId: string) {
+    const question = this.findQuestion(sessionId, questionId);
+    if (!question) return null;
+    if (!question.voterIds.includes(attendeeId)) {
+      question.voterIds.push(attendeeId);
+      this.save();
+    }
+    return toQuestion(question);
+  }
+
+  async setQuestionAnswered(sessionId: string, questionId: string, answered: boolean) {
+    const question = this.findQuestion(sessionId, questionId);
+    if (!question) return null;
+    question.answered = answered;
+    this.save();
+    return toQuestion(question);
+  }
+
+  private findQuestion(sessionId: string, questionId: string) {
+    return this.db.questions.find((question) => question.sessionId === sessionId && question.id === questionId);
   }
 
   /* ---------- After ---------- */

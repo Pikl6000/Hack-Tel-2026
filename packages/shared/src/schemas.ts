@@ -150,6 +150,17 @@ export const FeedbackSchema = z.object({
 });
 export type Feedback = z.infer<typeof FeedbackSchema>;
 
+export const QuestionSchema = z.object({
+  id: z.string(),
+  sessionId: z.string(),
+  text: z.string(),
+  author: z.string(),
+  votes: z.number().int().nonnegative(),
+  answered: z.boolean(),
+  createdAt: z.string(),
+});
+export type Question = z.infer<typeof QuestionSchema>;
+
 /* ---------- API input schemas ---------- */
 
 export const LoginInput = z.object({
@@ -169,6 +180,14 @@ export const FeedbackInput = z.object({
   rating: z.number().int().min(1).max(5),
   comment: z.string().trim().max(1000).optional(),
 });
+
+export const QUESTION_MAX_LENGTH = 500;
+
+export const QuestionInput = z.object({
+  text: z.string().trim().min(1).max(QUESTION_MAX_LENGTH),
+});
+
+export const QuestionAnsweredInput = z.object({ answered: z.boolean() });
 
 export const PhotoMetaInput = z.object({
   caption: z.string().trim().max(200).optional(),
