@@ -85,7 +85,8 @@ admin.post("/events", async (c) => {
   await requireAdmin(c);
   const input = await parseJson(c, EventInput);
   if (await data.getEvent(input.slug)) throw new HttpError(409, "This address is already taken", { field: "slug" });
-  const event = await data.createEvent({ ...input, venue: await withCoordinates(input.venue), info: [] });
+  const { wifi, info, ...fields } = input;
+  const event = await data.createEvent({ ...fields, venue: await withCoordinates(input.venue), info: info ?? [], ...(wifi ? { wifi } : {}) });
   return c.json({ event }, 201);
 });
 
@@ -98,8 +99,14 @@ admin.put("/events/:slug", async (c) => {
   await requireAdmin(c);
   const event = await eventOr404(c.req.param("slug"));
   // Full replace of the editable fields: optional ones left empty are cleared.
-  const input = await parseJson(c, EventUpdateInput);
-  const updated = await data.updateEvent(event.id, { ...input, venue: await withCoordinates(input.venue, event.venue) });
+  const { wifi, info, ...input } = await parseJson(c, EventUpdateInput);
+  const updated = await data.updateEvent(event.id, {
+    ...input,
+    venue: await withCoordinates(input.venue, event.venue),
+    // Older clients that do not send Wi-Fi / info keep the stored values; null clears the Wi-Fi.
+    ...(wifi !== undefined ? { wifi: wifi ?? undefined } : {}),
+    ...(info !== undefined ? { info } : {}),
+  });
   return c.json({ event: updated });
 });
 

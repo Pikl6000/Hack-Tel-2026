@@ -104,7 +104,7 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
             title: me ? t("home.rateYours") : t("home.revisit"),
             link: me ? t("home.myDay") : t("home.fullAgenda"),
             href: me ? `${base}/my` : `${base}/agenda`,
-            rows: (me && registrations.length ? talks.filter(isMine) : talks.filter((s) => !s.plenary).slice(-5)).map((s) => ({
+            rows: (me && talks.some(isMine) ? talks.filter(isMine) : talks.filter((s) => !s.plenary).slice(-5)).map((s) => ({
               s,
               sub: `${where(s)} · ${me ? t("home.tapToRate") : t("home.seeSession")}`,
             })),
@@ -132,7 +132,7 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
       <AutoRefresh seconds={60} />
 
       {/* HERO */}
-      <section className="tf-hero" data-theme="dark">
+      <section className="tf-hero">
         <HeroArt size={380} className="min-[900px]:hidden" />
         <HeroArt size={760} className="hidden min-[900px]:block" style={{ right: -140, top: -170 }} />
         <div className="tf-container relative flex flex-wrap items-center gap-12 pt-7 pb-8 min-[900px]:pt-[72px] min-[900px]:pb-20">
