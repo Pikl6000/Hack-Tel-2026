@@ -1,5 +1,6 @@
 import { AlertTriangle } from "lucide-react";
 import { BottomNav } from "@/components/nav-link";
+import { EventBrandStyle } from "@/components/tf/event-brand";
 import { TopBar } from "@/components/tf/top-bar";
 import { TzProvider } from "@/components/tz";
 import { loadAnnouncements, loadEvent } from "@/lib/event-context";
@@ -16,8 +17,9 @@ export default async function EventLayout({ children, params }: { children: Reac
 
   return (
     <TzProvider eventTz={event.timezone}>
-      <div className="tf-page pb-[calc(var(--bottomnav-height)+env(safe-area-inset-bottom))] min-[900px]:pb-0">
-        <TopBar base={base} eventName={event.name} me={me ? { name: me.name, role: me.role } : null} />
+      <EventBrandStyle color={event.brandColor} />
+      <div className="tf-page tf-brand pb-[calc(var(--bottomnav-height)+env(safe-area-inset-bottom))] min-[900px]:pb-0">
+        <TopBar base={base} eventName={event.name} logoUrl={event.logoUrl} me={me ? { name: me.name, role: me.role } : null} />
         {latest?.level === "warning" && (
           <div className="border-b border-tf-warning-line bg-tf-warning-bg text-tf-warning-text" role="status">
             <div className="tf-container flex items-start gap-2 py-2.5 text-sm">

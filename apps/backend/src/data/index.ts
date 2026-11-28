@@ -21,3 +21,21 @@ function createAdapter(): DataAdapter {
 
 export const data: DataAdapter = createAdapter();
 export type { DataAdapter } from "./adapter";
+
+/**
+ * The first platform admin is created by hand: ADMIN_EMAILS=a@x.com,b@y.com.
+ * Missing addresses are added at startup; admins can then add more in /admin.
+ */
+export async function bootstrapAdmins(list = process.env.ADMIN_EMAILS ?? "") {
+  const emails = list
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => /^[^@\s]+@[^@\s]+$/.test(e));
+  for (const email of emails) {
+    if (await data.getAdminByEmail(email)) continue;
+    await data.createAdmin({ email, name: email.split("@")[0] });
+    console.log(`[admin] created platform admin ${email} from ADMIN_EMAILS`);
+  }
+}
+
+export const adminsReady = bootstrapAdmins().catch((e) => console.error("[admin] bootstrap failed", e));
