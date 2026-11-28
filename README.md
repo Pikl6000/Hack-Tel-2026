@@ -132,6 +132,7 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | GET/POST | `/api/events/:slug/announcements` | POST = organizer only · pinned first, drafts and future `publishAt` hidden |
 | GET | `/api/events/:slug/announcements/all` | organizer only · includes drafts and scheduled |
 | PUT/DELETE | `/api/events/:slug/announcements/:id` | organizer only · edit or delete an announcement |
+| GET | `/api/events/:slug/stream` | Server-Sent Events feed, public · `ready` handshake, then `announcement`/`sessions`/`photos`/`event`/`reset` events · heartbeat every 20 s |
 | GET/POST | `/api/events/:slug/photos` | POST = organizer only, multipart JPEG/PNG/WebP ≤ 10 MB (client resizes); stored as WebP ≤ 1600 px |
 | GET/DELETE | `/api/photos/:id` | photo file · `?size=thumb` = WebP preview ≤ 640 px · DELETE = organizer only |
 | GET | `/api/tiles/:z/:x/:y.png` | venue map tile proxy (OpenStreetMap, cached) · 404 = invalid tile, 503 = tile server down |

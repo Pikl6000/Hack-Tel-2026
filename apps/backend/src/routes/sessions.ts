@@ -14,6 +14,7 @@ import {
 import { data } from "../data";
 import { HttpError, currentAttendee, parseJson, publicBaseUrl, requireAttendee, requireOrganizer } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
+import { publish } from "../lib/live";
 
 export const sessions = new Hono();
 
@@ -31,6 +32,7 @@ sessions.post("/:id/checkin", async (c) => {
   await sessionOr404(c.req.param("id"), me.eventId);
   const reg = await data.checkIn(me.id, c.req.param("id"));
   if (!reg) throw new HttpError(404, "Session not found");
+  publish(me.eventId, "sessions");
   return c.json({ registration: reg });
 });
 
@@ -66,6 +68,7 @@ sessions.post("/:id/checkin/attendee", async (c) => {
 
   const registration = await data.checkIn(attendee.id, session.id);
   if (!registration) throw new HttpError(404, "Session not found");
+  publish(session.eventId, "sessions");
 
   const updatedSession = await data.getSession(session.id);
   if (!updatedSession) throw new HttpError(404, "Session not found");

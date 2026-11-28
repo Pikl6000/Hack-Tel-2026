@@ -4,6 +4,7 @@ import { adminsReady, data } from "../data";
 import { ADMIN_COOKIE, HttpError, currentAdmin, eventOr404, parseJson, requireAdmin, toAdminMe, toPerson } from "../lib/http";
 import { endSession, requestMagicLink, safeNext, reserveSignInMail } from "../lib/magic-link";
 import { withCoordinates } from "../lib/geocode";
+import { publish } from "../lib/live";
 import { INTERNAL_DOMAIN } from "./auth";
 
 /**
@@ -107,6 +108,7 @@ admin.put("/events/:slug", async (c) => {
     ...(wifi !== undefined ? { wifi: wifi ?? undefined } : {}),
     ...(info !== undefined ? { info } : {}),
   });
+  publish(event.id, "event");
   return c.json({ event: updated });
 });
 
