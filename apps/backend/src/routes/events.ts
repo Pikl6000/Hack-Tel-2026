@@ -1,10 +1,26 @@
 import { Hono } from "hono";
-import { AnnouncementInput, PhotoMetaInput, getNowNext, type EventFeedbackResponse } from "@hacktel/shared";
+import {
+  AnnouncementInput,
+  AnnouncementUpdateInput,
+  PhotoMetaInput,
+  getNowNext,
+  type EventFeedbackResponse,
+} from "@hacktel/shared";
 import { data } from "../data";
 import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../lib/http";
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024; // Graph simple upload limit — the client resizes first
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+/** A scheduled announcement without a valid ISO time would never show up. */
+function assertPublishAt(status: string, publishAt: string | undefined) {
+  if (publishAt !== undefined && Number.isNaN(Date.parse(publishAt))) {
+    throw new HttpError(422, "publishAt must be an ISO date-time");
+  }
+  if (status === "scheduled" && !publishAt) {
+    throw new HttpError(422, "Scheduled announcements need publishAt");
+  }
+}
 
 export const events = new Hono();
 
@@ -35,13 +51,24 @@ events.get("/:slug/now", async (c) => {
 
 events.get("/:slug/announcements", async (c) => {
   const event = await eventOr404(c.req.param("slug"));
-  // Posts are stamped with the poster's (demo) clock. With the demo clock on, show the feed as of
-  // that moment, so a post made at "Day after" does not pin the banner when the clock is back at 10:40.
-  // Real time shows everything (also the seeded posts dated on the event day).
+  // Posts are stamped with the poster's (demo) clock. Attendees only see published ones whose
+  // scheduled time has come; with the demo clock on, also hide posts created later on the clock
+  // so a post made at "Day after" does not pin the banner when the clock is back at 10:40.
+  // Real time shows everything published without a future schedule (including seeded event-day posts).
   const { now, overridden } = getNow(c);
-  let announcements = await data.listAnnouncements(event.id);
-  if (overridden) announcements = announcements.filter((a) => Date.parse(a.createdAt) <= now.getTime());
+  let announcements = await data.listAnnouncements(event.id, now.toISOString());
+  if (overridden) {
+    announcements = announcements.filter((a) => Date.parse(a.publishAt ?? a.createdAt) <= now.getTime());
+  }
   return c.json({ announcements });
+});
+
+/** Organizer view: drafts, scheduled and pinned ones included. */
+events.get("/:slug/announcements/all", async (c) => {
+  const me = await requireOrganizer(c);
+  const event = await eventOr404(c.req.param("slug"));
+  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  return c.json({ announcements: await data.listAllAnnouncements(event.id) });
 });
 
 events.post("/:slug/announcements", async (c) => {
@@ -49,11 +76,33 @@ events.post("/:slug/announcements", async (c) => {
   const event = await eventOr404(c.req.param("slug"));
   if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
   const body = await parseJson(c, AnnouncementInput);
+  assertPublishAt(body.status, body.publishAt);
   // Stamp with the (demo) clock so a post at 10:40 on the event day is the newest one and shows as the banner.
   const createdAt = getNow(c).now.toISOString();
   const announcement = await data.createAnnouncement({ eventId: event.id, author: me.name, ...body, createdAt });
   // Phase 3: also post to the Teams channel via a Workflows webhook (TEAMS_WORKFLOW_URL).
   return c.json({ announcement }, 201);
+});
+
+events.put("/:slug/announcements/:id", async (c) => {
+  const me = await requireOrganizer(c);
+  const event = await eventOr404(c.req.param("slug"));
+  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  const body = await parseJson(c, AnnouncementUpdateInput);
+  const existing = (await data.listAllAnnouncements(event.id)).find((a) => a.id === c.req.param("id"));
+  if (!existing) throw new HttpError(404, "Announcement not found");
+  assertPublishAt(body.status ?? existing.status, body.publishAt ?? existing.publishAt);
+  const announcement = await data.updateAnnouncement(existing.id, event.id, body);
+  if (!announcement) throw new HttpError(404, "Announcement not found");
+  return c.json({ announcement });
+});
+
+events.delete("/:slug/announcements/:id", async (c) => {
+  const me = await requireOrganizer(c);
+  const event = await eventOr404(c.req.param("slug"));
+  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  if (!(await data.deleteAnnouncement(c.req.param("id"), event.id))) throw new HttpError(404, "Announcement not found");
+  return c.json({ ok: true });
 });
 
 events.get("/:slug/photos", async (c) => {
