@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { AlertTriangle, Clock, MapPin } from "lucide-react";
 import { CapacityBar } from "@/components/capacity-bar";
@@ -76,7 +77,11 @@ export function SessionCard({
           <span className="flex" aria-hidden>
             {speakers.slice(0, 3).map((p) => (
               <span key={p.id} className="tf-avatar">
-                {initials(p.name)}
+                {p.photoUrl ? (
+                  <Image src={p.photoUrl} alt="" width={28} height={28} unoptimized className="size-full object-cover" />
+                ) : (
+                  initials(p.name)
+                )}
               </span>
             ))}
           </span>

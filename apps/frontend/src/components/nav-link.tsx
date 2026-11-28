@@ -46,7 +46,7 @@ export function BottomNav({ base }: { base: string }) {
   const active = activeTab(usePathname(), base);
   return (
     <nav
-      className="tf-bottomnav tf-bottomnav--auto fixed inset-x-0 bottom-0 z-30 box-content pb-[env(safe-area-inset-bottom)]"
+      className="tf-bottomnav tf-bottomnav--auto fixed inset-x-0 bottom-0 z-30 box-content pb-[env(safe-area-inset-bottom)] print:hidden"
       aria-label="Main"
     >
       {ITEMS.map(({ key, label, icon: Icon }) => (

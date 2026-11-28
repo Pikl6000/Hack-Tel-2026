@@ -1,13 +1,13 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Check, MapPin, Video } from "lucide-react";
 import { CapacityBar } from "@/components/capacity-bar";
 import { DeletePhotoButton } from "@/components/delete-photo-button";
 import { PhotoUpload } from "@/components/photo-upload";
 import { RegisterButton } from "@/components/register-button";
-import { AddToCalendarButton, CheckInButton, FeedbackForm } from "@/components/session-actions";
+import { AddToCalendarButton, CheckInButton, DoorCheckInBanner, FeedbackForm } from "@/components/session-actions";
 import { SessionClockRefresh } from "@/components/session-clock-refresh";
 import { SessionTime } from "@/components/session/session-time";
 import { SessionQuestions } from "@/components/session-questions";
@@ -19,11 +19,25 @@ import { Time } from "@/components/tz";
 import { loadEvent, loadPhotos } from "@/lib/event-context";
 import styles from "@/components/session/session-page.module.css";
 
-export default async function SessionPage({ params }: { params: Promise<{ slug: string; id: string }> }) {
+export default async function SessionPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string; id: string }>;
+  searchParams: Promise<{ checkin?: string | string[] }>;
+}) {
   const { slug, id } = await params;
-  const { event, sessions, rooms, tracks, speakers, me, now, registrations } = await loadEvent(slug);
+  const [{ checkin }, { event, sessions, rooms, tracks, speakers, me, now, registrations }] = await Promise.all([
+    searchParams,
+    loadEvent(slug),
+  ]);
   const s = sessions.find((x) => x.id === id);
   if (!s) notFound();
+
+  const wantCheckIn = checkin === "1";
+  if (wantCheckIn && !me) {
+    redirect(`/e/${slug}/login?next=${encodeURIComponent(`/e/${slug}/sessions/${id}?checkin=1`)}`);
+  }
 
   const room = rooms.find((r) => r.id === s.roomId);
   const track = tracks.find((t) => t.id === s.trackId);
@@ -70,6 +84,9 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
 
       <div className={styles.content}>
         <div className="tf-container">
+          {me && (
+            <DoorCheckInBanner sessionId={s.id} slug={slug} initialStatus={status} autoCheckIn={wantCheckIn} />
+          )}
           <div className={`tf-split ${styles.layout}`}>
             <div className={`tf-split__main ${styles.main}`}>
               {s.description && <section className={styles.section}><h2>About this session</h2><p className="whitespace-pre-line text-[15px] leading-relaxed text-tf-text-2 min-[900px]:text-[17px]">{s.description}</p></section>}
@@ -132,8 +149,8 @@ export default async function SessionPage({ params }: { params: Promise<{ slug: 
                 {!s.plenary && (!ended || status) && <div className={ended ? styles.endedRegister : undefined}><RegisterButton sessionId={s.id} status={status} loggedIn={!!me} slug={slug} full={s.stats.going >= s.stats.capacity} size="lg" /></div>}
                 {s.plenary && <p className="flex items-center gap-2 text-sm text-tf-text-2"><Check className="size-4" aria-hidden />Open to everyone · no registration needed</p>}
                 {!s.plenary && !ended && <CapacityBar stats={s.stats} />}
-                {/* Once checked in, RegisterButton already says "Checked in"; avoid a second identical button. */}
-                {live && (s.plenary || status !== "checked_in") && <CheckInButton sessionId={s.id} loggedIn={!!me} checkedIn={status === "checked_in"} primary={(!!status && status !== "waitlist") || s.plenary} />}
+                {/* Once checked in, RegisterButton already says "Checked in"; plenary sessions keep showing the checked-in state. */}
+                {((s.plenary && (live || status === "checked_in")) || (!s.plenary && live && status !== "checked_in")) && <CheckInButton sessionId={s.id} loggedIn={!!me} checkedIn={status === "checked_in"} primary={(!!status && status !== "waitlist") || s.plenary} />}
                 {ended && <a href="#feedback" className="tf-btn tf-btn--secondary">Rate this session</a>}
                 {ended && <SlidesButton url={s.slidesUrl} />}
                 <AddToCalendarButton sessionId={s.id} />

@@ -3,7 +3,18 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import type { DataAdapter, NewPhoto, RegisterResult, SessionWithStats, StoredMagicLink, StoredAuthSession, AuthMailLimits } from "./adapter";
 import { createSeed, type DbState, type StoredQuestion } from "./seed";
-import type { Admin, Attendee, AttendeeRole, EventConfig, Registration, Room, Session, Speaker, Track } from "@hacktel/shared";
+import { getSeedPhotoBuffer } from "./seed-photos";
+import type {
+  Admin,
+  Attendee,
+  AttendeeRole,
+  EventConfig,
+  Registration,
+  Room,
+  Session,
+  Speaker,
+  Track,
+} from "@hacktel/shared";
 
 const id = (prefix: string) => `${prefix}-${randomBytes(6).toString("hex")}`;
 const overlaps = (a: Session, b: Session) => a.start < b.end && b.start < a.end;
@@ -25,6 +36,8 @@ export class MockStore implements DataAdapter {
   private dir: string;
   private file: string;
   private persistable = true;
+  private photoBlobs = new Map<string, Buffer>();
+
   private authMailWindow?: { count: number; emails: Map<string, number> };
 
   constructor(dataDir: string) {
@@ -46,8 +59,24 @@ export class MockStore implements DataAdapter {
     }
     const seed = createSeed();
     this.db = seed;
+    this.hydrateSeedPhotos();
     this.save();
     return seed;
+  }
+
+  private hydrateSeedPhotos() {
+    for (const photo of this.db.photos) {
+      const buf = getSeedPhotoBuffer(photo.id);
+      if (!buf) continue;
+      this.photoBlobs.set(photo.id, buf);
+      if (!this.persistable) continue;
+      try {
+        fs.mkdirSync(path.join(this.dir, "photos"), { recursive: true });
+        fs.writeFileSync(path.join(this.dir, "photos", photo.id), buf);
+      } catch {
+        /* in-memory only */
+      }
+    }
   }
 
   private save() {
@@ -63,7 +92,24 @@ export class MockStore implements DataAdapter {
 
   /** Dev helper: wipe everything back to the seed. */
   reset() {
+    this.photoBlobs.clear();
+    try {
+      const photosDir = path.join(this.dir, "photos");
+      if (fs.existsSync(photosDir)) {
+        for (const entry of fs.readdirSync(photosDir)) {
+          const target = path.join(photosDir, entry);
+          try {
+            fs.unlinkSync(target);
+          } catch {
+            fs.rmSync(target, { force: true, recursive: true });
+          }
+        }
+      }
+    } catch {
+      /* ignore cleanup errors on read-only fs */
+    }
     this.db = createSeed();
+    this.hydrateSeedPhotos();
     this.save();
   }
 
@@ -118,7 +164,8 @@ export class MockStore implements DataAdapter {
   /* ---------- Attendees ---------- */
 
   async getAttendeeById(attendeeId: string) {
-    return this.db.attendees.find((a) => a.id === attendeeId) ?? null;
+    const idLower = attendeeId.toLowerCase();
+    return this.db.attendees.find((a) => a.id.toLowerCase() === idLower) ?? null;
   }
   async getAttendeeByEmail(eventId: string, email: string) {
     const e = email.toLowerCase();
@@ -189,10 +236,11 @@ export class MockStore implements DataAdapter {
       // Walk-in (or plenary session): record attendance anyway
       reg = { id: id("reg"), attendeeId, sessionId, status: "checked_in", createdAt: new Date().toISOString() };
       this.db.registrations.push(reg);
-    } else {
+      this.save();
+    } else if (reg.status !== "checked_in") {
       reg.status = "checked_in";
+      this.save();
     }
-    this.save();
     return reg;
   }
 
@@ -286,8 +334,6 @@ export class MockStore implements DataAdapter {
     return photo;
   }
 
-  private photoBlobs = new Map<string, Buffer>();
-
   async getPhotoFile(photoId: string) {
     const photo = this.db.photos.find((p) => p.id === photoId);
     if (!photo) return null;
@@ -295,11 +341,13 @@ export class MockStore implements DataAdapter {
     if (!data) {
       try {
         data = fs.readFileSync(path.join(this.dir, "photos", photoId));
+        this.photoBlobs.set(photoId, data);
       } catch {
-        return null;
+        data = getSeedPhotoBuffer(photoId);
+        if (data) this.photoBlobs.set(photoId, data);
       }
     }
-    return { photo, data };
+    return data ? { photo, data } : null;
   }
 
   async deletePhoto(photoId: string, eventId: string) {
@@ -308,7 +356,7 @@ export class MockStore implements DataAdapter {
     if (this.db.photos.length === before) return false;
     this.photoBlobs.delete(photoId);
     try {
-      fs.rmSync(path.join(this.dir, "photos", photoId), { force: true });
+      fs.unlinkSync(path.join(this.dir, "photos", photoId));
     } catch {
       /* in-memory only */
     }

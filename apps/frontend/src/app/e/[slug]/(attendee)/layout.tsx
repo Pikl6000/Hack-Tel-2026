@@ -18,10 +18,10 @@ export default async function EventLayout({ children, params }: { children: Reac
   return (
     <TzProvider eventTz={event.timezone}>
       <EventBrandStyle color={event.brandColor} />
-      <div className="tf-page tf-brand pb-[calc(var(--bottomnav-height)+env(safe-area-inset-bottom))] min-[900px]:pb-0">
+      <div className="tf-page tf-brand pb-[calc(var(--bottomnav-height)+env(safe-area-inset-bottom))] min-[900px]:pb-0 print:bg-white print:pb-0">
         <TopBar base={base} eventName={event.name} logoUrl={event.logoUrl} me={me ? { name: me.name, role: me.role } : null} />
         {latest?.level === "warning" && (
-          <div className="border-b border-tf-warning-line bg-tf-warning-bg text-tf-warning-text" role="status">
+          <div className="border-b border-tf-warning-line bg-tf-warning-bg text-tf-warning-text print:hidden" role="status">
             <div className="tf-container flex items-start gap-2 py-2.5 text-sm">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-tf-warning-icon" aria-hidden />
               <p>

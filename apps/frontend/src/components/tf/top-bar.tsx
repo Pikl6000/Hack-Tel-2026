@@ -31,7 +31,7 @@ export function TopBar({ base, eventName, logoUrl, me }: Props) {
 
   return (
     // z-30: above page-level floating UI (e.g. the "Share a photo" FAB), so the open menu is never covered.
-    <header className="tf-topbar z-30" data-theme={dark ? "dark" : "light"}>
+    <header className="tf-topbar z-30 print:hidden" data-theme={dark ? "dark" : "light"}>
       <div className="tf-topbar__in">
         {/* Name comes from the visible event name + hidden " home" (WCAG 2.5.3: the visible text stays part of the name). */}
         <Link href={base} className="tf-logo">

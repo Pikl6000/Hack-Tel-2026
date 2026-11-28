@@ -74,7 +74,7 @@ Configuration for native dev: copy `apps/backend/.env.example` → `apps/backend
 - Accounts (enter the e-mail, then open the received link and confirm sign-in): `jana@techforward.example` (attendee), `alex@guest.example` (international guest), `petra@techforward.example` (organizer).
 - **Platform admin** at `/admin`: `admin@techforward.example`. Admins create events, edit their settings and branding, add other admins and set anyone's role in an event. Extra admins can be bootstrapped with `ADMIN_EMAILS=a@x.com,b@y.com` on the backend (added at startup if missing).
 - **Demo clock** on Home / Now: moves the app's time before, during or after the event.
-- Reset data: `curl -X POST localhost:4000/api/demo/reset` or delete `apps/backend/.data/`.
+- Reset data (organizer only): sign in as `petra@techforward.example` and use **Reset demo** under the demo clock, or delete `apps/backend/.data/`. Reset invalidates sessions and outstanding sign-in links; request a new link to sign in again. Mail admission limits are kept until their window ends.
 
 ### E-mail sign-in
 
@@ -125,10 +125,11 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | GET/POST | `/api/events/:slug/photos` | POST = organizer only, multipart, ≤ 4 MB (client resizes) |
 | GET/DELETE | `/api/photos/:id` | image proxy · DELETE = organizer only |
 | GET | `/api/sessions/:id` · `/ics` | detail · add to calendar |
-| POST | `/api/sessions/:id/checkin` | |
+| POST | `/api/sessions/:id/checkin` | attendee self check-in (e.g. room-door QR) |
+| POST | `/api/sessions/:id/checkin/attendee` | organizer check-in `{ticket?, attendeeId?}` (`TF:<slug>:<id>`, ID or e-mail) |
 | GET/POST | `/api/sessions/:id/feedback` | |
 | GET | `/api/calendar/:token.ics` | personal calendar feed (webcal) |
-| GET/POST | `/api/demo/clock` · POST `/api/demo/reset` | demo only |
+| GET/POST | `/api/demo/clock` · POST `/api/demo/reset` | demo only · reset = organizer only |
 | POST | `/api/admin/login` `{email, next?}` · `/api/admin/logout` · GET `/api/admin/me` | requests admin e-mailed link (202); non-admin 403; separate session cookie after verification |
 | GET/POST/DELETE | `/api/admin/admins` · `/api/admin/admins/:id` | admin only · cannot remove yourself |
 | GET/POST | `/api/admin/events` | admin only · list with counts · create (slug must be free) |

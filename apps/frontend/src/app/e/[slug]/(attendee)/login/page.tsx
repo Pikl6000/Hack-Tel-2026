@@ -1,3 +1,4 @@
+import { ScanLine } from "lucide-react";
 import { LoginForm } from "@/components/login-form";
 import { HeroArt } from "@/components/tf/hero-art";
 import { loadEvent } from "@/lib/event-context";
@@ -46,6 +47,15 @@ export default async function LoginPage({
       >
         <div className="flex w-full max-w-[420px] flex-1 flex-col min-[900px]:flex-none">
           <h2 className="mb-4 hidden text-[28px] leading-[34px] font-extrabold tracking-[-0.02em] min-[900px]:block">Sign in</h2>
+          {next.includes("checkin=1") && (
+            <p
+              role="status"
+              className="mb-4 flex items-center gap-2.5 rounded-[12px] border border-tf-accent-subtle-line bg-tf-accent-subtle px-3.5 py-2.5 text-sm font-semibold text-tf-accent-text"
+            >
+              <ScanLine className="size-4 shrink-0" aria-hidden />
+              <span>Sign in to complete your session check-in.</span>
+            </p>
+          )}
           <LoginForm next={next} slug={slug} />
         </div>
       </section>
