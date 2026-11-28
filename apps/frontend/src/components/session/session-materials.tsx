@@ -2,13 +2,15 @@ import { ArrowUpRight, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const isPdf = (url: string) => /\.pdf($|[?#])/i.test(url);
+/** Same rule as `SessionSchema.slidesUrl`: guards data that was stored before that validation existed. */
+const isSafe = (url: string) => /^(https?:\/\/|\/(?!\/))/i.test(url);
 
 /**
  * Link to the speaker's slides (`Session.slidesUrl`), the "event materials" part of the session page.
  * Renders nothing when the event has no slides for this session.
  */
 export function SlidesCard({ url }: { url?: string }) {
-  if (!url) return null;
+  if (!url || !isSafe(url)) return null;
   return (
     <a
       href={url}
@@ -30,7 +32,7 @@ export function SlidesCard({ url }: { url?: string }) {
 
 /** Compact "Slides" button for the session side panel. */
 export function SlidesButton({ url, className }: { url?: string; className?: string }) {
-  if (!url) return null;
+  if (!url || !isSafe(url)) return null;
   return (
     <a href={url} target="_blank" rel="noreferrer" className={cn("tf-btn tf-btn--secondary", className)}>
       <FileText aria-hidden /> Slides

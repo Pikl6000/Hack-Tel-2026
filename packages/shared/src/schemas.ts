@@ -85,7 +85,11 @@ export const SessionSchema = z.object({
   /** Plenary sessions are for everyone: no registration needed. */
   plenary: z.boolean().default(false),
   teamsJoinUrl: z.string().optional(),
-  slidesUrl: z.string().optional(),
+  // Only web links or paths on this site: never javascript:, data: or protocol-relative URLs.
+  slidesUrl: z
+    .string()
+    .regex(/^(https?:\/\/|\/(?!\/))/i, "Slides must be an http(s) link or a path starting with /")
+    .optional(),
   recordingUrl: z.string().optional(),
 });
 export type Session = z.infer<typeof SessionSchema>;
