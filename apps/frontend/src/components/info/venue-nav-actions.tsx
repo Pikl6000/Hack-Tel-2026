@@ -18,8 +18,19 @@ type Props = {
 export function VenueNavActions({ venue, variant = "hero" }: Props) {
   const [platform, setPlatform] = useState<DevicePlatform>("other");
   const [open, setOpen] = useState(false);
+  const [align, setAlign] = useState<"left" | "right">("left");
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+
+  function computeAlign(): "left" | "right" {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect || typeof window === "undefined") return "left";
+    const menuWidth = 192;
+    const margin = 16;
+    const fitsLeft = rect.left + menuWidth <= window.innerWidth - margin;
+    const fitsRight = rect.right - menuWidth >= margin;
+    return !fitsLeft && fitsRight ? "right" : "left";
+  }
 
   useEffect(() => {
     setPlatform(detectDevicePlatform());
@@ -35,11 +46,14 @@ export function VenueNavActions({ venue, variant = "hero" }: Props) {
       setOpen(false);
       triggerRef.current?.focus();
     };
+    const onResize = () => setAlign(computeAlign());
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onResize);
     return () => {
       document.removeEventListener("mousedown", onMouseDown);
       document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onResize);
     };
   }, [open]);
 
@@ -69,7 +83,10 @@ export function VenueNavActions({ venue, variant = "hero" }: Props) {
             type="button"
             aria-haspopup="menu"
             aria-expanded={open}
-            onClick={() => setOpen((prev) => !prev)}
+            onClick={() => {
+              if (!open) setAlign(computeAlign());
+              setOpen((prev) => !prev);
+            }}
             className={cn("tf-btn", isHero ? "tf-btn--ghost" : "tf-btn--quiet", btnHeight)}
           >
             <span>Open in…</span>
@@ -80,7 +97,10 @@ export function VenueNavActions({ venue, variant = "hero" }: Props) {
             <div
               role="menu"
               data-theme="light"
-              className="absolute right-0 top-[calc(100%+8px)] z-40 min-w-48 rounded-[16px] border border-tf-line bg-tf-surface p-1.5 text-tf-text min-[900px]:left-0 min-[900px]:right-auto"
+              className={cn(
+                "absolute top-[calc(100%+8px)] z-40 min-w-48 max-w-[calc(100vw-2rem)] rounded-[16px] border border-tf-line bg-tf-surface p-1.5 text-tf-text",
+                align === "right" ? "right-0" : "left-0",
+              )}
               style={{ boxShadow: "var(--shadow-toast)" }}
             >
               {nav.secondary.map((option) => (

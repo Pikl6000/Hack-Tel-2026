@@ -253,6 +253,14 @@ const HTTP_URL_OR_PATH = /^(https?:\/\/[^\s]+|\/(?!\/)[^\s]*)$/i;
 const optionalUrl = optionalLink(HTTP_URL, "Use a link starting with https://");
 const optionalImageUrl = optionalLink(HTTP_URL_OR_PATH, "Use a link starting with https:// or a path starting with /");
 
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => v || undefined);
+
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** Event fields an admin can set. id is generated, slug cannot change after creation. */
@@ -264,12 +272,20 @@ const EventFields = z.object({
   start: isoWithOffset,
   end: isoWithOffset,
   timezone: z.string().refine(isTimeZone, "Unknown time zone"),
-  venue: z.object({
-    name: z.string().trim().min(1).max(120),
-    address: z.string().trim().max(300).default(""),
-    mapUrl: optionalUrl,
-    floorPlanUrl: optionalUrl,
-  }),
+  venue: z
+    .object({
+      name: z.string().trim().min(1).max(120),
+      address: z.string().trim().max(300).default(""),
+      lat: z.number().min(-90).max(90).optional(),
+      lng: z.number().min(-180).max(180).optional(),
+      placeQuery: optionalText(200),
+      mapUrl: optionalUrl,
+      floorPlanUrl: optionalUrl,
+    })
+    .refine((v) => (v.lat === undefined) === (v.lng === undefined), {
+      message: "Provide both latitude and longitude",
+      path: ["lat"],
+    }),
   brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a hex colour like #e20074"),
   logoUrl: optionalImageUrl,
   languages: z.array(z.string().trim().min(2).max(5)).min(1),
