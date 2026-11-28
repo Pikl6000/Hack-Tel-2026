@@ -76,6 +76,14 @@ test("the per-browser demo clock (ba_now cookie) neither expires sessions nor e-
   const session = cookie(res);
   assert.equal((await (await me(`${session}; ${later}`)).json()).attendee.email, "petra@techforward.example");
   assert.equal((await (await me(`${session}; ba_now=2028-01-01T00:00:00Z`)).json()).attendee.email, "petra@techforward.example");
+
+  // Same for the platform admin session (ba_admin).
+  await post("/admin/login", { email: "admin@techforward.example" }, later);
+  const admin = await post("/auth/verify", { token: token() }, later);
+  assert.equal(admin.status, 200);
+  const adminSession = cookie(admin);
+  const adminMe = await app.request("http://api.test/api/admin/me", { headers: { cookie: `${adminSession}; ${later}` } });
+  assert.equal((await adminMe.json()).admin.email, "admin@techforward.example");
 });
 
 test("new attendees verify e-mail, safe redirects, and sessions expire", async () => {
