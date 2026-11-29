@@ -134,8 +134,8 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | GET | `/api/events/:slug/announcements/all` | organizer only · includes drafts and scheduled |
 | PUT/DELETE | `/api/events/:slug/announcements/:id` | organizer only · edit or delete an announcement |
 | GET | `/api/events/:slug/stream` | Server-Sent Events feed, public · `ready` handshake, then `announcement`/`sessions`/`photos`/`event`/`reset` events · heartbeat every 20 s |
-| GET/POST | `/api/events/:slug/photos` | GET = published photos only · POST = organizer only, multipart JPEG/PNG/WebP ≤ 10 MB (client resizes); stored as WebP ≤ 1600 px; with photo control on, checked for the NO PHOTO sticker (#89) |
-| GET/DELETE | `/api/photos/:id` | photo file · `?size=thumb` = WebP preview ≤ 640 px · unpublished photos only for the event's organizer, else 404 · DELETE = organizer only |
+| GET/POST | `/api/events/:slug/photos` | GET = published photos only · POST = organizer of the event or platform admin (#141), multipart JPEG/PNG/WebP ≤ 10 MB (client resizes); stored as WebP ≤ 1600 px; with photo control on, checked for the NO PHOTO sticker (#89) |
+| GET/DELETE | `/api/photos/:id` | photo file · `?size=thumb` = WebP preview ≤ 640 px · unpublished photos only for the event's organizer or a platform admin, else 404 · DELETE = organizer or platform admin |
 | GET | `/api/tiles/:z/:x/:y.png` | venue map tile proxy (OpenStreetMap, cached) · 404 = invalid tile, 503 = tile server down |
 | GET | `/api/sessions/:id` · `/ics` | detail · add to calendar |
 | POST | `/api/sessions/:id/checkin` | attendee self check-in (e.g. room-door QR); walk-in / waitlist only while a seat is free, else 409 `details.reason` `full` / `waitlist` |
@@ -167,7 +167,7 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | POST/GET | `/api/events/:slug/photo-checks` · POST `/api/photos/:id/recheck` | organizer · AI sticker check of waiting photos (background) / of one photo |
 | GET | `/api/events/:slug/photos/review` · POST `/api/photos/:id/review` `{decision: keep\|delete}` | organizer · review queue (flagged + unchecked) and decision; delete removes the file, keeps the record |
 | PATCH | `/api/admin/events/:slug/status` `{status}` | admin only (#96) · `draft` / `published` / `archived`; draft events return 404 on public/attendee APIs except for admins and the event's organizers |
-| GET | `/api/events/:slug/photos/all` · PATCH `/api/photos/:id/moderation` `{action: hide\|approve}` | organizer (#29) · list published + hidden photos; hide/approve a photo without deleting its file; uploads verify magic bytes and enforce 20 uploads/min per user (429) |
+| GET | `/api/events/:slug/photos/all` · PATCH `/api/photos/:id/moderation` `{action: hide\|approve}` | organizer or platform admin (#29, #141) · list published + hidden photos; hide/approve a photo without deleting its file; uploads verify magic bytes and enforce 20 uploads/min per user (429) |
 | GET | `/health` | |
 
 ## Next: Microsoft 365

@@ -34,7 +34,8 @@ export type CheckInResult =
 
 export type NewPhoto = {
   eventId: string;
-  uploader: Attendee;
+  /** An organizer of the event or a platform admin. */
+  uploader: Pick<Attendee, "id" | "name">;
   caption?: string;
   sessionId?: string;
   contentType: string;

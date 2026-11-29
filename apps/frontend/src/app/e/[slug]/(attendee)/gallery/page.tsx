@@ -1,4 +1,5 @@
 import { PhotosView } from "@/components/photos/photos-view";
+import { loadAdmin } from "@/lib/admin-context";
 import { loadAllPhotos, loadEvent, loadPhotos } from "@/lib/event-context";
 
 export default async function GalleryPage({
@@ -10,8 +11,9 @@ export default async function GalleryPage({
 }) {
   const { slug } = await params;
   const { album } = await searchParams;
-  const { event, me, sessions, rooms } = await loadEvent(slug);
-  const isOrganizer = me?.role === "organizer" && me.eventId === event.id;
+  const [{ event, me, sessions, rooms }, admin] = await Promise.all([loadEvent(slug), loadAdmin()]);
+  // Organizers of this event and platform admins manage photos (#141).
+  const isOrganizer = (me?.role === "organizer" && me.eventId === event.id) || admin !== null;
   const photos = isOrganizer ? await loadAllPhotos(slug) : await loadPhotos(slug);
   const roomName = new Map(rooms.map((room) => [room.id, room.name]));
 
