@@ -148,7 +148,7 @@ export function DoorCheckInBanner({
           </div>
         </div>
         <button type="button" onClick={() => void runCheckIn()} className="tf-btn tf-btn--secondary">
-          Try again
+          {t("checkin.retry")}
         </button>
       </div>
     );

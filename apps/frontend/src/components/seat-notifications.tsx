@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { PartyPopper, X } from "lucide-react";
 import type { NotificationDto, NotificationsResponse } from "@hacktel/shared";
+import { useT } from "@/components/i18n";
 import { TimeRange } from "@/components/tz";
 
 /**
@@ -15,6 +16,7 @@ import { TimeRange } from "@/components/tz";
 export function SeatNotifications({ base }: { base: string }) {
   const pathname = usePathname();
   const [items, setItems] = useState<NotificationDto[]>([]);
+  const { t } = useT();
 
   useEffect(() => {
     let cancelled = false;
@@ -39,7 +41,7 @@ export function SeatNotifications({ base }: { base: string }) {
       if (!res.ok) throw new Error();
     } catch {
       setItems(previous);
-      toast.error("Could not close the notification — try again");
+      toast.error(t("seatNotif.dismissFailed"));
     }
   }
 
@@ -51,19 +53,19 @@ export function SeatNotifications({ base }: { base: string }) {
         <div key={n.id} className="tf-container flex items-start gap-3 py-2.5 text-sm">
           <PartyPopper className="mt-0.5 size-4 shrink-0" aria-hidden />
           <p className="min-w-0 flex-1">
-            <span className="font-bold">A seat opened up — you’re in!</span>{" "}
-            You moved from the waitlist to{" "}
+            <span className="font-bold">{t("seatNotif.title")}</span>{" "}
+            {t("seatNotif.movedPrefix")}{" "}
             <Link href={`${base}/sessions/${n.session.id}`} className="font-semibold underline underline-offset-2">
               {n.session.title}
             </Link>{" "}
             (<TimeRange start={n.session.start} end={n.session.end} />
-            ). It’s now in your agenda.
+            ). {t("seatNotif.inAgenda")}
           </p>
           <button
             type="button"
             onClick={() => dismiss(n.id)}
             className="-m-2 grid size-10 shrink-0 place-items-center rounded-full hover:bg-black/5 focus-visible:outline-2"
-            aria-label={`Dismiss notification about ${n.session.title}`}
+            aria-label={t("seatNotif.dismiss", { title: n.session.title })}
           >
             <X className="size-4" aria-hidden />
           </button>

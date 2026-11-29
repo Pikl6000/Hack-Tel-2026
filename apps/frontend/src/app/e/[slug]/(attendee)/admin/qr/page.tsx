@@ -6,9 +6,8 @@ import { ArrowLeft, MapPin, ScanLine } from "lucide-react";
 import { PrintButton } from "@/components/print-button";
 import { TrackBadge } from "@/components/tf/badges";
 import { initials } from "@/components/tf/track";
-import { TimeRange } from "@/components/tz";
 import { loadEvent } from "@/lib/event-context";
-import { formatDate } from "@hacktel/shared";
+import { formatDate, formatRange } from "@hacktel/shared";
 
 export default async function AdminDoorQrPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -85,7 +84,7 @@ export default async function AdminDoorQrPage({ params }: { params: Promise<{ sl
                   {room ? [room.name, room.floor].filter(Boolean).join(" · ") : "Room TBD"}
                 </span>
                 <span className="text-xs font-semibold text-tf-text-3 tabular-nums">
-                  <TimeRange start={s.start} end={s.end} />
+                  {formatRange(s.start, s.end, event.timezone)}
                 </span>
               </div>
 
