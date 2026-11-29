@@ -209,3 +209,48 @@ test("a missing offline shell still returns a valid response after asset cache e
   assert.equal(response.status, 503);
   assert.match(await response.text(), /Reconnect/);
 });
+
+test("magic-link verify and admin logout clear saved personal copies", async () => {
+  const app = runtime();
+  await app.save();
+  app.setNetwork(async () => new Response('{"ok":true}'));
+  await app.request(`${origin}/api/auth/verify`, { method: "POST" });
+  assert.equal(await app.saved(), undefined);
+  assert.ok(app.messages.some((m) => m.type === "PAGES_CLEARED"));
+
+  app.setNetwork(async () => new Response(html, { headers: { "Content-Type": "text/html" } }));
+  await app.save();
+  assert.ok(await app.saved());
+  app.setNetwork(async () => new Response('{"ok":true}'));
+  await app.request(`${origin}/api/admin/logout`, { method: "POST" });
+  assert.equal(await app.saved(), undefined);
+});
+
+test("AI chat turns do not refetch saved pages, while event-chat apply refreshes them", async () => {
+  const app = runtime();
+  await app.save();
+  const fetched = [];
+  app.setNetwork(async (request) => {
+    const url = typeof request === "string" ? request : request.url;
+    fetched.push(url);
+    if (url.includes("/api/")) return new Response('{"ok":true}');
+    return new Response(html.replace("Jana’s ticket", "After apply"), { headers: { "Content-Type": "text/html" } });
+  });
+  await app.request(`${origin}/api/chat`, { method: "POST" });
+  await app.request(`${origin}/api/events/any-event/ai/event-chat`, { method: "POST" });
+  await app.request(`${origin}/api/admin/ai/event-chat`, { method: "POST" });
+  assert.equal(fetched.length, 3);
+  assert.match(await (await app.saved()).text(), /Jana’s ticket/);
+
+  await app.request(`${origin}/api/events/any-event/ai/event-chat/s1/apply`, { method: "POST" });
+  assert.match(await (await app.saved()).text(), /After apply/);
+});
+
+test("offline snapshot hides both English and Slovak filter and timezone controls", async () => {
+  const app = runtime();
+  await app.save();
+  const body = await (await app.saved()).text();
+  assert.match(body, /\[data-offline-hide\]/);
+  assert.match(body, /Časové pásmo/);
+  assert.match(body, /Filtrovať program/);
+});
