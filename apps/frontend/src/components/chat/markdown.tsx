@@ -57,6 +57,8 @@ function parseBlocks(source: string): Block[] {
 }
 
 const INLINE = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\[[^\]]+\]\([^)\s]+\)|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;
+// Prose links must remain inline; tf-link is a 44px-high standalone tap target.
+const LINK_CLASS = "text-tf-accent-text font-semibold underline underline-offset-2 hover:no-underline";
 
 function safeHref(href: string): string | null {
   if (href.startsWith("/") && !href.startsWith("//")) return href;
@@ -84,11 +86,11 @@ function inline(text: string, onNavigate?: () => void): ReactNode[] {
       const href = safeHref(link[2]);
       if (!href) return <Fragment key={i}>{link[1]}</Fragment>;
       return href.startsWith("/") ? (
-        <Link key={i} href={href} className="tf-link" onClick={onNavigate}>
+        <Link key={i} href={href} className={LINK_CLASS} onClick={onNavigate}>
           {link[1]}
         </Link>
       ) : (
-        <a key={i} href={href} className="tf-link" target="_blank" rel="noopener noreferrer">
+        <a key={i} href={href} className={LINK_CLASS} target="_blank" rel="noopener noreferrer">
           {link[1]}
         </a>
       );
