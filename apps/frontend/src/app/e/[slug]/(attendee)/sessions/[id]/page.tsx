@@ -135,7 +135,7 @@ export default async function SessionPage({
               )}
               {((isOrganizer && started) || photos.length > 0) && (
                 <section className={styles.section}>
-                  <div className="flex flex-wrap items-center justify-between gap-2"><h2>{t("session.photos")}</h2><Link href={`/e/${slug}/gallery`} className="tf-link text-sm">{t("session.allPhotos")}</Link></div>
+                  <div className="flex flex-wrap items-center justify-between gap-2"><h2>{t("session.photos")}</h2><Link href={`/e/${slug}/gallery?album=${encodeURIComponent(s.id)}`} className="tf-link text-sm">{t("session.allPhotos")}</Link></div>
                   {isOrganizer && started && <PhotoUpload slug={slug} sessionId={s.id} />}
                   <SessionPhotos photos={photos} sessionTitle={s.title} isOrganizer={isOrganizer} />
                 </section>
