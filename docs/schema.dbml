@@ -97,6 +97,15 @@ Enum material_kind {         // [new] O-24
   other
 }
 
+Enum notification_type {     // [existing] personal attendee notifications
+  waitlist_promoted
+}
+
+Enum auth_identity_kind {    // [existing] magic-link authentication
+  attendee
+  admin
+}
+
 //////////////////////////////////////////////////////////////
 // Platform
 //////////////////////////////////////////////////////////////
@@ -386,6 +395,7 @@ Table photo_imports {        // [new] one photo import run from an external fold
   photosFound int [not null, default: 0]
   photosImported int [not null, default: 0]
   photosFlagged int [not null, default: 0]
+  photosChecked int [note: 'photos of this import the sticker check has finished (#89)']
   error varchar
   startedBy varchar [not null, note: 'organizer/admin id']
   startedAt timestamptz [not null]
@@ -422,5 +432,57 @@ Table feedback {             // [existing] P-30, O-26
 
   Indexes {
     (sessionId, attendeeId) [unique]
+  }
+}
+
+//////////////////////////////////////////////////////////////
+// Notifications & e-mail authentication
+//////////////////////////////////////////////////////////////
+
+Table notifications {        // [existing] waitlist promotion notices
+  id varchar [pk]
+  attendeeId varchar [not null, ref: > attendees.id]
+  type notification_type [not null]
+  sessionId varchar [not null, ref: > sessions.id]
+  createdAt timestamptz [not null]
+  dismissedAt timestamptz
+
+  Indexes {
+    (attendeeId, createdAt)
+  }
+}
+
+Table magic_links {          // [existing] hashed one-time sign-in links
+  hash varchar [pk]
+  kind auth_identity_kind [not null]
+  id varchar [not null]
+  next varchar [not null]
+  expiresAt bigint [not null, note: 'epoch milliseconds']
+  used boolean [not null, default: false]
+
+  Indexes {
+    (expiresAt)
+  }
+}
+
+Table auth_sessions {        // [existing] hashed opaque login sessions
+  hash varchar [pk]
+  kind auth_identity_kind [not null]
+  id varchar [not null]
+  expiresAt bigint [not null, note: 'epoch milliseconds']
+
+  Indexes {
+    (expiresAt)
+  }
+}
+
+Table auth_mail_admissions { // [existing] sliding-window mail rate limits
+  id bigserial [pk]
+  emailHash varchar [not null]
+  createdAt bigint [not null, note: 'epoch milliseconds (real clock)']
+
+  Indexes {
+    (createdAt)
+    (emailHash, createdAt)
   }
 }

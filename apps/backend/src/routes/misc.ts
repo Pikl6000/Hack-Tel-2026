@@ -5,7 +5,6 @@ import { bootstrapAdmins, data } from "../data";
 import { CLOCK_COOKIE, HttpError, currentAttendee, getNow, parseJson, publicBaseUrl, requireOrganizer } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
 import { publish, publishAll } from "../lib/live";
-import type { MockStore } from "../data/mock-store";
 
 /**
  * Photo files from the backend's file volume (the browser never sees storage paths).
@@ -86,8 +85,8 @@ demo.post("/clock", async (c) => {
 demo.post("/reset", async (c) => {
   // Destructive: wipe the whole store. Only an organizer may do it.
   await requireOrganizer(c);
-  if ((process.env.DATA_PROVIDER?.trim() || "mock") !== "mock") throw new HttpError(400, "Only for mock data");
-  (data as MockStore).reset();
+  if (!data.reset) throw new HttpError(400, "Reset is not supported by this data provider");
+  await data.reset();
   deleteCookie(c, CLOCK_COOKIE, { path: "/" });
   // The seed only has the demo admin: bring back the ones from ADMIN_EMAILS too.
   await bootstrapAdmins();
