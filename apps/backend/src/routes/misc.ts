@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { PhotoModerationInput, arePhotosExpired, type PhotoDto } from "@hacktel/shared";
@@ -7,7 +7,7 @@ import { resetChatSessions } from "../ai/chat-sessions";
 import { resetEventChats } from "../ai/event-chat";
 import { resetIndexCache } from "../ai/indexer";
 import { resetCheckRuns } from "../ai/photo-check";
-import { ADMIN_COOKIE, CLOCK_COOKIE, HttpError, SESSION_COOKIE, canAccessEvent, currentAttendee, getNow, parseJson, publicBaseUrl, requireOrganizer } from "../lib/http";
+import { ADMIN_COOKIE, CLOCK_COOKIE, HttpError, SESSION_COOKIE, canAccessEvent, currentAdmin, currentAttendee, getNow, parseJson, publicBaseUrl, requireOrganizer } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
 import { publish, publishAll } from "../lib/live";
 import { expireEventPhotos } from "../lib/photo-retention";
@@ -27,13 +27,14 @@ photos.get("/:id", async (c) => {
   if ((await expireEventPhotos(event)) > 0 || arePhotosExpired(event, getNow(c).now)) {
     throw new HttpError(404, "Photo not found");
   }
-  // Flagged / unchecked photos only for the organizer of their event (#89); the same 404 for everyone else.
+  // Flagged / unchecked photos only for the organizer of their event (#89) or a platform admin (#141);
+  // the same 404 for everyone else.
   const status = file.photo.status ?? "published";
   if (status !== "published") {
+    if (status === "discarded" || status === "expired") throw new HttpError(404, "Photo not found");
     const me = await currentAttendee(c);
-    if (!me || me.role !== "organizer" || me.eventId !== file.photo.eventId || status === "discarded" || status === "expired") {
-      throw new HttpError(404, "Photo not found");
-    }
+    const isOrganizer = me?.role === "organizer" && me.eventId === file.photo.eventId;
+    if (!isOrganizer && !(await currentAdmin(c))) throw new HttpError(404, "Photo not found");
   }
   const isDraftEvent = (event.status ?? "published") === "draft";
   return c.body(new Uint8Array(file.data), 200, {
@@ -43,9 +44,24 @@ photos.get("/:id", async (c) => {
   });
 });
 
+/**
+ * Who may moderate or delete a photo: an organizer (scoped to their own event) or a platform
+ * admin (scoped to the photo's event, #141). An admin asking about an unknown photo gets 404.
+ */
+async function requirePhotoManager(c: Context, photoId: string) {
+  const admin = await currentAdmin(c);
+  if (admin) {
+    const found = await data.getPhotoFile(photoId, "thumb");
+    if (!found) throw new HttpError(404, "Photo not found");
+    return { id: admin.id, eventId: found.photo.eventId };
+  }
+  const me = await requireOrganizer(c);
+  return { id: me.id, eventId: me.eventId };
+}
+
 /** Organizer moderation: hide a photo from the public gallery or approve/restore it (#29). */
 photos.patch("/:id/moderation", async (c) => {
-  const me = await requireOrganizer(c);
+  const me = await requirePhotoManager(c, c.req.param("id"));
   const { action } = await parseJson(c, PhotoModerationInput);
   const photo = (await data.listPhotos(me.eventId)).find((p) => p.id === c.req.param("id"));
   if (!photo) throw new HttpError(404, "Photo not found");
@@ -67,7 +83,7 @@ photos.patch("/:id/moderation", async (c) => {
 });
 
 photos.delete("/:id", async (c) => {
-  const me = await requireOrganizer(c);
+  const me = await requirePhotoManager(c, c.req.param("id"));
   if (!(await data.deletePhoto(c.req.param("id"), me.eventId))) throw new HttpError(404, "Photo not found");
   publish(me.eventId, "photos");
   return c.json({ ok: true });

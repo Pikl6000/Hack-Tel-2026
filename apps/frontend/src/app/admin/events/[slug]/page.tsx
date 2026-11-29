@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, CalendarCog, Sparkles } from "lucide-react";
-import type { AdminEventResponse, EventResponse, PeopleResponse, SessionsResponse } from "@hacktel/shared";
+import type { AdminEventResponse, EventResponse, PeopleResponse, PhotosResponse, SessionsResponse } from "@hacktel/shared";
 import { EventForm } from "@/components/admin/event-form";
+import { EventPhotos } from "@/components/admin/event-photos";
 import { EventStatusToggle } from "@/components/admin/event-status-toggle";
 import { PeopleRoles } from "@/components/admin/people-roles";
 import { SetupChecklist } from "@/components/admin/setup-checklist";
@@ -15,19 +16,21 @@ export default async function AdminEventPage({ params }: { params: Promise<{ slu
   await requireAdminPage(`/admin/events/${slug}`);
   const path = `/api/admin/events/${encodeURIComponent(slug)}`;
   const publicPath = `/api/events/${encodeURIComponent(slug)}`;
-  let data: [AdminEventResponse, PeopleResponse, EventResponse, SessionsResponse];
+  let data: [AdminEventResponse, PeopleResponse, EventResponse, SessionsResponse, PhotosResponse];
   try {
     data = await Promise.all([
       api<AdminEventResponse>(path),
       api<PeopleResponse>(`${path}/people`),
       api<EventResponse>(publicPath),
       api<SessionsResponse>(`${publicPath}/sessions`),
+      api<PhotosResponse>(`${publicPath}/photos/all`),
     ]);
   } catch (e) {
     if (e instanceof BackendError && e.status === 404) notFound();
     throw e;
   }
-  const [{ event }, { people }, { rooms }, { sessions }] = data;
+  const [{ event }, { people }, { rooms }, { sessions }, { photos }] = data;
+  const roomName = new Map(rooms.map((room) => [room.id, room.name]));
   const organizers = people.filter((p) => p.role === "organizer").length;
 
   return (
@@ -84,6 +87,13 @@ export default async function AdminEventPage({ params }: { params: Promise<{ slu
           <PeopleRoles slug={event.slug} people={people} />
         </section>
       </div>
+
+      <EventPhotos
+        slug={event.slug}
+        timezone={event.timezone}
+        sessions={sessions.map(({ id, title, start, roomId }) => ({ id, title, start, room: roomName.get(roomId) }))}
+        photos={photos}
+      />
     </div>
   );
 }

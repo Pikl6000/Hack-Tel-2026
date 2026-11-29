@@ -147,9 +147,9 @@ export function toPerson(a: Attendee) {
  */
 export async function requireEventEditor(c: Context, event: EventConfig) {
   const admin = await currentAdmin(c);
-  if (admin) return { name: admin.name };
+  if (admin) return { id: admin.id, name: admin.name };
   const me = await currentAttendee(c);
   if (!me) throw new HttpError(401, "Not signed in");
   if (me.role !== "organizer" || me.eventId !== event.id) throw new HttpError(403, "Organizers only");
-  return { name: me.name };
+  return { id: me.id, name: me.name };
 }
