@@ -110,6 +110,15 @@ CREATE TABLE IF NOT EXISTS auth_mail_admissions (
 CREATE INDEX IF NOT EXISTS auth_mail_admissions_created_idx ON auth_mail_admissions ("createdAt");
 CREATE INDEX IF NOT EXISTS auth_mail_admissions_email_idx ON auth_mail_admissions ("emailHash", "createdAt");
 
+-- Announcement scheduling and pinning (#79), columns added after the first schema version.
+DO $$ BEGIN
+  CREATE TYPE announcement_status AS ENUM ('published', 'draft', 'scheduled');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS "status" announcement_status NOT NULL DEFAULT 'published';
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS "publishAt" timestamptz;
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS "pinned" boolean NOT NULL DEFAULT false;
+
 -- NO PHOTO sticker check (#89), columns added after the first schema version.
 ALTER TABLE events ADD COLUMN IF NOT EXISTS "photoCheckEnabled" boolean NOT NULL DEFAULT false;
 ALTER TABLE photo_imports ADD COLUMN IF NOT EXISTS "photosChecked" int CHECK ("photosChecked" >= 0);
