@@ -167,6 +167,7 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | POST/GET | `/api/events/:slug/photo-checks` · POST `/api/photos/:id/recheck` | organizer · AI sticker check of waiting photos (background) / of one photo |
 | GET | `/api/events/:slug/photos/review` · POST `/api/photos/:id/review` `{decision: keep\|delete}` | organizer · review queue (flagged + unchecked) and decision; delete removes the file, keeps the record |
 | PATCH | `/api/admin/events/:slug/status` `{status}` | admin only (#96) · `draft` / `published` / `archived`; draft events return 404 on public/attendee APIs except for admins and the event's organizers |
+| POST | `/api/admin/events/:slug/duplicate` `{slug, name, start?}` | admin only (O-10, #128) · copies settings, tracks, rooms, speakers and sessions as a new draft (`sourceEventId`), dates moved by `start - source.start`; no attendees, registrations, photos, slides or announcements · 201 / 409 taken slug / 404 |
 | GET | `/api/events/:slug/photos/all` · PATCH `/api/photos/:id/moderation` `{action: hide\|approve}` | organizer or platform admin (#29, #141) · list published + hidden photos; hide/approve a photo without deleting its file; uploads verify magic bytes and enforce 20 uploads/min per user (429) |
 | GET | `/health` | |
 
