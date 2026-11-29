@@ -11,9 +11,9 @@ export type InfoSection = { key: number; title: string; body: string };
 const SUGGESTED = ["Getting here", "Help desk", "Registration desk", "Accessibility"];
 export const MAX_SECTIONS = 12;
 
-let nextKey = 1;
+/** Deterministic 1-based keys keep SSR and client hydration identical across requests. */
 export function toSections(info: EventConfig["info"] = []): InfoSection[] {
-  return info.map((entry) => ({ key: nextKey++, title: entry.title, body: entry.body }));
+  return info.map((entry, index) => ({ key: index + 1, title: entry.title, body: entry.body }));
 }
 
 /** Keeps field errors (`info.<index>.title|body`) attached to the same row across edits and removals. */
@@ -67,7 +67,7 @@ export function InfoSectionsEditor({
 
   function add(title = "") {
     if (full) return;
-    const key = nextKey++;
+    const key = sections.reduce((max, s) => Math.max(max, s.key), 0) + 1;
     // Focus what still has to be written: the text for a suggested title, otherwise the title.
     focusNext.current = `info-${key}-${title ? "body" : "title"}`;
     onChange([...sections, { key, title, body: "" }]);

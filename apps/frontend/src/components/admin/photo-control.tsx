@@ -36,6 +36,7 @@ export function PhotoControl({
   initialReview,
   initialImport,
   initialSourceUrl,
+  demoLocalFolder,
 }: {
   slug: string;
   timezone: string;
@@ -43,17 +44,37 @@ export function PhotoControl({
   initialReview: ReviewPhoto[];
   initialImport: PhotoImport | null;
   initialSourceUrl: string;
+  demoLocalFolder?: string;
 }) {
   const router = useRouter();
   const [enabled, setEnabled] = useState(initialSettings.enabled);
   const [markers, setMarkers] = useState(initialSettings.markers);
   const [review, setReview] = useState(initialReview);
+  const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const base = `/api/events/${encodeURIComponent(slug)}`;
+
+  useEffect(() => {
+    setEnabled(initialSettings.enabled);
+    setMarkers(initialSettings.markers);
+  }, [initialSettings]);
+
+  useEffect(() => {
+    setReview(initialReview);
+  }, [initialReview]);
+
+  useEffect(() => () => {
+    if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+  }, []);
 
   const reloadReview = useCallback(async () => {
     const r = await call<PhotoReviewResponse>(`${base}/photos/review`);
     setReview(r.photos);
   }, [base]);
+
+  const handleImportFinished = useCallback(async () => {
+    await reloadReview().catch(() => {});
+    router.refresh();
+  }, [reloadReview, router]);
 
   async function toggle(next: boolean) {
     setEnabled(next);
@@ -96,7 +117,11 @@ export function PhotoControl({
               if (review.some((p) => p.status === "pending_check")) {
                 await call<PhotoCheckRun>(`${base}/photo-checks`, { method: "POST" }).catch(() => null);
                 toast.info("Checking the photos that were waiting…");
-                setTimeout(() => void reloadReview(), 4000);
+                if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+                reloadTimerRef.current = setTimeout(() => {
+                  reloadTimerRef.current = null;
+                  void reloadReview().catch(() => {});
+                }, 4000);
               }
             }}
           />
@@ -112,11 +137,9 @@ export function PhotoControl({
         base={base}
         initialImport={initialImport}
         initialSourceUrl={initialSourceUrl}
+        demoLocalFolder={demoLocalFolder}
         checkOn={enabled}
-        onFinished={async () => {
-          await reloadReview();
-          router.refresh();
-        }}
+        onFinished={handleImportFinished}
       />
 
       <ReviewSection base={base} photos={review} timezone={timezone} onChanged={reloadReview} />
@@ -211,12 +234,14 @@ function ImportSection({
   base,
   initialImport,
   initialSourceUrl,
+  demoLocalFolder,
   checkOn,
   onFinished,
 }: {
   base: string;
   initialImport: PhotoImport | null;
   initialSourceUrl: string;
+  demoLocalFolder?: string;
   checkOn: boolean;
   onFinished: () => Promise<void>;
 }) {
@@ -224,13 +249,25 @@ function ImportSection({
   const [sourceUrl, setSourceUrl] = useState(initialSourceUrl);
   const [imp, setImp] = useState<PhotoImport | null>(initialImport);
   const [starting, setStarting] = useState(false);
+  const onFinishedRef = useRef(onFinished);
+  onFinishedRef.current = onFinished;
   const running = imp?.status === "running";
+  const runningId = running ? imp.id : null;
 
   useEffect(() => {
-    if (!imp || imp.status !== "running") return;
+    setImp(initialImport);
+  }, [initialImport]);
+
+  useEffect(() => {
+    if (!runningId) return;
+    let cancelled = false;
+    let polling = false;
     const timer = setInterval(async () => {
+      if (cancelled || polling) return;
+      polling = true;
       try {
-        const { import: next } = await call<{ import: PhotoImport }>(`${base}/photo-imports/${imp.id}`);
+        const { import: next } = await call<{ import: PhotoImport }>(`${base}/photo-imports/${runningId}`);
+        if (cancelled) return;
         setImp(next);
         if (next.status !== "running") {
           clearInterval(timer);
@@ -241,14 +278,19 @@ function ImportSection({
                 : `${next.photosImported} photos imported${next.photosFlagged ? `, ${next.photosFlagged} held for review` : ""}`,
             );
           } else toast.error(next.error ?? "The import failed");
-          await onFinished();
+          await onFinishedRef.current();
         }
       } catch {
         /* keep polling */
+      } finally {
+        polling = false;
       }
     }, 1500);
-    return () => clearInterval(timer);
-  }, [imp, base, onFinished]);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [runningId, base]);
 
   async function start() {
     setStarting(true);
@@ -293,9 +335,11 @@ function ImportSection({
           <CloudDownload aria-hidden /> {running ? "Importing…" : "Import photos"}
         </button>
       </div>
-      <p className="text-xs text-tf-text-3">
-        Demo without Google: <button type="button" className="tf-link min-h-0 text-xs" onClick={() => setSourceUrl("local:ev-techforward-2027")}>local:ev-techforward-2027</button>
-      </p>
+      {demoLocalFolder && (
+        <p className="text-xs text-tf-text-3">
+          Demo without Google: <button type="button" className="tf-link min-h-0 text-xs" onClick={() => setSourceUrl(demoLocalFolder)}>{demoLocalFolder}</button>
+        </p>
+      )}
       {imp && (
         <div className="flex flex-col gap-2" role="status" aria-live="polite">
           <Progress value={imp.status === "running" ? progress : 100} aria-label="Import progress" />
@@ -325,9 +369,14 @@ function ReviewSection({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
+  const checkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = photos.filter((p) => p.status === "pending_check").length;
   const lightboxPhotos = photos.map((p) => ({ id: p.id, url: p.url, caption: p.caption, uploaderName: p.uploaderName }));
   const lightbox = usePhotoLightbox(lightboxPhotos);
+
+  useEffect(() => () => {
+    if (checkTimerRef.current) clearTimeout(checkTimerRef.current);
+  }, []);
 
   async function act(photo: ReviewPhoto, action: "keep" | "delete" | "recheck") {
     setBusy(photo.id);
@@ -353,7 +402,11 @@ function ReviewSection({
     try {
       await call<PhotoCheckRun>(`${base}/photo-checks`, { method: "POST" });
       toast.info("Checking the waiting photos…");
-      setTimeout(() => void onChanged(), 4000);
+      if (checkTimerRef.current) clearTimeout(checkTimerRef.current);
+      checkTimerRef.current = setTimeout(() => {
+        checkTimerRef.current = null;
+        void onChanged().catch(() => {});
+      }, 4000);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not start the check");
     }

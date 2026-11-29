@@ -107,7 +107,7 @@ export function AnnouncementFields({
             required
             maxLength={500}
             rows={3}
-            placeholder="‘Zero trust in practice’ has moved to Room Beta, 1st floor."
+            placeholder="The afternoon workshop has moved to Room 2, 1st floor."
             value={value.message}
             onChange={(e) => set("message")(e.target.value)}
             className={textareaClass}
