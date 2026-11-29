@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { MagicLinkLoginInput, MagicLinkVerifyInput, type MagicLinkVerifiedResponse } from "@hacktel/shared";
 import { data } from "../data";
-import { HttpError, SESSION_COOKIE, authNow, currentAttendee, eventOr404, parseJson, toMe } from "../lib/http";
+import { HttpError, SESSION_COOKIE, authNow, canAccessEvent, currentAttendee, eventOr404, parseJson, toMe } from "../lib/http";
 
 import { endSession, issueSession, requestMagicLink, safeNext, reserveSignInMail, requireSignInConfirmation } from "../lib/magic-link";
 import { hashToken } from "../lib/tokens";
@@ -13,9 +13,15 @@ export const auth = new Hono();
 auth.post("/login", async (c) => {
   const { email, name, country, eventSlug, next } = await parseJson(c, MagicLinkLoginInput);
   await reserveSignInMail(email);
-  const event = eventSlug ? await eventOr404(eventSlug) : (await data.listEvents())[0];
+  const event = eventSlug
+    ? await eventOr404(eventSlug)
+    : (await data.listEvents()).find((e) => (e.status ?? "published") !== "draft");
   if (!event) throw new HttpError(404, "Event not found");
   let attendee = await data.getAttendeeByEmail(event.id, email);
+  if ((event.status ?? "published") === "draft") {
+    const allowed = (await canAccessEvent(c, event)) || attendee?.role === "organizer";
+    if (!allowed) throw new HttpError(404, "Event not found");
+  }
   if (!attendee) {
     if (!name) throw new HttpError(404, "Unknown e-mail — add your name to register", { needsName: true });
     const isExternal = !email.endsWith(`@${INTERNAL_DOMAIN}`);

@@ -401,10 +401,12 @@ const endAfterStart = (e: { start: string; end: string }) => Date.parse(e.end) >
 
 export const EventInput = EventFields.refine(endAfterStart, { message: "End must be after start", path: ["end"] });
 
-export const EventUpdateInput = EventFields.omit({ slug: true }).refine(endAfterStart, {
-  message: "End must be after start",
-  path: ["end"],
-});
+export const EventUpdateInput = EventFields.omit({ slug: true })
+  .extend({ status: z.enum(["draft", "published", "archived"]).optional() })
+  .refine(endAfterStart, {
+    message: "End must be after start",
+    path: ["end"],
+  });
 
 /** Add a person to an event with a role (or change the role of someone already there). */
 export const PersonInput = z.object({
@@ -583,3 +585,7 @@ export const AdminMagicLinkLoginInput = AdminLoginInput.extend({ next: z.string(
 
 /** Event fields of a draft that is filled in step by step: every field optional, start < end checked by `checkDraft`. */
 export const EventDraftFields = EventFields.partial();
+
+/* ---------- Event status (#96) ---------- */
+
+export const EventStatusInput = z.object({ status: EventStatusSchema });

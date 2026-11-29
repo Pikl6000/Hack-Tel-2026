@@ -3,6 +3,7 @@ import { ArrowUpRight, Plus, Settings } from "lucide-react";
 import type { AdminEventsResponse, AdminsResponse } from "@hacktel/shared";
 import { formatDate } from "@hacktel/shared";
 import { AdminsPanel } from "@/components/admin/admins-panel";
+import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
 import { requireAdminPage } from "@/lib/admin-context";
 
@@ -41,7 +42,19 @@ export default async function AdminHome() {
                   aria-hidden
                 />
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <h2 className="text-lg leading-6 font-bold">{e.name}</h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-lg leading-6 font-bold">{e.name}</h2>
+                    {e.status === "draft" && (
+                      <Badge variant="outline" className="border-tf-warning-line bg-tf-warning-bg text-tf-warning-text font-semibold">
+                        Draft
+                      </Badge>
+                    )}
+                    {e.status === "archived" && (
+                      <Badge variant="secondary" className="font-semibold">
+                        Archived
+                      </Badge>
+                    )}
+                  </div>
                   <span className="text-[13px] text-tf-text-2">
                     {formatDate(e.start, e.timezone)} · {e.venue.name} · /e/{e.slug}
                   </span>
