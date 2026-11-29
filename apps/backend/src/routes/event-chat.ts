@@ -25,6 +25,7 @@ import { EVENT_CHAT_TIMEOUT_MS, type EventChatSession, type EventEditContext, cl
 import { createRateLimiter } from "../ai/rate-limit";
 import { toHttpError } from "../ai/structured";
 import { withCoordinates } from "../lib/geocode";
+import { planSessionWrites } from "../lib/session-write-order";
 import { HttpError, currentAdmin, currentAttendee, eventOr404, getNow, parseJson, requireAdmin } from "../lib/http";
 import { publish } from "../lib/live";
 
@@ -224,6 +225,17 @@ eventEditChat.post("/:slug/ai/event-chat/:sessionId/apply", async (c) => {
       return { key: s.key, ...r.data };
     });
 
+  // Plan the order of the session writes so that no single write clashes in a room;
+  // a programme that cannot be saved is refused here, before anything is written.
+  const removedIds = new Set(removedSessions.map((ch) => ch.key!));
+  const plan = planSessionWrites(
+    current.saved.map((s) => ({ id: s.id, roomId: s.roomId, start: s.start, end: s.end })),
+    removedIds,
+    sessions.map((s) => ({ id: s.key, roomId: s.roomId, start: s.start, end: s.end })),
+  );
+  if (!plan) throw new HttpError(409, "These changes swap sessions between the same time slots. Move one of them to another time or room first, then the rest.");
+  const byKey = new Map(sessions.map((s) => [s.key, s]));
+
   if (update?.success) {
     const { wifi, info, ...fields } = update.data;
     await data.updateEvent(event.id, {
@@ -257,7 +269,10 @@ eventEditChat.post("/:slug/ai/event-chat/:sessionId/apply", async (c) => {
     else if (speakerKinds.get(key) === "changed") await data.updateSpeaker(key, speaker);
   }
   const savedById = new Map(current.saved.map((s) => [s.id, s]));
-  for (const { key, ...s } of sessions) {
+  // Removed sessions first, so their slots are free; then the writes in the planned order.
+  for (const id of removedIds) await data.deleteSession(id);
+  for (const { id } of plan) {
+    const { key, ...s } = byKey.get(id)!;
     const fields = {
       ...s,
       start: toEventZoneIso(s.start, tz),
@@ -270,7 +285,6 @@ eventEditChat.post("/:slug/ai/event-chat/:sessionId/apply", async (c) => {
     if (saved) await data.updateSession(key, { ...persisted(saved), ...fields });
     else await data.createSession({ ...fields, eventId: event.id });
   }
-  for (const ch of removedSessions) await data.deleteSession(ch.key!);
   for (const ch of changes.filter((x) => x.kind === "removed")) {
     if (ch.section === "speakers") await data.deleteSpeaker(ch.key!);
     if (ch.section === "tracks") await data.deleteTrack(ch.key!);

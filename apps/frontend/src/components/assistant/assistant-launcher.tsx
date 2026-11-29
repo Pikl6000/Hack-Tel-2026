@@ -27,8 +27,8 @@ export function AssistantLauncher({ slug, eventName, userKey }: { slug: string; 
     toExtra: (r) => r.cards,
   });
 
-  // The sign-in pages have their own focus; keep the button out of the way there.
-  if (pathname?.includes("/login")) return null;
+  // The sign-in pages have their own focus, and the organizer's "Edit with AI" page is a chat already.
+  if (pathname?.includes("/login") || /\/admin\/ai\/?$/.test(pathname ?? "")) return null;
 
   const close = () => setOpen(false);
   // On phones the gallery has its own floating "Share a photo" button (photo-upload.tsx,

@@ -114,3 +114,16 @@ Page: `/admin/events/new` (create, with "Create with AI" as the default when AI 
 - **Rules:** the slug cannot change; a session with registrations (incl. waitlist) cannot be removed: the tool refuses, and the response has a warning "… has N registrations and cannot be deleted"; the capacity may not drop below seats already taken (`checkDraft(draft, { booked })`).
 - **Apply:** re-checks with the current registrations (409 if a session to remove got registrations meanwhile, 422 for errors or no changes), validates everything first, then updates the event, creates / updates rooms, tracks, speakers and sessions, deletes removed sessions, then removed speakers / tracks / rooms. Fields the chat does not edit are kept (session links and booking flag, room description). Participants get a live update.
 - 404 unknown event or conversation, 401 not signed in, 403 not an organizer of this event, 429 over 10 messages/min, 503 without AI key.
+
+## Frontend (#97)
+
+| Where | Who |
+|---|---|
+| `/admin/events/new` → "Create with AI" (default; "Use the form" = `?mode=form`) | platform admin |
+| `/admin/events/:slug/ai` ("Edit with AI" on the admin event page) | platform admin |
+| `/e/:slug/admin/ai` ("Edit with AI" on Event control and the organizer Program page) | organizer of the event |
+
+- `components/admin/event-ai-chat.tsx`: chat (`useChat` + `ChatPanel` from `components/chat`) and the confirm buttons; every answer's `{ sessionId, draft, issues, ready, changes }` is kept with the message in `sessionStorage`, so the newest answer is the current draft and a reload keeps it.
+- `components/admin/event-draft-preview.tsx`: the live preview from the spec above (status bar, sections, issues that scroll to their item, new / changed / removed marks, "Only changes").
+- **Apply order:** the database refuses every single session write that clashes in a room (`sessions_no_room_overlap`), so moving A into B's old slot fails until B has moved. Before the first write, apply plans the order in memory (`apps/backend/src/lib/session-write-order.ts`); when no order exists (two sessions swap their slots) it answers 409 and nothing is written or deleted. Then it deletes removed sessions and writes the rest in the planned order.
+- While "Create draft event" / "Apply changes" is saving, the chat, retry and "Start over" are blocked, so the draft cannot change underneath.

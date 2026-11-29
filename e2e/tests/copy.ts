@@ -55,6 +55,7 @@ export const COPY = {
     deletedToast: "Photo deleted",
   },
   adminSetup: {
+    useFormLink: "Use the form",
     eventNameLabel: "Event name",
     startsLabel: "Starts",
     venueNameLabel: "Venue name",

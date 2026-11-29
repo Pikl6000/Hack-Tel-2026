@@ -14,7 +14,9 @@ test("admin: a new event leads to its first room without guessing", async ({ pag
   const slug = `e2e-setup-${id}`;
 
   // Creating a new event points to rooms & sessions in the toast and lands on its detail page.
+  // "Create with AI" is the default (#97); the classic form is one click away.
   await page.goto("/admin/events/new");
+  await page.getByRole("link", { name: COPY.adminSetup.useFormLink }).click();
   await page.getByLabel(COPY.adminSetup.eventNameLabel, { exact: true }).fill(name);
   await page.getByLabel(COPY.adminSetup.startsLabel, { exact: true }).fill("2027-06-01");
   await page.getByLabel(COPY.adminSetup.venueNameLabel, { exact: true }).fill("Test venue");

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Sparkles } from "lucide-react";
 import { ProgramEditor } from "@/components/admin/program-editor";
 import { loadEvent } from "@/lib/event-context";
 
@@ -22,9 +22,14 @@ export default async function OrganizerProgramPage({ params }: { params: Promise
             Program
           </h1>
         </div>
-        <Link href={`/e/${slug}/agenda`} className="tf-btn tf-btn--ghost">
-          <ArrowUpRight aria-hidden /> View agenda
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/e/${slug}/admin/ai`} className="tf-btn tf-btn--secondary">
+            <Sparkles aria-hidden /> Edit with AI
+          </Link>
+          <Link href={`/e/${slug}/agenda`} className="tf-btn tf-btn--ghost">
+            <ArrowUpRight aria-hidden /> View agenda
+          </Link>
+        </div>
       </div>
       <ProgramEditor slug={slug} program={{ event, rooms, tracks, speakers, sessions }} />
     </div>
