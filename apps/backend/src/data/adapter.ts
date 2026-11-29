@@ -24,6 +24,14 @@ export type RegisterResult =
   | { ok: true; registration: Registration; conflicts: Session[] }
   | { ok: false; reason: "not_found" | "plenary" };
 
+/**
+ * Check-in never overbooks: a walk-in (no registration) or a waitlisted attendee only gets in
+ * while the session has a free seat (same capacity rule as registering); plenary is always open.
+ */
+export type CheckInResult =
+  | { ok: true; registration: Registration }
+  | { ok: false; reason: "not_found" | "full" | "waitlist" };
+
 export type NewPhoto = {
   eventId: string;
   uploader: Attendee;
@@ -68,7 +76,7 @@ export interface DataAdapter {
   listRegistrations(attendeeId: string): Promise<Registration[]>;
   register(attendeeId: string, sessionId: string): Promise<RegisterResult>;
   unregister(attendeeId: string, sessionId: string): Promise<void>;
-  checkIn(attendeeId: string, sessionId: string): Promise<Registration | null>;
+  checkIn(attendeeId: string, sessionId: string): Promise<CheckInResult>;
 
   // Live
   /** Only published ones whose publishAt has come; pinned first. `nowIso` defaults to the real clock. */

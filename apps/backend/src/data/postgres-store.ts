@@ -25,6 +25,7 @@ import type {
 import type {
   AuthIdentity,
   AuthMailLimits,
+  CheckInResult,
   DataAdapter,
   NewPhoto,
   PhotoPatch,
@@ -761,10 +762,36 @@ export class PostgresStore implements DataAdapter {
     });
   }
 
-  async checkIn(attendeeId: string, sessionId: string): Promise<Registration | null> {
-    return this.withTransaction(async (client) => {
-      const exists = await client.query(`SELECT 1 FROM sessions WHERE "id" = $1`, [sessionId]);
-      if (exists.rows.length === 0) return null;
+  async checkIn(attendeeId: string, sessionId: string): Promise<CheckInResult> {
+    return this.withTransaction(async (client): Promise<CheckInResult> => {
+      // Lock the session row so concurrent check-ins and bookings serialize the capacity check.
+      const sRes = await client.query(
+        `SELECT s."plenary", s."capacity", r."capacity" AS "roomCapacity"
+           FROM sessions s
+           LEFT JOIN rooms r ON r."id" = s."roomId"
+          WHERE s."id" = $1
+          FOR UPDATE OF s`,
+        [sessionId],
+      );
+      const sessionRow = sRes.rows[0];
+      if (!sessionRow) return { ok: false, reason: "not_found" };
+      const existingRes = await client.query(
+        `SELECT "status" FROM registrations WHERE "attendeeId" = $1 AND "sessionId" = $2`,
+        [attendeeId, sessionId],
+      );
+      const existing = existingRes.rows[0] as { status: string } | undefined;
+      // A walk-in or a waitlisted attendee takes a seat, so they only get in while one is free.
+      if (!sessionRow.plenary && existing?.status !== "going" && existing?.status !== "checked_in") {
+        const countRes = await client.query(
+          `SELECT COUNT(*)::int AS "goingCount"
+             FROM registrations
+            WHERE "sessionId" = $1 AND "status" IN ('going', 'checked_in')`,
+          [sessionId],
+        );
+        const goingCount = Number(countRes.rows[0].goingCount ?? 0);
+        const capacity = Number(sessionRow.capacity ?? sessionRow.roomCapacity ?? 0);
+        if (goingCount >= capacity) return { ok: false, reason: existing ? "waitlist" : "full" };
+      }
       const { rows } = await client.query(
         `INSERT INTO registrations ("id", "attendeeId", "sessionId", "status", "createdAt", "checkedInAt")
          VALUES ($1, $2, $3, 'checked_in', now(), now())
@@ -774,7 +801,7 @@ export class PostgresStore implements DataAdapter {
          RETURNING *`,
         [id("reg"), attendeeId, sessionId],
       );
-      return mapRegistration(rows[0]);
+      return { ok: true, registration: mapRegistration(rows[0]) };
     });
   }
 
