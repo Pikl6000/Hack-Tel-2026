@@ -56,6 +56,7 @@ check "not signed in: self check-in"        401 -X POST "$BASE/api/sessions/s-2/
 check "not signed in: post announcement"    401 -H 'content-type: application/json' -d '{"title":"x","body":"x"}' "$BASE/api/events/tech-forward/announcements"
 check "not signed in: demo reset"           401 -X POST "$BASE/api/demo/reset"
 check "not signed in: event builder chat"   401 -H 'content-type: application/json' -d '{"message":"hi"}' "$BASE/api/admin/ai/event-chat"
+check "not signed in: event edit chat"      401 -H 'content-type: application/json' -d '{"message":"hi"}' "$BASE/api/events/tech-forward/ai/event-chat"
 AUTH_MAIL_SINCE="$(node -p 'Date.now()')"
 check "request attendee e-mail link"        202 -H 'content-type: application/json' -d '{"email":"jana@techforward.example"}' "$BASE/api/auth/login"
 check "request does not sign in"            200 --body '"attendee":null' "$BASE/api/me"

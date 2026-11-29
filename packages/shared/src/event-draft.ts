@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { EventDraftFields, RoomInput, SessionInput, SpeakerInput, TrackInput } from "./schemas";
+import type { EventConfig, Room, Session, Speaker, Track } from "./schemas";
 import { checkSchedule, type ScheduleContext } from "./schedule";
 
 /**
@@ -86,8 +87,10 @@ function duplicateKeys(kind: string, items: { key: string }[], issues: DraftIssu
 /**
  * Checks a draft. Pure (no Node or browser APIs), so the backend decides
  * `ready` with it and the frontend preview shows the same messages.
+ * `booked`: seats already taken per session key (editing a saved event), so
+ * the capacity cannot drop below them.
  */
-export function checkDraft(draft: EventDraft): DraftIssue[] {
+export function checkDraft(draft: EventDraft, opts: { booked?: Record<string, number> } = {}): DraftIssue[] {
   const issues: DraftIssue[] = [];
   const e = draft.event;
 
@@ -146,7 +149,7 @@ export function checkDraft(draft: EventDraft): DraftIssue[] {
     }
     // Draft-internal ids are keys, so report conflicts only once per pair (the later key reports it).
     const scheduleIssues = checkSchedule(
-      { id: session.key, start: session.start, end: session.end, roomId: session.roomKey, capacity: session.capacity, plenary: session.plenary },
+      { id: session.key, start: session.start, end: session.end, roomId: session.roomKey, capacity: session.capacity, plenary: session.plenary, booked: opts.booked?.[session.key] },
       ctx(session),
     ).filter((i) => i.code !== "room_conflict" || i.conflicts?.some((c) => draft.sessions.findIndex((o) => o.key === c.id) < draft.sessions.indexOf(session)));
     for (const i of scheduleIssues) {
@@ -185,3 +188,107 @@ export type EventChatResponse = {
 };
 
 export type EventChatCommitResponse = { slug: string };
+
+/* ---------- Editing an existing event through the chat (docs/EVENT_CHAT.md) ---------- */
+
+/**
+ * An existing event as a draft, so the chat can edit it. Keys are the real
+ * ids, so items that keep their key are updates, not new items.
+ */
+export function eventToDraft(
+  event: EventConfig,
+  rooms: Room[],
+  tracks: Track[],
+  speakers: Speaker[],
+  sessions: Session[],
+): EventDraft {
+  const v = event.venue;
+  return {
+    event: {
+      slug: event.slug,
+      name: event.name,
+      tagline: event.tagline,
+      description: event.description,
+      start: event.start,
+      end: event.end,
+      timezone: event.timezone,
+      venue: {
+        name: v.name,
+        address: v.address,
+        ...(v.lat !== undefined && v.lng !== undefined ? { lat: v.lat, lng: v.lng } : {}),
+        placeQuery: v.placeQuery,
+        mapUrl: v.mapUrl,
+        floorPlanUrl: v.floorPlanUrl,
+      },
+      brandColor: event.brandColor,
+      logoUrl: event.logoUrl,
+      languages: event.languages,
+      wifi: event.wifi ? { ssid: event.wifi.ssid, password: event.wifi.password } : undefined,
+      info: event.info.map(({ title, body }) => ({ title, body })),
+    },
+    rooms: rooms.map((r) => ({ key: r.id, name: r.name, capacity: r.capacity, floor: r.floor })),
+    tracks: tracks.map((t) => ({ key: t.id, name: t.name, color: t.color })),
+    speakers: speakers.map((s) => ({ key: s.id, name: s.name, title: s.title, company: s.company, country: s.country, bio: s.bio, photoUrl: s.photoUrl })),
+    sessions: sessions.map((s) => ({
+      key: s.id,
+      title: s.title,
+      description: s.description,
+      type: s.type,
+      start: s.start,
+      end: s.end,
+      roomKey: s.roomId,
+      trackKey: s.trackId,
+      speakerKeys: [...s.speakerIds],
+      capacity: s.capacity,
+      language: s.language,
+      plenary: s.plenary,
+    })),
+  };
+}
+
+export type DraftChangeKind = "new" | "changed" | "removed";
+export type DraftSection = "event" | "rooms" | "tracks" | "speakers" | "sessions";
+/** One difference between the saved event and the draft, for the preview badges and "Apply changes". */
+export type DraftChange = {
+  kind: DraftChangeKind;
+  section: DraftSection;
+  /** Item key (= id for saved items); missing for the event itself. */
+  key?: string;
+  /** Room / track / speaker name, session title, or the changed event fields. */
+  label: string;
+};
+
+/** Stable JSON: sorted keys, undefined fields dropped (so `{ a: undefined }` equals `{}`). */
+const stable = (v: unknown): string =>
+  JSON.stringify(v, (_k, x) =>
+    x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x,
+  );
+const same = (a: unknown, b: unknown) => stable(a) === stable(b);
+
+/** What changed from `base` (the saved event) to `draft`. Pure. */
+export function diffDraft(base: EventDraft, draft: EventDraft): DraftChange[] {
+  const changes: DraftChange[] = [];
+  const fields = [...new Set([...Object.keys(base.event), ...Object.keys(draft.event)])] as (keyof EventDraft["event"])[];
+  const changedFields = fields.filter((f) => !same(base.event[f], draft.event[f]));
+  if (changedFields.length) changes.push({ kind: "changed", section: "event", label: changedFields.join(", ") });
+
+  const section = <T extends { key: string }>(name: Exclude<DraftSection, "event">, before: T[], after: T[], label: (x: T) => string) => {
+    const old = new Map(before.map((x) => [x.key, x]));
+    const now = new Set(after.map((x) => x.key));
+    for (const item of after) {
+      const prev = old.get(item.key);
+      if (!prev) changes.push({ kind: "new", section: name, key: item.key, label: label(item) });
+      else if (!same(prev, item)) changes.push({ kind: "changed", section: name, key: item.key, label: label(item) });
+    }
+    for (const item of before) if (!now.has(item.key)) changes.push({ kind: "removed", section: name, key: item.key, label: label(item) });
+  };
+  section("rooms", base.rooms, draft.rooms, (r) => r.name);
+  section("tracks", base.tracks, draft.tracks, (t) => t.name);
+  section("speakers", base.speakers, draft.speakers, (s) => s.name);
+  section("sessions", base.sessions, draft.sessions, (s) => s.title);
+  return changes;
+}
+
+/** Response of the edit chat: like `EventChatResponse`, plus the changes against the saved event. */
+export type EventEditChatResponse = EventChatResponse & { changes: DraftChange[] };
+export type EventChatApplyResponse = { slug: string; applied: number };

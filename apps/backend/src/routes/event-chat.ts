@@ -1,22 +1,32 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import {
   EventChatInput,
   EventInput,
+  EventUpdateInput,
   SessionInput,
+  SessionSchema,
   checkDraft,
+  diffDraft,
+  eventToDraft,
   isDraftReady,
   toEventZoneIso,
+  type DraftIssue,
+  type EventChatApplyResponse,
   type EventChatCommitResponse,
   type EventChatResponse,
+  type EventConfig,
   type EventDraft,
+  type EventEditChatResponse,
+  type Session,
 } from "@hacktel/shared";
-import { data } from "../data";
+import { adminsReady, data } from "../data";
 import { aiEnabled } from "../ai/config";
-import { EVENT_CHAT_TIMEOUT_MS, closeEventChat, findEventChat, openEventChat, runEventChat } from "../ai/event-chat";
+import { EVENT_CHAT_TIMEOUT_MS, type EventChatSession, type EventEditContext, closeEventChat, findEventChat, openEventChat, runEventChat } from "../ai/event-chat";
 import { createRateLimiter } from "../ai/rate-limit";
 import { toHttpError } from "../ai/structured";
 import { withCoordinates } from "../lib/geocode";
-import { HttpError, getNow, parseJson, requireAdmin } from "../lib/http";
+import { HttpError, currentAdmin, currentAttendee, eventOr404, getNow, parseJson, requireAdmin } from "../lib/http";
+import { publish } from "../lib/live";
 
 /**
  * Event builder chat for platform admins (O-12, #95, docs/EVENT_CHAT.md).
@@ -38,8 +48,8 @@ eventChat.post("/", async (c) => {
   const me = await requireAdmin(c);
   if (!aiEnabled()) throw new HttpError(503, "AI is not available right now");
   const input = await parseJson(c, EventChatInput);
-  rateLimit(me.id);
-  const session = openEventChat(input.sessionId, me.id);
+  rateLimit(`admin:${me.id}`);
+  const session = openEventChat(input.sessionId, `admin:${me.id}`);
   let text: string;
   try {
     text = await runEventChat(session, input.message, getNow(c).now);
@@ -54,7 +64,7 @@ const DEFAULT_BRAND_COLOR = "#e20074";
 
 eventChat.post("/:sessionId/commit", async (c) => {
   const me = await requireAdmin(c);
-  const session = findEventChat(c.req.param("sessionId"), me.id);
+  const session = findEventChat(c.req.param("sessionId"), `admin:${me.id}`);
   if (!session) throw new HttpError(404, "Conversation not found or expired");
   const draft = session.draft;
   const issues = checkDraft(draft);
@@ -102,4 +112,173 @@ eventChat.post("/:sessionId/commit", async (c) => {
   }
   closeEventChat(session.id);
   return c.json({ slug: event.slug } satisfies EventChatCommitResponse, 201);
+});
+
+/* ---------- Editing a saved event (docs/EVENT_CHAT.md) ---------- */
+
+/**
+ * Edit chat for a platform admin or an organizer of the event.
+ *   POST /api/events/:slug/ai/event-chat                   { sessionId?, message } → EventEditChatResponse
+ *   POST /api/events/:slug/ai/event-chat/:sessionId/apply  → { slug, applied }: saves the changes
+ */
+export const eventEditChat = new Hono();
+
+/** Owner key of the conversation: the admin, or an organizer of this event. */
+async function editor(c: Context, event: EventConfig) {
+  await adminsReady;
+  const admin = await currentAdmin(c);
+  if (admin) return `admin:${admin.id}`;
+  const me = await currentAttendee(c);
+  if (!me) throw new HttpError(401, "Not signed in");
+  if (me.role !== "organizer" || me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  return `attendee:${me.id}`;
+}
+
+
+
+async function editContext(event: EventConfig): Promise<EventEditContext & { saved: Session[] }> {
+  const [rooms, tracks, speakers, sessions] = await Promise.all([
+    data.listRooms(event.id),
+    data.listTracks(event.id),
+    data.listSpeakers(event.id),
+    data.listSessions(event.id),
+  ]);
+  return {
+    eventId: event.id,
+    slug: event.slug,
+    base: eventToDraft(event, rooms, tracks, speakers, sessions),
+    booked: Object.fromEntries(sessions.map((s) => [s.id, s.stats.going + s.stats.checkedIn])),
+    registrations: Object.fromEntries(sessions.map((s) => [s.id, s.stats.going + s.stats.waitlist + s.stats.checkedIn])),
+    saved: sessions,
+  };
+}
+
+function editIssues(session: EventChatSession): DraftIssue[] {
+  const edit = session.edit!;
+  const issues = checkDraft(session.draft, { booked: edit.booked });
+  for (const key of edit.blocked) {
+    const s = session.draft.sessions.find((x) => x.key === key);
+    if (s) issues.push({ severity: "warning", path: `sessions.${key}`, message: `“${s.title}” has ${edit.registrations[key]} registrations and cannot be deleted` });
+  }
+  return issues;
+}
+
+eventEditChat.post("/:slug/ai/event-chat", async (c) => {
+  const event = await eventOr404(c.req.param("slug"));
+  const owner = await editor(c, event);
+  if (!aiEnabled()) throw new HttpError(503, "AI is not available right now");
+  const input = await parseJson(c, EventChatInput);
+  rateLimit(owner);
+  const session = openEventChat(input.sessionId, owner, await editContext(event));
+  let text: string;
+  try {
+    text = await runEventChat(session, input.message, getNow(c).now);
+  } catch (err) {
+    throw toHttpError(err, EVENT_CHAT_TIMEOUT_MS);
+  }
+  const issues = editIssues(session);
+  return c.json({
+    sessionId: session.id,
+    text,
+    draft: session.draft,
+    issues,
+    ready: isDraftReady(issues),
+    changes: diffDraft(session.edit!.base, session.draft),
+  } satisfies EventEditChatResponse);
+});
+
+/** Fields of a saved session the chat does not edit (links, booking); kept on update. */
+const SESSION_FIELDS = Object.keys(SessionSchema.shape) as (keyof Session)[];
+const persisted = (s: Session) => Object.fromEntries(SESSION_FIELDS.filter((k) => k !== "id" && k !== "eventId").map((k) => [k, s[k]])) as Omit<Session, "id" | "eventId">;
+
+eventEditChat.post("/:slug/ai/event-chat/:sessionId/apply", async (c) => {
+  const event = await eventOr404(c.req.param("slug"));
+  const owner = await editor(c, event);
+  const session = findEventChat(c.req.param("sessionId"), owner, event.slug);
+  if (!session) throw new HttpError(404, "Conversation not found or expired");
+  const { base } = session.edit!;
+  const draft = session.draft;
+  const changes = diffDraft(base, draft);
+  if (!changes.length) throw new HttpError(422, "There are no changes to apply");
+
+  // Seats as they are now, not when the conversation started.
+  const current = await editContext(event);
+  const issues = checkDraft(draft, { booked: current.booked });
+  if (!isDraftReady(issues)) throw new HttpError(422, "The draft has errors", { issues: issues.filter((i) => i.severity !== "warning") });
+  const removedSessions = changes.filter((ch) => ch.section === "sessions" && ch.kind === "removed");
+  const taken = removedSessions.find((ch) => (current.registrations[ch.key!] ?? 0) > 0);
+  if (taken) throw new HttpError(409, `“${taken.label}” has registrations and cannot be deleted`);
+
+  // Validate everything before the first write.
+  const eventChanged = changes.some((ch) => ch.section === "event");
+  const { slug: _slug, ...eventFields } = draft.event;
+  const update = eventChanged ? EventUpdateInput.safeParse(eventFields) : null;
+  if (update && !update.success) throw new HttpError(422, update.error.issues[0]?.message ?? "Invalid event fields");
+  const tz = (update?.success ? update.data.timezone : undefined) ?? event.timezone;
+  const touched = new Set(changes.filter((ch) => ch.section === "sessions" && ch.kind !== "removed").map((ch) => ch.key!));
+  const sessions = draft.sessions
+    .filter((s) => touched.has(s.key))
+    .map((s) => {
+      const r = SessionInput.safeParse({ ...s, roomId: s.roomKey, trackId: s.trackKey, speakerIds: s.speakerKeys });
+      if (!r.success) throw new HttpError(422, `“${s.title}”: ${r.error.issues[0]?.message}`);
+      return { key: s.key, ...r.data };
+    });
+
+  if (update?.success) {
+    const { wifi, info, ...fields } = update.data;
+    await data.updateEvent(event.id, {
+      ...fields,
+      venue: await withCoordinates(fields.venue, event.venue),
+      ...(wifi !== undefined ? { wifi: wifi ?? undefined } : {}),
+      ...(info !== undefined ? { info } : {}),
+    });
+  }
+
+  const kinds = (section: string) => new Map(changes.filter((ch) => ch.section === section).map((ch) => [ch.key!, ch.kind]));
+  // Saved items keep their id as key; new ones get a real id here.
+  const ids = new Map<string, string>();
+  const idOf = (key: string) => ids.get(key) ?? key;
+
+  const roomKinds = kinds("rooms");
+  const savedRooms = new Map((await data.listRooms(event.id)).map((r) => [r.id, r]));
+  for (const { key, ...room } of draft.rooms) {
+    if (roomKinds.get(key) === "new") ids.set(key, (await data.createRoom({ ...room, eventId: event.id })).id);
+    // The chat does not edit the "how to find it" text; keep it.
+    else if (roomKinds.get(key) === "changed") await data.updateRoom(key, { description: savedRooms.get(key)?.description, ...room });
+  }
+  const trackKinds = kinds("tracks");
+  for (const { key, ...track } of draft.tracks) {
+    if (trackKinds.get(key) === "new") ids.set(key, (await data.createTrack({ ...track, eventId: event.id })).id);
+    else if (trackKinds.get(key) === "changed") await data.updateTrack(key, track);
+  }
+  const speakerKinds = kinds("speakers");
+  for (const { key, ...speaker } of draft.speakers) {
+    if (speakerKinds.get(key) === "new") ids.set(key, (await data.createSpeaker({ ...speaker, eventId: event.id })).id);
+    else if (speakerKinds.get(key) === "changed") await data.updateSpeaker(key, speaker);
+  }
+  const savedById = new Map(current.saved.map((s) => [s.id, s]));
+  for (const { key, ...s } of sessions) {
+    const fields = {
+      ...s,
+      start: toEventZoneIso(s.start, tz),
+      end: toEventZoneIso(s.end, tz),
+      roomId: idOf(s.roomId),
+      trackId: s.trackId ? idOf(s.trackId) : undefined,
+      speakerIds: [...new Set(s.speakerIds.map(idOf))],
+    };
+    const saved = savedById.get(key);
+    if (saved) await data.updateSession(key, { ...persisted(saved), ...fields });
+    else await data.createSession({ ...fields, eventId: event.id });
+  }
+  for (const ch of removedSessions) await data.deleteSession(ch.key!);
+  for (const ch of changes.filter((x) => x.kind === "removed")) {
+    if (ch.section === "speakers") await data.deleteSpeaker(ch.key!);
+    if (ch.section === "tracks") await data.deleteTrack(ch.key!);
+    if (ch.section === "rooms") await data.deleteRoom(ch.key!);
+  }
+
+  if (eventChanged) publish(event.id, "event");
+  publish(event.id, "sessions");
+  closeEventChat(session.id);
+  return c.json({ slug: event.slug, applied: changes.length } satisfies EventChatApplyResponse);
 });
