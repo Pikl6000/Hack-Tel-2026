@@ -20,6 +20,9 @@ Pre lokálne demo spustite dev Docker s Mailpitom (`npm run docker:dev:detached`
    - Tlačidlo vymaže všetky testovacie registrácie, otázky, oznamy, nahrané fotky aj cookie hodín (`ba_now`) a obnoví pôvodné seed dáta vrátane avatarov speakrov a ukážkových fotiek v galérii.
    - Reset zneplatní aj existujúce sessions a odkazy. Ak sa chcete znovu prihlásiť ako organizátor, vyžiadajte nový e-mailový odkaz. Limity odosielania sa resetom demo dát nenulujú.
 4. V **„Demo clock“** kliknite na **„A week before“** (`2027-05-05 08:00` CEST).
+5. **Druhé okno pre hosťa:** otvorte druhé okno prehliadača v režime inkognito (alebo telefón) pre `alex@guest.example`. Organizátor a hosť tak bežia vedľa seba a v 2. dejstve vidno, že sa zmeny prenášajú živo, bez obnovenia stránky. Demo clock je cookie každého okna, takže ho nastavte v oboch.
+6. **Téma:** aplikácia sa riadi svetlým/tmavým režimom systému. Na projektor zvoľte jeden režim vopred: ikona ☀/☾ v hornej lište (od 1100 px šírky), inak v menu avatara alebo ☰ → **„Dark mode“ / „Light mode“**. Voľba sa pamätá v prehliadači.
+7. *(Voliteľné)* **AI funkcie** (kontrola nálepky „NO PHOTO“, asistent) potrebujú tímový `AI_API_KEY` v `.env`. Bez neho beží všetko ostatné a v 3. dejstve stačí import fotiek bez kontroly.
 
 ### Demo účty (bez hesla, vždy cez e-mailový odkaz)
 | Rola | E-mail | Rola | Využitie v deme |
@@ -38,7 +41,7 @@ Pre lokálne demo spustite dev Docker s Mailpitom (`npm run docker:dev:detached`
    - Hero hlásí **„In 7 days“** *(alebo počet dní do 12. mája 2027)* a prehľad **„6 rooms · 4 tracks · 19 sessions“**.
    - Ukážte prepínač časovej zóny **„Event time · GMT+2“** / **„My time“** v pätičke stránky (užitočné pre 30 zahraničných hostí).
 2. **Praktické info a speakri (rýchly pohľad):**
-   - Kliknite na **„Practical info“** (`/e/tech-forward/info`): adresa **Danube Hall**, **„Rooms by floor“** a karta **„Wi-Fi“** (`TECHFORWARD` / `forward2027` s tlačidlom kopírovania).
+   - Kliknite na **„Practical info“** (`/e/tech-forward/info`): adresa **Danube Hall**, tlačidlo **„Open in Google Maps“** (šípka ⌄ vedľa ponúkne iné mapové aplikácie, napr. Waze; na iPhone je hlavná akcia Apple Maps), **„Rooms by floor“**, mapa miesta a karta **„Wi-Fi“** (`TECHFORWARD` / `forward2027` s tlačidlom kopírovania).
    - Cez horné menu (**„More“ → „Speakers“** alebo `/e/tech-forward/speakers`) ukážte **12 speakrov s ilustrovanými avatarmi**, filtrovanie podľa trackov a vyhľadávanie.
 3. **Prihlásenie ako medzinárodný hosť (`/e/tech-forward/login`):**
    - Kliknite na **„Sign in“**, zadajte `alex@guest.example` (Alex Morgan) a potvrďte čerstvý odkaz z Mailpitu. Čas **„A week before“** nastavte ešte pred vyžiadaním odkazu; neposúvajte demo clock počas jeho overovania.
@@ -49,7 +52,7 @@ Pre lokálne demo spustite dev Docker s Mailpitom (`npm run docker:dev:detached`
    - Pridajte ešte popoludňajšiu prednášku, napr. o `13:15` **„Building products people trust“** (`s-13`, Main Stage).
 5. **Osobný lístok a kalendár (`/e/tech-forward/my`):**
    - Kliknite na **„My ticket“** vpravo hore.
-   - Ukážte tmavý **QR lístok** s odznakom **„GUEST“**, tlačidlá **„Subscribe to calendar“** (`webcal://`) / **„Download .ics (one-off)“** a osobnú časovú os s označením **„On waitlist“** a prekryvom.
+   - Ukážte **QR lístok** s odznakom **„GUEST“**, tlačidlá **„Subscribe to calendar“** (`webcal://`) / **„Download .ics (one-off)“** a osobnú časovú os s označením **„On waitlist“** a prekryvom.
 
 ---
 
@@ -71,13 +74,14 @@ Pre lokálne demo spustite dev Docker s Mailpitom (`npm run docker:dev:detached`
 4. **Pohľad organizátora (`petra@techforward.example`):**
    - V pravom hornom menu avatara kliknite na **„Sign out“**, prejdite na **„Sign in“**, zadajte `petra@techforward.example` (Petra Šimková) a potvrďte čerstvý e-mailový odkaz.
    - Otvorte menu avatara → **„Organizer“** (`/e/tech-forward/admin`, **„Event control“**): ukážte súhrnné čísla (**„Breakout seats booked“**, **„On waitlists“**, **„Checked in“**) a tabuľku **„Session fill rate & feedback“**.
-   - V bloku **„Send announcement“** prepnite typ na **„Important“** (*Amber banner for everyone*), napíšte napr. *„Workshop room Beta now has extra power strips in the front row.“* a kliknite na **„Publish announcement“**.
-   - Poukážte na oranžový banner pod hornou lištou naprieč celou aplikáciou (a zároveň na TV pohľade `/display`). Banner ukazuje vždy najnovší oznam, ak je typu „Important“.
+   - V bloku **„Send announcement“** prepnite typ na **„Important“** (*Amber banner for everyone*), napíšte napr. *„Workshop room Beta now has extra power strips in the front row.“*, pri **„When“** nechajte **„Publish now“** a kliknite na **„Publish announcement“**.
+   - **Živá aktualizácia:** v druhom okne (Alex) sa oranžový banner pod hornou lištou objaví do sekundy, bez obnovenia stránky (Server-Sent Events). Banner je naprieč celou aplikáciou aj na TV pohľade `/display`. Ukazuje najnovší oznam typu „Important“; pripnutý Important v ňom ostáva.
+   - *(Voliteľne, ~10 s)* Ukážte, že oznam sa dá aj **naplánovať** (**„Schedule“** → dátum a čas v pásme eventu), uložiť ako **koncept** (**„Save as draft“**, vidí ho len organizátor) alebo **pripnúť** navrch lenty (**„Pin to the top“**). V zozname **„Announcements“** pod formulárom majú oznamy štítok *Live / Draft / Scheduled* a tlačidlá **Pin / Edit / Delete**.
    - *(Voliteľne: na `/e/tech-forward/sessions/s-5` kliknite pri Alexovej otázke na **„Mark answered“**.)*
 
 ---
 
-## 3. dejstvo — Po evente: fotky a spätná väzba (~45 s)
+## 3. dejstvo — Po evente: fotky a spätná väzba (~60 s)
 
 **Cieľ:** Uzavrieť zážitok hosťa zdieľanými fotkami a zberom spätnej väzby v reálnom čase.
 
@@ -86,17 +90,22 @@ Pre lokálne demo spustite dev Docker s Mailpitom (`npm run docker:dev:detached`
    - Hero zobrazí **„Thank you for coming“** s hlavnými tlačidlami **„See the photos“** a **„Rate my sessions“**.
 2. **Galéria momentov (`/e/tech-forward/gallery`):**
    - Kliknite na **„See the photos“**.
-   - Ukážte ukážkové fotky z foyera, Main Stage keynote, breakouts aj strešnej terasy a prepnite filter **„All“ → „Sessions“ → „Event moments“**.
+   - Ukážte fotky z eventu (keynote, workshopy, foyer, Q&A) a prepnite filter **„All“ → „Sessions“ → „Event moments“**.
    - *(Poznámka: ako organizátor Petra môžete priamo cez **„Share a photo“** nahrať aj živú fotku z publika.)*
-3. **Hodnotenie prednášky (`/e/tech-forward/sessions/s-5#feedback`):**
+3. **Fotky od tímu a ochrana súkromia (organizátor, ~20 s):**
+   - V okne organizátora otvorte **Event control → „Photo control“** (`/e/tech-forward/admin/photos`).
+   - **„Import photos from a folder“:** vložte odkaz na Google Drive priečinok zdieľaný „Anyone with the link“, alebo pre demo bez Google kliknite na **`local:ev-techforward-2027`**, a potom **„Import photos“**. Ukazovateľ priebehu hlási napr. *„14 found · 4 imported“* a nové fotky sú hneď v galérii (aj v okne hosťa, bez obnovenia). Už importované fotky sa pri ďalšom importe preskočia.
+   - **„Additional photo control“** *(len s `AI_API_KEY`)*: hostia, ktorí nechcú byť fotení, nosia nálepku **„NO PHOTO“**. Po zapnutí a nahraní fotky nálepky (**„Upload sticker photo“**) AI skontroluje každú novú fotku ešte pred zverejnením. Fotky s nálepkou čakajú v **„Review queue“** na rozhodnutie organizátora (publish / delete).
+4. **Hodnotenie prednášky (`/e/tech-forward/sessions/s-5#feedback`):**
    - Otvorte navštívenú session **„From LLM prototype to production“** (napr. cez **„My day“** alebo **„Home“ → „Rate your sessions“**).
    - V sekcii **„How was it?“** vyberte **5 hviezdičiek**, dopíšte krátky komentár a kliknite na **„Send feedback“**.
-4. **Vyhodnotenie pre organizátora:**
+5. **Vyhodnotenie pre organizátora:**
    - Po novom prihlásení cez e-mail `petra@techforward.example` otvorte **„Organizer“** (`/e/tech-forward/admin`): karta **„Average rating“** sa okamžite aktualizuje a kliknutím na hodnotenie v tabuľke **„Session fill rate & feedback“** zobrazíte detailné rozdelenie hviezdičiek aj komentáre.
 
 ---
 
 ## Záver pitchu (~15 s) + upratanie
 
-- **Znovupoužiteľnosť (20 % hodnotenia):** Celý obsah (event, miestnosti, tracky, speakri, program, Wi-Fi aj praktické info) je čisto dátová konfigurácia bez hardkódovania pre TECH FORWARD — ďalší event stačí pridať ako konfiguráciu.
-- Po prezentácii sa prihláste ako **organizátor** (`petra@techforward.example`) a kliknite v **„Demo clock“** na **„Reset demo“**, aby aplikácia zostala čistá pre porotu. Tlačidlo vidí len organizátor.
+- **Znovupoužiteľnosť (20 % hodnotenia):** Celý obsah (event, miestnosti, tracky, speakri, program, Wi-Fi aj praktické info) je čisto dátová konfigurácia bez hardkódovania pre TECH FORWARD — ďalší event stačí pridať ako konfiguráciu (Platform admin `/admin` → **„New event“**, praktické info a Wi-Fi priamo vo formulári). Z ľubovoľného eventu sa cez menu → **„All events“** dostanete na zoznam všetkých eventov.
+- **Inovácie (20 % hodnotenia):** živé aktualizácie bez obnovenia stránky, ochrana súkromia „NO PHOTO“ s AI kontrolou fotiek, import fotiek z Google Drive, plánované a pripnuté oznamy, svetlý/tmavý režim a EN/SK — všetko v prehliadači, bez inštalácie aplikácie.
+- Po prezentácii sa prihláste ako **organizátor** (`petra@techforward.example`) a kliknite v **„Demo clock“** na **„Reset demo“**, aby aplikácia zostala čistá pre porotu. Reset obnoví aj fotky (importované zmiznú, seedované sa vrátia). Tlačidlo vidí len organizátor.
