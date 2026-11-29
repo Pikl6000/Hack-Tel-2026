@@ -76,6 +76,9 @@ export function OrganizerScanner({
 
   const [selectedSessionId, setSelectedSessionId] = useState(defaultSessionId);
   const [checkedInOverrides, setCheckedInOverrides] = useState<Record<string, number>>({});
+  useEffect(() => {
+    setCheckedInOverrides({});
+  }, [sessions]);
   const [manualValue, setManualValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
@@ -499,7 +502,7 @@ export function OrganizerScanner({
                 <div className="flex flex-wrap items-center gap-2">
                   <strong className="text-base">{status.record.attendeeName}</strong>
                   {status.record.isExternal && <span className="tf-tag-guest">Guest</span>}
-                  <span className="rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-extrabold">
+                  <span className="rounded-full border border-current/25 bg-tf-surface/80 px-2.5 py-0.5 text-xs font-extrabold">
                     {status.record.alreadyCheckedIn ? "Already checked in" : "Checked in"}
                   </span>
                 </div>

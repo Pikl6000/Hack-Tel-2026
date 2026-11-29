@@ -41,6 +41,7 @@ export default async function AdminPhotosPage({ params }: { params: Promise<{ sl
         initialReview={review.photos}
         initialImport={imports.imports[0] ?? null}
         initialSourceUrl={event.photoSourceUrl ?? ""}
+        demoLocalFolder={event.id === "ev-techforward-2027" ? `local:${event.id}` : undefined}
       />
     </div>
   );
