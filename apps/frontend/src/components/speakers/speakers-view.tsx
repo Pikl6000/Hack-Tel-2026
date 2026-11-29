@@ -138,13 +138,15 @@ export function SpeakersView({ slug, speakers, sessions, tracks }: Props) {
                     </span>
                     <div className="min-w-0">
                       <h2 className="text-[17px] leading-[23px] font-bold tracking-[-0.01em]">{p.name}</h2>
-                      <p className="text-[13px] leading-[18px] font-medium text-tf-text-2">
-                        {p.title}, {p.company}
-                      </p>
-                      <p className="text-[13px] leading-[18px] text-tf-text-3">{p.country}</p>
+                      {[p.title, p.company].filter(Boolean).length > 0 && (
+                        <p className="text-[13px] leading-[18px] font-medium text-tf-text-2">
+                          {[p.title, p.company].filter(Boolean).join(", ")}
+                        </p>
+                      )}
+                      {p.country && <p className="text-[13px] leading-[18px] text-tf-text-3">{p.country}</p>}
                     </div>
                   </div>
-                  <p className="text-sm leading-5 text-tf-text-2">{p.bio}</p>
+                  {p.bio && <p className="text-sm leading-5 text-tf-text-2">{p.bio}</p>}
                   {own.length > 0 && (
                     <ul className="mt-auto flex flex-col border-t border-tf-line pt-1">
                       {own.map((s) => (
