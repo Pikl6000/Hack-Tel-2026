@@ -69,6 +69,8 @@ Mock data lives in the Docker volume `backend-data` and survives restarts. A sin
 
 Configuration for native dev: copy `apps/backend/.env.example` → `apps/backend/.env` and `apps/frontend/.env.example` → `apps/frontend/.env.local`. Start a local SMTP inbox, or configure an SMTP service. Docker reads overrides from the shell or a root `.env` (never commit it).
 
+The backend validates its environment at startup (`apps/backend/src/lib/env.ts`) and exits with code 1 instead of booting half-configured. A malformed value (a non-numeric `API_PORT`, an unknown `DATA_PROVIDER`, an invalid `DEMO_NOW`, a `MAP_TILE_URL` without `{z}`/`{x}`/`{y}`…) or `DATA_PROVIDER=graph` without the `AZURE_*` credentials prints `Invalid environment configuration:` followed by every offending variable by name — also visible in the container output (`docker compose logs backend`). Later-usability settings stay request-time on purpose: without SMTP the API still boots and sign-in returns 503.
+
 ### Demo
 
 - Accounts (enter the e-mail, then open the received link and confirm sign-in): `jana@techforward.example` (attendee), `alex@guest.example` (international guest), `petra@techforward.example` (organizer).
@@ -131,8 +133,8 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | GET | `/api/events/:slug/announcements/all` | organizer only · includes drafts and scheduled |
 | PUT/DELETE | `/api/events/:slug/announcements/:id` | organizer only · edit or delete an announcement |
 | GET | `/api/events/:slug/stream` | Server-Sent Events feed, public · `ready` handshake, then `announcement`/`sessions`/`photos`/`event`/`reset` events · heartbeat every 20 s |
-| GET/POST | `/api/events/:slug/photos` | POST = organizer only, multipart JPEG/PNG/WebP ≤ 10 MB (client resizes); stored as WebP ≤ 1600 px |
-| GET/DELETE | `/api/photos/:id` | photo file · `?size=thumb` = WebP preview ≤ 640 px · DELETE = organizer only |
+| GET/POST | `/api/events/:slug/photos` | GET = published photos only · POST = organizer only, multipart JPEG/PNG/WebP ≤ 10 MB (client resizes); stored as WebP ≤ 1600 px; with photo control on, checked for the NO PHOTO sticker (#89) |
+| GET/DELETE | `/api/photos/:id` | photo file · `?size=thumb` = WebP preview ≤ 640 px · unpublished photos only for the event's organizer, else 404 · DELETE = organizer only |
 | GET | `/api/tiles/:z/:x/:y.png` | venue map tile proxy (OpenStreetMap, cached) · 404 = invalid tile, 503 = tile server down |
 | GET | `/api/sessions/:id` · `/ics` | detail · add to calendar |
 | POST | `/api/sessions/:id/checkin` | attendee self check-in (e.g. room-door QR) |
@@ -155,6 +157,12 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | POST | `/api/chat` `{sessionId?, message}` | AI assistant (#23): signed-in attendee, own event only · `{sessionId, text, cards}` (docs/AI_CHAT.md) · temporary in-memory chat session, nothing stored in the DB · 503 without AI key, 429 over 20 questions/min |
 | POST | `/api/ai/test` `{topic?}` | organizer only (#21) · end-to-end AI check: talk idea as JSON validated by the shared Zod schema, plus model, time and token usage · 503 without AI key, on timeout or invalid output · 429 over 10/min |
 | GET | `/api/ai/usage` | organizer only · AI calls, tokens and estimated cost per feature since the backend started |
+| POST | `/api/admin/ai/event-chat` `{sessionId?, message}` · POST `/api/admin/ai/event-chat/:sessionId/commit` | admin only (#95) · event builder chat: AI fills a draft through tools → `{sessionId, text, draft, issues, ready}`; nothing stored until commit, which creates the event with `status: draft` (201 `{slug}`) · 404 unknown / expired session, 409 slug taken, 422 draft not ready, 429 over 10/min, 503 without AI key (docs/EVENT_CHAT.md) |
+| GET/PUT | `/api/events/:slug/photo-check` `{enabled}` | organizer · "additional photo control" flag + sticker photos (#89, docs/PHOTO_CHECK.md) |
+| GET/POST | `/api/events/:slug/photo-markers` (multipart `file`, `label?`) · PATCH `/api/photo-markers/:id` `{active?, label?}` · GET `/api/photo-markers/:id/image` | organizer · reference photos of the NO PHOTO sticker |
+| POST/GET | `/api/events/:slug/photo-imports` `{sourceUrl?}` · GET `/api/events/:slug/photo-imports/:id` | organizer · import from a shared Google Drive folder or `local:<folder>`, checked when the control is on · 202 + progress |
+| POST/GET | `/api/events/:slug/photo-checks` · POST `/api/photos/:id/recheck` | organizer · AI sticker check of waiting photos (background) / of one photo |
+| GET | `/api/events/:slug/photos/review` · POST `/api/photos/:id/review` `{decision: keep\|delete}` | organizer · review queue (flagged + unchecked) and decision; delete removes the file, keeps the record |
 | GET | `/health` | |
 
 ## Next: Microsoft 365

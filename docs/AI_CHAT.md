@@ -2,6 +2,8 @@
 
 Issue #23, branch `feat/23-ai-chat`. Backend code: `apps/backend/src/ai/*`, route `apps/backend/src/routes/chat.ts`, contract `packages/shared/src/chat.ts`.
 
+The event builder chat for organizers (O-12, #22) has its own doc: [EVENT_CHAT.md](EVENT_CHAT.md).
+
 Decisions are listed in the order they were made; a later row can replace an earlier one (marked *superseded*).
 
 ## Decisions

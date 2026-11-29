@@ -14,6 +14,8 @@ import { editor } from "./routes/editor";
 import { tiles } from "./routes/tiles";
 import { chat } from "./routes/chat";
 import { ai } from "./routes/ai";
+import { photoCheck } from "./routes/photo-check";
+import { eventChat } from "./routes/event-chat";
 
 export const app = new Hono();
 
@@ -23,7 +25,7 @@ app.use("*", logger());
 app.use(
   "/api/*",
   cors({
-    origin: (process.env.FRONTEND_URL ?? "http://localhost:3000").split(","),
+    origin: (process.env.FRONTEND_URL?.trim() || "http://localhost:3000").split(",").map((o) => o.trim()),
     credentials: true,
   }),
 );
@@ -46,6 +48,8 @@ api.route("/admin", admin);
 api.route("/tiles", tiles);
 api.route("/chat", chat);
 api.route("/ai", ai);
+api.route("/admin/ai/event-chat", eventChat);
+api.route("/", photoCheck);
 app.route("/api", api);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));
