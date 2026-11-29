@@ -76,7 +76,23 @@
 .tf-dot { display: inline-block; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--track, var(--line-strong)); flex-shrink: 0; }
 
 /* ---------- filter chip & segmented control ---------- */
-.tf-chips { display: flex; gap: var(--space-2); overflow-x: auto; }
+.tf-chips { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; }
+.tf-chips::-webkit-scrollbar { display: none; }
+
+/* Let the last content scroll fully above the floating assistant, including on desktop.
+   Only a rendered gallery upload FAB needs a second row (not attendee/hidden album views). */
+.tf-event-shell {
+  --assistant-bottom: calc(var(--bottomnav-height) + 16px + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--bottomnav-height) + env(safe-area-inset-bottom));
+}
+.tf-event-shell:has(.tf-assistant-launcher) { padding-bottom: calc(var(--assistant-bottom) + 64px); }
+.tf-assistant-launcher { bottom: var(--assistant-bottom); }
+@media (max-width: 899px) {
+  .tf-event-shell:has([data-photo-upload-fab]) { --assistant-bottom: calc(164px + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 900px) {
+  .tf-event-shell { --assistant-bottom: 24px; padding-bottom: 0; }
+}
 .tf-chip { display: inline-flex; align-items: center; gap: var(--space-2); height: var(--tap-min); padding: 0 16px; border-radius: var(--radius-full); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: 600 14px/1 var(--font-sans); white-space: nowrap; flex-shrink: 0; cursor: pointer; }
 .tf-chip__dot { width: 10px; height: 10px; border-radius: var(--radius-full); background: var(--track); }
 .tf-chip[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--surface); }
