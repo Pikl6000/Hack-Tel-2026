@@ -12,7 +12,7 @@ import {
 import { checkPhoto, requireStickerPhoto } from "../ai/photo-check";
 import { createRateLimiter } from "../ai/rate-limit";
 import { data } from "../data";
-import { HttpError, canAccessEvent, eventOr404, getNow, parseJson, requireOrganizer, visibleEventOr404 } from "../lib/http";
+import { HttpError, canAccessEvent, eventOr404, getNow, parseJson, requireEventEditor, requireOrganizer, visibleEventOr404 } from "../lib/http";
 import { publish } from "../lib/live";
 import { expireEventPhotos } from "../lib/photo-retention";
 import { WEBP, detectImageType, toWebpPhoto } from "../lib/images";
@@ -166,11 +166,10 @@ events.get("/:slug/photos", async (c) => {
   return c.json({ photos: photos.map(photoDto), availableUntil, expired: false } satisfies PhotosResponse);
 });
 
-/** Organizer view: published + hidden/flagged/pending photos (excludes discarded/expired). */
+/** Organizer (or platform admin) view: published + hidden/flagged/pending photos (excludes discarded/expired). */
 events.get("/:slug/photos/all", async (c) => {
-  const me = await requireOrganizer(c);
   const event = await eventOr404(c.req.param("slug"));
-  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  await requireEventEditor(c, event);
   await expireEventPhotos(event);
   const availableUntil = photosAvailableUntil(event);
   if (arePhotosExpired(event, getNow(c).now)) {
@@ -180,11 +179,10 @@ events.get("/:slug/photos/all", async (c) => {
   return c.json({ photos: photos.map(photoDto), availableUntil, expired: false } satisfies PhotosResponse);
 });
 
-/** Only organizers add photos; attendees just browse the gallery. */
+/** Only organizers of the event and platform admins add photos; attendees just browse the gallery. */
 events.post("/:slug/photos", async (c) => {
-  const me = await requireOrganizer(c);
   const event = await eventOr404(c.req.param("slug"));
-  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  const me = await requireEventEditor(c, event);
   checkPhotoUploadRate(me.id);
   const form = await c.req.formData().catch(() => null);
   const file = form?.get("file");

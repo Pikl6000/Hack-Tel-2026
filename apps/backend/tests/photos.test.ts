@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import sharp from "sharp";
-import { authenticatedCookie } from "./helpers/auth";
+import { adminCookie, authenticatedCookie } from "./helpers/auth";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hacktel-photos-"));
 process.env.DATA_DIR = dir;
@@ -226,4 +226,41 @@ test("organizer can hide and approve photos; hidden photo disappears from public
   const publicAfterApprove = (await (await app.request("/api/events/tech-forward/photos")).json()) as { photos: { id: string }[] };
   assert.ok(publicAfterApprove.photos.some((p) => p.id === "ph-1"), "approved photo reappears in public gallery");
   assert.equal((await app.request("/api/photos/ph-1")).status, 200);
+});
+
+test("a platform admin can add, list, hide and delete photos of any event (#141)", async () => {
+  const admin = await adminCookie();
+  const png = await sharp({ create: { width: 40, height: 30, channels: 3, background: "#e20074" } }).png().toBuffer();
+  const form = new FormData();
+  form.set("file", new File([new Uint8Array(png)], "admin.png", { type: "image/png" }));
+  form.set("sessionId", "s-3");
+  const res = await app.request("/api/events/tech-forward/photos", { method: "POST", headers: { cookie: admin }, body: form });
+  assert.equal(res.status, 201);
+  const { photo } = (await res.json()) as { photo: { id: string; sessionId?: string; uploaderName: string } };
+  assert.equal(photo.sessionId, "s-3");
+  assert.ok(photo.uploaderName);
+
+  const all = await app.request("/api/events/tech-forward/photos/all", { headers: { cookie: admin } });
+  assert.equal(all.status, 200);
+  assert.ok(((await all.json()) as { photos: { id: string }[] }).photos.some((p) => p.id === photo.id));
+
+  const hide = await app.request(`/api/photos/${photo.id}/moderation`, {
+    method: "PATCH",
+    headers: { cookie: admin, "content-type": "application/json" },
+    body: JSON.stringify({ action: "hide" }),
+  });
+  assert.equal(hide.status, 200);
+  // A hidden photo stays visible to the admin, but not to the public.
+  assert.equal((await app.request(`/api/photos/${photo.id}?size=thumb`, { headers: { cookie: admin } })).status, 200);
+  assert.equal((await app.request(`/api/photos/${photo.id}?size=thumb`)).status, 404);
+  assert.equal((await app.request(`/api/photos/${photo.id}`, { method: "DELETE", headers: { cookie: admin } })).status, 200);
+  assert.equal((await app.request("/api/photos/ph-unknown", { method: "DELETE", headers: { cookie: admin } })).status, 404);
+
+  // Attendees still cannot add photos or list hidden ones; signed-out users get 401.
+  const jana = await authenticatedCookie("jana@techforward.example");
+  const again = new FormData();
+  again.set("file", new File([new Uint8Array(png)], "jana.png", { type: "image/png" }));
+  assert.equal((await app.request("/api/events/tech-forward/photos", { method: "POST", headers: { cookie: jana }, body: again })).status, 403);
+  assert.equal((await app.request("/api/events/tech-forward/photos/all", { headers: { cookie: jana } })).status, 403);
+  assert.equal((await app.request("/api/events/tech-forward/photos/all")).status, 401);
 });

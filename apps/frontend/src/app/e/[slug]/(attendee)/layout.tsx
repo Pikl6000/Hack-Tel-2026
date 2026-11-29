@@ -25,7 +25,7 @@ export default async function EventLayout({ children, params }: { children: Reac
   return (
     <TzProvider eventTz={event.timezone}>
       <EventBrandStyle color={event.brandColor} />
-      <div className="tf-page tf-brand pb-[calc(var(--bottomnav-height)+env(safe-area-inset-bottom))] min-[900px]:pb-0 print:bg-white print:pb-0">
+      <div className="tf-page tf-brand tf-event-shell print:bg-white print:pb-0">
         <TopBar base={base} eventName={event.name} logoUrl={event.logoUrl} me={me ? { name: me.name, role: me.role } : null} />
         {latest && (
           <div className="border-b border-tf-warning-line bg-tf-warning-bg text-tf-warning-text print:hidden" role="status">

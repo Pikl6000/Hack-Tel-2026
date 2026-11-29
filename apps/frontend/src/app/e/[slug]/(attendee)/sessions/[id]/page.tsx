@@ -17,6 +17,7 @@ import { LivePill, TrackBadge, TypeBadge } from "@/components/tf/badges";
 import { HeroArt } from "@/components/tf/hero-art";
 import { initials, trackKey } from "@/components/tf/track";
 import { Time } from "@/components/tz";
+import { loadAdmin } from "@/lib/admin-context";
 import { loadEvent, loadMaterials, loadPhotos } from "@/lib/event-context";
 import styles from "@/components/session/session-page.module.css";
 import { getT } from "@/lib/i18n/server";
@@ -57,6 +58,8 @@ export default async function SessionPage({
     loadMaterials(slug).then((all) => all.filter((m) => m.sessionId === s.id)),
   ]);
   const isOrganizer = me?.role === "organizer" && me.eventId === event.id;
+  // Platform admins may add and delete session photos too (#141).
+  const canManagePhotos = isOrganizer || (await loadAdmin()) !== null;
   const tr = await getT();
   const { t } = tr;
   const parallel = sessions.filter((other) => other.id !== s.id && other.start === s.start && other.type !== "break");
@@ -141,11 +144,11 @@ export default async function SessionPage({
                   {me ? <FeedbackForm sessionId={s.id} /> : <p className="text-sm text-tf-text-2"><Link className="tf-link" href={`/e/${slug}/login?next=${encodeURIComponent(`/e/${slug}/sessions/${s.id}#feedback`)}`}>{t("common.signIn")}</Link> {t("session.signInFeedback")}</p>}
                 </section>
               )}
-              {((isOrganizer && started) || photos.length > 0) && (
+              {((canManagePhotos && started) || photos.length > 0) && (
                 <section className={styles.section}>
                   <div className="flex flex-wrap items-center justify-between gap-2"><h2>{t("session.photos")}</h2><Link href={`/e/${slug}/gallery?album=${encodeURIComponent(s.id)}`} className="tf-link text-sm">{t("session.allPhotos")}</Link></div>
-                  {isOrganizer && started && <PhotoUpload slug={slug} sessionId={s.id} />}
-                  <SessionPhotos photos={photos} sessionTitle={s.title} isOrganizer={isOrganizer} />
+                  {canManagePhotos && started && <PhotoUpload slug={slug} sessionId={s.id} />}
+                  <SessionPhotos photos={photos} sessionTitle={s.title} isOrganizer={canManagePhotos} />
                 </section>
               )}
             </div>
