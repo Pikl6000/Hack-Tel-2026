@@ -96,12 +96,18 @@ describe("backend validations and edge cases (#118)", () => {
       capacity: 1,
     });
 
-    // a-1 takes the 1 seat, a-2 joins waitlist, a-3 walks in (overbooking to 2/1).
+    // Check-in never overbooks (#133), so the session gets over capacity the way it can in
+    // practice: a-1 takes the seat, a-3 walks in while the organizer briefly allows 2 seats,
+    // the limit goes back to 1 (2/1), and then a-2 joins the waitlist.
     const r1 = await store.register("a-1", session.id);
     assert.equal(r1.ok && r1.registration.status, "going");
+    const { id: _id, eventId: _eventId, stats: _stats, ...fields } = session;
+    await store.updateSession(session.id, { ...fields, capacity: 2 });
+    const walkIn = await store.checkIn("a-3", session.id);
+    assert.equal(walkIn.ok && walkIn.registration.status, "checked_in");
+    await store.updateSession(session.id, { ...fields, capacity: 1 });
     const r2 = await store.register("a-2", session.id);
     assert.equal(r2.ok && r2.registration.status, "waitlist");
-    await store.checkIn("a-3", session.id);
 
     // a-1 cancels -> still 1/1 occupied by a-3, so a-2 must remain on waitlist.
     await store.unregister("a-1", session.id);
