@@ -34,7 +34,7 @@ export default async function NowPage({ params }: { params: Promise<{ slug: stri
     return (
       <article key={s.id} className={cn("tf-session", live && "tf-session--live", live && own && "tf-session--mine")} data-track={trackKey(s.trackId)}>
         <header className="flex items-center justify-between gap-2">
-          <div><h3 className="tf-overline">{room?.name ?? "[ROOM]"}</h3>{room?.floor && <p className="mt-1 text-xs text-tf-text-3">{floorName(tr, room.floor)}</p>}</div>
+          <div><h3 className="tf-overline">{room?.name ?? t("home.theVenue")}</h3>{room?.floor && <p className="mt-1 text-xs text-tf-text-3">{floorName(tr, room.floor)}</p>}</div>
           {live ? <LivePill /> : <span className="tf-badge tf-badge--outline">{t("now.upNext")}</span>}
         </header>
         <div className="tf-session__badges"><TypeBadge type={s.type} />{track && <TrackBadge trackId={track.id} name={track.name} />}</div>

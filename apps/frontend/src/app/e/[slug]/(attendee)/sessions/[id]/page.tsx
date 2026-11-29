@@ -78,7 +78,11 @@ export default async function SessionPage({
             <h1 className={styles.title}>{s.title}</h1>
             <dl className={styles.meta}>
               <div><dt>{t("session.time")}</dt><dd><SessionTime start={s.start} end={s.end} /></dd></div>
-              <div><dt>{t("session.room")}</dt><dd className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{room?.name ?? "[ROOM]"}</dd><dd><span className="text-xs font-normal text-tf-text-2">{floorName(tr, room?.floor) || "[FLOOR]"}</span></dd></div>
+              <div>
+                <dt>{t("session.room")}</dt>
+                <dd className="flex items-center gap-1.5"><MapPin className="size-4" aria-hidden />{room?.name ?? t("home.theVenue")}</dd>
+                {floorName(tr, room?.floor) && <dd><span className="text-xs font-normal text-tf-text-2">{floorName(tr, room?.floor)}</span></dd>}
+              </div>
               <div><dt>{t("session.language")}</dt><dd>{["EN", "SK", "DE"].includes(s.language) ? t(`session.lang.${s.language}` as MessageKey) : s.language}</dd></div>
               {!s.plenary && !ended && <div><dt>{t("session.seats")}</dt><dd><CapacityBar stats={s.stats} /></dd></div>}
             </dl>
@@ -98,18 +102,21 @@ export default async function SessionPage({
                 <section className={styles.section}>
                   <h2>{t("session.speakers")}</h2>
                   <div className="grid gap-3">
-                    {people.map((p) => (
-                      <article key={p.id} className={`tf-card ${styles.speaker}`} data-track={trackKey(s.trackId)}>
-                        <span className={styles.avatar} aria-hidden>
-                          {p.photoUrl ? <Image src={p.photoUrl} alt="" width={56} height={56} unoptimized className="size-full object-cover" /> : initials(p.name)}
-                        </span>
-                        <div className="min-w-0 space-y-1">
-                          <h3 className="font-bold">{p.name}</h3>
-                          <p className="text-sm text-tf-text-2">{p.title} · {p.company} · {p.country}</p>
-                          {p.bio && <p className="text-sm leading-relaxed text-tf-text-3">{p.bio}</p>}
-                        </div>
-                      </article>
-                    ))}
+                    {people.map((p) => {
+                      const speakerMeta = [p.title, p.company, p.country].filter(Boolean).join(" · ");
+                      return (
+                        <article key={p.id} className={`tf-card ${styles.speaker}`} data-track={trackKey(s.trackId)}>
+                          <span className={styles.avatar} aria-hidden>
+                            {p.photoUrl ? <Image src={p.photoUrl} alt="" width={56} height={56} unoptimized className="size-full object-cover" /> : initials(p.name)}
+                          </span>
+                          <div className="min-w-0 space-y-1">
+                            <h3 className="font-bold">{p.name}</h3>
+                            {speakerMeta && <p className="text-sm text-tf-text-2">{speakerMeta}</p>}
+                            {p.bio && <p className="text-sm leading-relaxed text-tf-text-3">{p.bio}</p>}
+                          </div>
+                        </article>
+                      );
+                    })}
                   </div>
                 </section>
               )}
@@ -137,7 +144,7 @@ export default async function SessionPage({
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={p.thumbUrl} alt={p.caption ?? t("photos.alt", { name: p.uploaderName })} loading="lazy" />
                         </a>
-                        <figcaption>{p.caption && <p className="font-semibold">{p.caption}</p>}<p>By {p.uploaderName}</p></figcaption>
+                        <figcaption>{p.caption && <p className="font-semibold">{p.caption}</p>}<p>{t("photos.by", { name: p.uploaderName })}</p></figcaption>
                         {isOrganizer && <DeletePhotoButton photoId={p.id} className="absolute top-1.5 right-1.5" />}
                       </figure>
                     ))}
