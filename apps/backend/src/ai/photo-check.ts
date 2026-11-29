@@ -17,7 +17,8 @@ import { generateStructured } from "./structured";
  * Swapping the API for a local model later only means replacing `askModel`.
  */
 
-export const MARKER_THRESHOLD = Number(process.env.AI_MARKER_THRESHOLD ?? 0.5);
+const rawThreshold = process.env.AI_MARKER_THRESHOLD?.trim();
+export const MARKER_THRESHOLD = rawThreshold ? Number(rawThreshold) : 0.5;
 const CHECK_TIMEOUT_MS = 20_000;
 /** At most this many reference images go with each photo. */
 const MAX_REFERENCES = 3;
@@ -109,6 +110,7 @@ export async function requireStickerPhoto(event: { id: string; photoCheckEnabled
 /* ---------- batch runs (POST /api/events/:slug/photo-checks, imports) ---------- */
 
 const runs = new Map<string, PhotoCheckRun>();
+const activeRuns = new Map<string, Promise<PhotoCheckRun>>();
 
 export function checkRunStatus(eventId: string): PhotoCheckRun {
   return runs.get(eventId) ?? { running: false, total: 0, checked: 0, published: 0, flagged: 0, failed: 0 };
@@ -117,7 +119,9 @@ export function checkRunStatus(eventId: string): PhotoCheckRun {
 /**
  * Checks the given photos (default: every `pending_check` photo of the event)
  * with a few parallel calls. `onProgress` lets an import update its counters.
- * One run per event at a time; a second start while running returns the running one.
+ * Manual batch runs coalesce while one is already running; explicit photo lists
+ * (e.g. a background import) wait for any active run so newly imported photos
+ * are never skipped.
  */
 export async function runChecks(
   eventId: string,
@@ -125,38 +129,51 @@ export async function runChecks(
   onProgress?: (run: PhotoCheckRun) => Promise<void> | void,
 ): Promise<PhotoCheckRun> {
   const current = runs.get(eventId);
-  if (current?.running) return current;
-  const todo = photos ?? (await data.listPhotos(eventId)).filter((p) => p.status === "pending_check");
-  const run: PhotoCheckRun = { running: true, total: todo.length, checked: 0, published: 0, flagged: 0, failed: 0, startedAt: new Date().toISOString() };
-  runs.set(eventId, run);
-  const references = await loadReferences(eventId);
-  if (!references.length && todo.length) run.error = "No active sticker photo: upload one to run the check";
-
-  let next = 0;
-  const worker = async () => {
-    while (next < todo.length) {
-      const photo = todo[next++];
-      const outcome = await checkPhoto(photo, references);
-      run.checked += 1;
-      if (outcome.status === "published") run.published += 1;
-      else if (outcome.status === "flagged") run.flagged += 1;
-      else {
-        run.failed += 1;
-        run.error ??= outcome.error;
-      }
-      await onProgress?.(run);
-    }
-  };
-  try {
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, todo.length || 1) }, worker));
-  } finally {
-    run.running = false;
-    run.finishedAt = new Date().toISOString();
+  if (photos === undefined && current?.running) return current;
+  // Wait for an in-flight run to finish before starting an import's check batch.
+  while (activeRuns.has(eventId)) {
+    await activeRuns.get(eventId);
   }
-  return run;
+  const job = (async () => {
+    const todo = photos ?? (await data.listPhotos(eventId)).filter((p) => p.status === "pending_check");
+    const run: PhotoCheckRun = { running: true, total: todo.length, checked: 0, published: 0, flagged: 0, failed: 0, startedAt: new Date().toISOString() };
+    runs.set(eventId, run);
+    const references = await loadReferences(eventId);
+    if (!references.length && todo.length) run.error = "No active sticker photo: upload one to run the check";
+
+    let next = 0;
+    const worker = async () => {
+      while (next < todo.length) {
+        const photo = todo[next++];
+        const outcome = await checkPhoto(photo, references);
+        run.checked += 1;
+        if (outcome.status === "published") run.published += 1;
+        else if (outcome.status === "flagged") run.flagged += 1;
+        else {
+          run.failed += 1;
+          run.error ??= outcome.error;
+        }
+        await onProgress?.(run);
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, todo.length || 1) }, worker));
+    } finally {
+      run.running = false;
+      run.finishedAt = new Date().toISOString();
+    }
+    return run;
+  })();
+  activeRuns.set(eventId, job);
+  try {
+    return await job;
+  } finally {
+    if (activeRuns.get(eventId) === job) activeRuns.delete(eventId);
+  }
 }
 
-/** Test helper. */
+/** Test / reset helper. */
 export function resetCheckRuns() {
   runs.clear();
+  activeRuns.clear();
 }

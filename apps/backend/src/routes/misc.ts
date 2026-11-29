@@ -3,7 +3,11 @@ import { deleteCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { PhotoModerationInput, arePhotosExpired, type PhotoDto } from "@hacktel/shared";
 import { bootstrapAdmins, data } from "../data";
-import { CLOCK_COOKIE, HttpError, canAccessEvent, currentAttendee, getNow, parseJson, publicBaseUrl, requireOrganizer } from "../lib/http";
+import { resetChatSessions } from "../ai/chat-sessions";
+import { resetEventChats } from "../ai/event-chat";
+import { resetIndexCache } from "../ai/indexer";
+import { resetCheckRuns } from "../ai/photo-check";
+import { ADMIN_COOKIE, CLOCK_COOKIE, HttpError, SESSION_COOKIE, canAccessEvent, currentAttendee, getNow, parseJson, publicBaseUrl, requireOrganizer } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
 import { publish, publishAll } from "../lib/live";
 import { expireEventPhotos } from "../lib/photo-retention";
@@ -122,7 +126,13 @@ demo.post("/reset", async (c) => {
   await requireOrganizer(c);
   if (!data.reset) throw new HttpError(400, "Reset is not supported by this data provider");
   await data.reset();
+  resetChatSessions();
+  resetEventChats();
+  resetCheckRuns();
+  resetIndexCache();
   deleteCookie(c, CLOCK_COOKIE, { path: "/" });
+  deleteCookie(c, SESSION_COOKIE, { path: "/" });
+  deleteCookie(c, ADMIN_COOKIE, { path: "/" });
   // The seed only has the demo admin: bring back the ones from ADMIN_EMAILS too.
   await bootstrapAdmins();
   publishAll("reset");

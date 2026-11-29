@@ -278,12 +278,10 @@ export class MockStore implements DataAdapter {
     const before = this.db.registrations.length;
     const removed = this.db.registrations.find((r) => r.attendeeId === attendeeId && r.sessionId === sessionId);
     this.db.registrations = this.db.registrations.filter((r) => r !== removed);
-    // Free seat → promote the first person on the waitlist (FIFO)
+    // Free seat → promote from waitlist (FIFO) only when going is strictly below capacity.
     if (removed && removed.status !== "waitlist") {
-      const next = this.db.registrations
-        .filter((r) => r.sessionId === sessionId && r.status === "waitlist")
-        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
-      if (next) this.promote(next);
+      const session = this.db.sessions.find((s) => s.id === sessionId);
+      if (session) this.fillFromWaitlist(session);
     }
     if (this.db.registrations.length !== before) this.save();
   }

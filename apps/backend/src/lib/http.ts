@@ -80,7 +80,8 @@ export function authNow() {
 
 /** Public URL of the frontend, used for links inside .ics files. */
 export function publicBaseUrl(c: Context) {
-  if (process.env.FRONTEND_URL) return process.env.FRONTEND_URL.replace(/\/$/, "");
+  const firstFrontend = process.env.FRONTEND_URL?.split(",")[0]?.trim();
+  if (firstFrontend) return firstFrontend.replace(/\/$/, "");
   const proto = c.req.header("x-forwarded-proto") ?? new URL(c.req.url).protocol.replace(":", "");
   const host = c.req.header("x-forwarded-host") ?? c.req.header("host");
   return `${proto}://${host}`;
