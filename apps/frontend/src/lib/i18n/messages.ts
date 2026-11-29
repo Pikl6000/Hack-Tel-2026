@@ -261,6 +261,13 @@ export const en = {
   "photos.hiddenToast": "Photo hidden from gallery",
   "photos.approvedToast": "Photo approved and visible in gallery",
   "photos.moderateFailed": "Could not update photo visibility",
+  "photos.viewer": "Photo",
+  "photos.open": "Open photo",
+  "photos.position": "{i} / {n}",
+  "photos.prev": "Previous photo",
+  "photos.next": "Next photo",
+  "photos.close": "Close photo",
+  "photos.download": "Download photo",
 
   // live Q&A
   "qa.title": "Live Q&A",
@@ -745,6 +752,13 @@ export const sk: Record<MessageKey, string> = {
   "photos.hiddenToast": "Fotka je skrytá z galérie",
   "photos.approvedToast": "Fotka je schválená a viditeľná v galérii",
   "photos.moderateFailed": "Viditeľnosť fotky sa nepodarilo zmeniť",
+  "photos.viewer": "Fotka",
+  "photos.open": "Otvoriť fotku",
+  "photos.position": "{i} / {n}",
+  "photos.prev": "Predchádzajúca fotka",
+  "photos.next": "Ďalšia fotka",
+  "photos.close": "Zavrieť fotku",
+  "photos.download": "Stiahnuť fotku",
 
   "qa.title": "Živé Q&A",
   "qa.intro": "Položte speakrom otázku alebo hlasujte za tú, na ktorú chcete odpoveď.",
