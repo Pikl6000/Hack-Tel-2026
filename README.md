@@ -165,6 +165,7 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | POST/GET | `/api/events/:slug/photo-imports` `{sourceUrl?}` · GET `/api/events/:slug/photo-imports/:id` | organizer · import from a shared Google Drive folder or `local:<folder>`, checked when the control is on · 202 + progress |
 | POST/GET | `/api/events/:slug/photo-checks` · POST `/api/photos/:id/recheck` | organizer · AI sticker check of waiting photos (background) / of one photo |
 | GET | `/api/events/:slug/photos/review` · POST `/api/photos/:id/review` `{decision: keep\|delete}` | organizer · review queue (flagged + unchecked) and decision; delete removes the file, keeps the record |
+| PATCH | `/api/admin/events/:slug/status` `{status}` | admin only (#96) · `draft` / `published` / `archived`; draft events return 404 on public/attendee APIs except for admins and the event's organizers |
 | GET | `/health` | |
 
 ## Next: Microsoft 365

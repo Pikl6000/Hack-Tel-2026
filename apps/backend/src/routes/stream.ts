@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { LiveEvent, LiveStreamReady } from "@hacktel/shared";
-import { eventOr404, getNow } from "../lib/http";
+import { getNow, visibleEventOr404 } from "../lib/http";
 import { subscribe } from "../lib/live";
 
 /** Idle connections get a comment frame this often, so proxies don't time them out. */
@@ -19,7 +19,7 @@ const RETRY_MS = 3_000;
 export const stream = new Hono();
 
 stream.get("/:slug/stream", async (c) => {
-  const event = await eventOr404(c.req.param("slug"));
+  const event = await visibleEventOr404(c, c.req.param("slug"));
   // Nginx-style proxies buffer responses unless told otherwise; this keeps frames flowing.
   c.header("X-Accel-Buffering", "no");
 
