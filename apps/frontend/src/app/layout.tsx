@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   title: "Eventy",
   applicationName: "Eventy",
   appleWebApp: { capable: true, title: "Eventy", statusBarStyle: "default" },
-  icons: { apple: "/icons/apple-touch-icon.png" },
+  icons: { icon: { url: "/icon.svg", type: "image/svg+xml" }, apple: "/icons/apple-touch-icon.png" },
   description: "Your event companion — agenda, live updates and memories. No app download.",
 };
 
