@@ -9,6 +9,7 @@ import { ChatPanel } from "@/components/chat/chat-panel";
 import { useChat } from "@/components/chat/use-chat";
 import { useT } from "@/components/i18n";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
 import { AssistantCards } from "./assistant-cards";
 
 /**
@@ -30,6 +31,9 @@ export function AssistantLauncher({ slug, eventName, userKey }: { slug: string; 
   if (pathname?.includes("/login")) return null;
 
   const close = () => setOpen(false);
+  // On phones the gallery has its own floating "Share a photo" button (photo-upload.tsx,
+  // 96px from the bottom, 56px high); sit above it instead of covering it.
+  const raised = /\/gallery\/?$/.test(pathname ?? "");
   const loginHref = `/e/${encodeURIComponent(slug)}/login?next=${encodeURIComponent(pathname ?? `/e/${slug}`)}`;
 
   return (
@@ -38,7 +42,10 @@ export function AssistantLauncher({ slug, eventName, userKey }: { slug: string; 
         type="button"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
-        className="tf-btn tf-btn--primary fixed right-4 bottom-[calc(var(--bottomnav-height)+16px+env(safe-area-inset-bottom))] z-40 h-12 rounded-full px-4 shadow-lg print:hidden min-[900px]:right-6 min-[900px]:bottom-6"
+        className={cn(
+          "tf-btn tf-btn--primary fixed right-4 z-40 h-12 rounded-full px-4 shadow-lg print:hidden min-[900px]:right-6 min-[900px]:bottom-6",
+          raised ? "bottom-[calc(164px+env(safe-area-inset-bottom))]" : "bottom-[calc(var(--bottomnav-height)+16px+env(safe-area-inset-bottom))]",
+        )}
       >
         <Sparkles aria-hidden />
         {t("chat.open")}
