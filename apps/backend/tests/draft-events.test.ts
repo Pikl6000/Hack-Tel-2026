@@ -77,7 +77,7 @@ before(async () => {
     isExternal: false,
     role: "organizer",
   });
-  draftOrganizerToken = org.token;
+  draftOrganizerToken = org.calendarToken ?? org.token;
   draftOrganizerCookie = await issueCookie({ kind: "attendee", id: org.id });
 
   const att = await data.createAttendee({
@@ -88,7 +88,7 @@ before(async () => {
     isExternal: true,
     role: "attendee",
   });
-  draftAttendeeToken = att.token;
+  draftAttendeeToken = att.calendarToken ?? att.token;
   draftAttendeeCookie = await issueCookie({ kind: "attendee", id: att.id });
 });
 

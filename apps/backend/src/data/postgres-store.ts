@@ -113,6 +113,8 @@ CREATE INDEX IF NOT EXISTS auth_mail_admissions_email_idx ON auth_mail_admission
 -- NO PHOTO sticker check (#89), columns added after the first schema version.
 ALTER TABLE events ADD COLUMN IF NOT EXISTS "photoCheckEnabled" boolean NOT NULL DEFAULT false;
 ALTER TABLE photo_imports ADD COLUMN IF NOT EXISTS "photosChecked" int CHECK ("photosChecked" >= 0);
+-- Dedicated rotatable calendar feed token (#30).
+ALTER TABLE attendees ADD COLUMN IF NOT EXISTS "calendarToken" varchar UNIQUE;
 `;
 
 type Queryable = Pick<pg.Pool, "query"> | Pick<pg.PoolClient, "query">;
@@ -228,6 +230,7 @@ function mapAttendee(r: Record<string, any>): Attendee {
     role: r.role,
     ...(opt(r.timezone) !== undefined ? { timezone: r.timezone } : {}),
     token: r.token,
+    ...(opt(r.calendarToken) !== undefined ? { calendarToken: r.calendarToken } : {}),
     ...(opt(r.checkInCode) !== undefined ? { checkInCode: r.checkInCode } : {}),
     ...(optIso(r.checkedInAt) !== undefined ? { checkedInAt: optIso(r.checkedInAt) } : {}),
     ...(optIso(r.createdAt) !== undefined ? { createdAt: optIso(r.createdAt) } : {}),
@@ -551,15 +554,33 @@ export class PostgresStore implements DataAdapter {
     return rows[0] ? mapAttendee(rows[0]) : null;
   }
 
+  async getAttendeeByCalendarToken(token: string): Promise<Attendee | null> {
+    const { rows } = await this.query(
+      `SELECT * FROM attendees WHERE "calendarToken" = $1 OR ("calendarToken" IS NULL AND "token" = $1)`,
+      [token],
+    );
+    return rows[0] ? mapAttendee(rows[0]) : null;
+  }
+
+  async rotateCalendarToken(attendeeId: string): Promise<string | null> {
+    const nextToken = randomBytes(24).toString("hex");
+    const { rows } = await this.query(
+      `UPDATE attendees SET "calendarToken" = $2 WHERE "id" = $1 RETURNING "calendarToken"`,
+      [attendeeId, nextToken],
+    );
+    return (rows[0]?.calendarToken as string | undefined) ?? null;
+  }
+
   async createAttendee(input: Omit<Attendee, "id" | "token">): Promise<Attendee> {
     const attendeeId = id("a");
     const token = randomBytes(16).toString("hex");
+    const calendarToken = input.calendarToken ?? randomBytes(24).toString("hex");
     const { rows } = await this.query(
       `INSERT INTO attendees (
          "id", "eventId", "email", "name", "company", "country",
-         "isExternal", "role", "timezone", "token", "checkInCode", "checkedInAt", "createdAt"
+         "isExternal", "role", "timezone", "token", "calendarToken", "checkInCode", "checkedInAt", "createdAt"
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, COALESCE($13::timestamptz, now()))
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14::timestamptz, now()))
        RETURNING *`,
       [
         attendeeId,
@@ -572,6 +593,7 @@ export class PostgresStore implements DataAdapter {
         input.role,
         input.timezone ?? null,
         token,
+        calendarToken,
         input.checkInCode ?? null,
         input.checkedInAt ?? null,
         input.createdAt ?? null,

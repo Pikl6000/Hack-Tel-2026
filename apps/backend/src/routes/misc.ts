@@ -73,7 +73,7 @@ photos.delete("/:id", async (c) => {
 export const calendar = new Hono();
 
 calendar.get("/:token", async (c) => {
-  const me = await data.getAttendeeByToken(c.req.param("token").replace(/\.ics$/, ""));
+  const me = await data.getAttendeeByCalendarToken(c.req.param("token").replace(/\.ics$/, ""));
   if (!me) throw new HttpError(404, "Unknown calendar");
   const event = (await data.listEvents()).find((e) => e.id === me.eventId);
   if (!event) throw new HttpError(404, "Unknown calendar");

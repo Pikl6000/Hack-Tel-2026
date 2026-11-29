@@ -217,8 +217,25 @@ export class MockStore implements DataAdapter {
   async getAttendeeByToken(token: string) {
     return this.db.attendees.find((a) => a.token === token) ?? null;
   }
+  async getAttendeeByCalendarToken(token: string) {
+    return (
+      this.db.attendees.find((a) => (a.calendarToken ? a.calendarToken === token : a.token === token)) ?? null
+    );
+  }
+  async rotateCalendarToken(attendeeId: string) {
+    const attendee = this.db.attendees.find((a) => a.id === attendeeId);
+    if (!attendee) return null;
+    attendee.calendarToken = randomBytes(24).toString("hex");
+    this.save();
+    return attendee.calendarToken;
+  }
   async createAttendee(input: Omit<Attendee, "id" | "token">) {
-    const attendee: Attendee = { ...input, id: id("a"), token: randomBytes(16).toString("hex") };
+    const attendee: Attendee = {
+      ...input,
+      id: id("a"),
+      token: randomBytes(16).toString("hex"),
+      calendarToken: input.calendarToken ?? randomBytes(24).toString("hex"),
+    };
     this.db.attendees.push(attendee);
     this.save();
     return attendee;

@@ -248,4 +248,67 @@ describe("buildIcs & iCalendar feed", () => {
     assert.equal(singleSessionIcs.status, 200);
     assert.ok(unfoldIcs(await singleSessionIcs.text()).includes("UID:s-5@tech-forward.beyond-agenda"));
   });
+
+  it("rotates the dedicated calendar token and immediately invalidates the old link (#30)", async () => {
+    const { authenticatedCookie } = await import("./helpers/auth");
+
+    // Unauthenticated rotation is rejected with 401
+    const unauth = await app.request("/api/me/calendar/rotate", { method: "POST" });
+    assert.equal(unauth.status, 401);
+
+    // Newly created attendees get a dedicated calendarToken distinct from attendee.token
+    const created = await data.createAttendee({
+      eventId: "ev-techforward-2027",
+      email: "cal-rotator@techforward.example",
+      name: "Calendar Rotator",
+      country: "Slovakia",
+      isExternal: false,
+      role: "attendee",
+    });
+    assert.ok(created.calendarToken, "new attendee must receive a dedicated calendarToken");
+    assert.notEqual(created.calendarToken, created.token, "calendarToken must be separate from attendee.token");
+    assert.equal((await app.request(`/api/calendar/${created.calendarToken}.ics`)).status, 200);
+    assert.equal((await app.request(`/api/calendar/${created.token}.ics`)).status, 404, "non-calendar token must not serve feed once calendarToken exists");
+
+    // Rotate Jana's calendar link via POST /api/me/calendar/rotate
+    const janaCookie = await authenticatedCookie("jana@techforward.example");
+    const meBeforeRes = await app.request("/api/me", { headers: { cookie: janaCookie } });
+    assert.equal(meBeforeRes.status, 200);
+    const meBefore = (await meBeforeRes.json()) as { attendee: Record<string, unknown> };
+    assert.equal("token" in meBefore.attendee, false);
+    assert.equal("calendarToken" in meBefore.attendee, false);
+    const oldPath = meBefore.attendee.calendarPath as string;
+    assert.equal((await app.request(oldPath)).status, 200);
+
+    const rot1 = await app.request("/api/me/calendar/rotate", {
+      method: "POST",
+      headers: { cookie: janaCookie },
+    });
+    assert.equal(rot1.status, 200);
+    const { calendarPath: newPath1 } = (await rot1.json()) as { calendarPath: string };
+    assert.match(newPath1, /^\/api\/calendar\/[a-f0-9]{48}\.ics$/);
+    assert.notEqual(newPath1, oldPath);
+
+    // Old link stops working immediately; new link serves valid iCalendar; login session stays valid
+    assert.equal((await app.request(oldPath)).status, 404, "old calendar link must return 404 after rotation");
+    const newFeedRes = await app.request(newPath1);
+    assert.equal(newFeedRes.status, 200);
+    assert.match(newFeedRes.headers.get("content-type") ?? "", /^text\/calendar/);
+
+    const meAfterRes = await app.request("/api/me", { headers: { cookie: janaCookie } });
+    assert.equal(meAfterRes.status, 200);
+    const meAfter = (await meAfterRes.json()) as { attendee: { calendarPath: string } };
+    assert.equal(meAfter.attendee.calendarPath, newPath1);
+
+    // Second rotation invalidates the first rotated link too
+    const rot2 = await app.request("/api/me/calendar/rotate", {
+      method: "POST",
+      headers: { cookie: janaCookie },
+    });
+    assert.equal(rot2.status, 200);
+    const { calendarPath: newPath2 } = (await rot2.json()) as { calendarPath: string };
+    assert.notEqual(newPath2, newPath1);
+    assert.equal((await app.request(newPath1)).status, 404);
+    assert.equal((await app.request(newPath2)).status, 200);
+  });
 });

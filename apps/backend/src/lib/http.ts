@@ -110,8 +110,8 @@ export async function visibleEventOr404(c: Context, slug: string) {
 
 export function toMe(a: Attendee) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { token, ...rest } = a;
-  return { ...rest, calendarPath: `/api/calendar/${token}.ics` };
+  const { token, calendarToken, ...rest } = a;
+  return { ...rest, calendarPath: `/api/calendar/${calendarToken ?? token}.ics` };
 }
 
 /** Platform admin from the separate opaque admin session cookie. */
@@ -136,7 +136,7 @@ export function toAdminMe(a: Admin) {
 
 export function toPerson(a: Attendee) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { token, ...rest } = a;
+  const { token, calendarToken, ...rest } = a;
   return rest;
 }
 
