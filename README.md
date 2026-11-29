@@ -1,6 +1,33 @@
-# Hack-Tel-2026 · Beyond the Agenda
+# Eventy · Beyond the Agenda (Hack-Tel-2026)
 
-Digital event companion for **TECH FORWARD** (12 May 2027): agenda, personal schedule, live "now & next", photos and feedback. It runs in the browser with no app to download and can be reused for future events.
+> **Browser-first, reusable digital event companion** built for Challenge 3 (**Beyond the Agenda**) of the Deutsche Telekom IT Solutions Hackathon — showcased with **TECH FORWARD** (12 May 2027). No app download required.
+
+![Eventy — TECH FORWARD event overview](docs/images/event-home.png)
+
+## What is Eventy?
+
+**Eventy** guides attendees, international guests, organizers, and platform admins through the full lifecycle of an event — **before, during, and after** — directly in the mobile or desktop browser, and is ready to reuse for the next conference with zero hard-coded event data.
+
+### Key capabilities
+
+- **Smart agenda & personal schedule:** Parallel tracks, room capacities, overlap warnings, automatic waitlists with seat-opened notifications, speaker profiles, and rotatable `webcal://` / `.ics` calendar sync.
+- **Live navigation & foyer TV mode:** Time-aware home screen (*Countdown → Happening Now & Next → Post-event recap*), real-time room occupancy, QR check-in, Live Q&A, and instant **Server-Sent Events (SSE)** updates across phones and the dedicated `/display` foyer screen.
+- **Built for international guests & unreliable Wi-Fi:** Event-time vs. local-time toggle, **EN / SK** localization, Light / Dark mode, auto-geocoded venue maps (Google Maps / Apple Maps / Waze), and **offline-ready PWA** snapshots of Agenda, My Day (QR ticket), and Practical Info.
+- **Evie — AI Event Assistant (RAG + tool calling):** Answers natural-language questions about sessions, rooms, practical info, and **PDF presentation slides** (`pgvector`), returning backend-verified clickable cards plus on-demand AI slide summaries.
+- **Privacy-first "NO PHOTO" AI photo moderation:** Import event photos from a shared Google Drive folder (or upload directly). A vision model checks every photo against a physical **"NO PHOTO"** sticker before publication and holds matches in an organizer review queue — **no facial recognition or biometric data**, with configurable post-event photo retention.
+- **Event materials & post-event archive:** Session-organized photo gallery with lightbox, PDF/PPTX presentation uploads and downloads, and session ratings with live organizer analytics.
+- **Multi-event reusability & AI Event Builder:** Create, duplicate, brand, and publish events in `/admin` — or spin up and edit an entire event through chat with live side-by-side preview and automatic conflict checks.
+
+![Eventy — Smart agenda with track filters and timezone toggle](docs/images/event-agenda.png)
+
+### Tech stack
+
+- **Frontend:** Next.js 15 (App Router, React 19), Tailwind CSS 4, shadcn/ui, Leaflet + OpenStreetMap, PWA Service Worker
+- **Backend & Contract:** Hono on Node.js 22, TypeScript 5, Zod 4 (`packages/shared`), Server-Sent Events, Sharp, `unpdf`, Nodemailer (+ Mailpit in dev)
+- **Database & AI:** PostgreSQL 16 + `pgvector`, Vercel AI SDK (`@ai-sdk/openai-compatible` — chat/tools, embeddings, vision)
+- **Infrastructure & QA:** Docker & Docker Compose (dev + prod stacks), Playwright E2E, Node test runner, smoke test suite
+
+---
 
 ## Structure
 
