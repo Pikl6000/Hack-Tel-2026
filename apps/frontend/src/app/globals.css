@@ -190,3 +190,22 @@
 [data-theme="dark"] {
   color-scheme: dark;
 }
+
+/* A tap made before hydration is held and replayed once React is ready (lib/early-clicks.ts, #76).
+   Show that it registered: busy cursor, and the tapped button dims while it waits. */
+html[data-early-click],
+html[data-early-click] * {
+  cursor: progress !important;
+}
+html[data-early-click] :is(button, input[type="submit"]):focus {
+  opacity: 0.7;
+}
+
+/* Toasts sit below the sticky top bar (Toaster offset in app/layout.tsx, #76). Keep their slide-in
+   short so they never pass over the bar, and let taps go through a toast that is already leaving. */
+[data-sonner-toast][data-y-position="top"]:not([data-mounted="true"]) {
+  --y: translateY(-16px);
+}
+[data-sonner-toast][data-removed="true"] {
+  pointer-events: none;
+}

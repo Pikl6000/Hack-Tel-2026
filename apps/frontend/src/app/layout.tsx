@@ -4,6 +4,8 @@ import { OfflineSupport } from "@/components/offline-support";
 import { getLocale } from "@/lib/i18n/server";
 import { getTheme } from "@/lib/theme-server";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
+import { EARLY_CLICK_SCRIPT } from "@/lib/early-clicks";
+import { EarlyClicks } from "@/components/early-clicks";
 import { Toaster } from "@/components/ui/sonner";
 // Inter ships with the app (fontsource, SIL OFL): no Google Fonts download at build time or offline.
 import "@fontsource-variable/inter/wght.css";
@@ -16,6 +18,8 @@ export const metadata: Metadata = {
   icons: { apple: "/icons/apple-touch-icon.png" },
   description: "Your event companion — agenda, live updates and memories. No app download.",
 };
+
+const TOAST_TOP = "calc(var(--topbar-height) + 8px)";
 
 export const viewport: Viewport = {
   themeColor: "#e20074",
@@ -30,12 +34,16 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html lang={locale} data-theme={theme ?? undefined} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+        {/* Holds a tap made before hydration and replays it once React is ready (#76). */}
+        <script dangerouslySetInnerHTML={{ __html: EARLY_CLICK_SCRIPT }} />
       </head>
       <body className="tf">
         <I18nProvider locale={locale}>
+          <EarlyClicks />
           <OfflineSupport />
           {children}
-          <Toaster position="top-center" />
+          {/* Below the sticky top bar, so a toast never sits on top of its links and buttons (#76). */}
+          <Toaster position="top-center" offset={{ top: TOAST_TOP }} mobileOffset={{ top: TOAST_TOP }} />
         </I18nProvider>
       </body>
     </html>
