@@ -1,17 +1,23 @@
 import path from "node:path";
 import type { DataAdapter } from "./adapter";
 import { MockStore } from "./mock-store";
+import { getPgPool } from "./pg-pool";
+import { PostgresStore } from "./postgres-store";
 
 /**
  * Picks the storage implementation from DATA_PROVIDER.
  *   mock  (default) → MockStore, JSON file in .data/
+ *   postgres        → PostgresStore, PostgreSQL via pg (DATABASE_URL)
  *   graph           → GraphStore, SharePoint via Microsoft Graph (not implemented yet)
  */
 function createAdapter(): DataAdapter {
   const provider = process.env.DATA_PROVIDER?.trim() || "mock";
+  const dataDir = process.env.DATA_DIR?.trim() || path.join(process.cwd(), ".data");
   switch (provider) {
     case "mock":
-      return new MockStore(process.env.DATA_DIR?.trim() || path.join(process.cwd(), ".data"));
+      return new MockStore(dataDir);
+    case "postgres":
+      return new PostgresStore(getPgPool(), dataDir);
     case "graph":
       throw new Error("GraphStore is not implemented yet — see src/data/graph-store.ts");
     default:

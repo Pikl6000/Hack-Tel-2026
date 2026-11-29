@@ -92,7 +92,7 @@ const schema = z
             { error: "must be one or more comma-separated http(s) URLs without credentials" },
           ),
       ),
-    DATA_PROVIDER: z.preprocess(blankToUndefined, z.enum(["mock", "graph"], { error: 'must be "mock" or "graph"' }).default("mock")),
+    DATA_PROVIDER: z.preprocess(blankToUndefined, z.enum(["mock", "postgres", "graph"], { error: 'must be "mock", "postgres" or "graph"' }).default("mock")),
     DATA_DIR: text(),
     SEED_FILES_DIR: text(),
     DEMO_NOW: z.preprocess(
@@ -187,6 +187,9 @@ const schema = z
   // Fields are only reported when the base object parses, so a broken API_PORT hides the Azure list
   // for one run. That is fine: the process still refuses to start, and the next run shows the rest.
   .superRefine((env, ctx) => {
+    if (env.DATA_PROVIDER === "postgres" && !env.DATABASE_URL) {
+      ctx.addIssue({ code: "custom", path: ["DATABASE_URL"], message: 'is required when DATA_PROVIDER is "postgres"' });
+    }
     if (env.DATA_PROVIDER !== "graph") return;
     for (const name of GRAPH_VARS) {
       if (env[name]) continue;

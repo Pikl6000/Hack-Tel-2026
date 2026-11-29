@@ -70,6 +70,8 @@ events ─┬─ tracks
 | photos | `PhotoSchema` | E + N fields | P-26, P-26b, O-22, O-22a, O-22b, O-22c, O-23 |
 | materials | – | N | P-20a, P-26, P-26a, P-31, O-24, O-24a, X-03 |
 | feedback | `FeedbackSchema` | E | P-30, O-26 |
+| notifications | `AttendeeNotificationSchema` | E | waitlist promotion notices |
+| magic_links / auth_sessions / auth_mail_admissions | `StoredMagicLink` / `StoredAuthSession` | E | e-mail sign-in, opaque sessions, shared rate limits |
 
 ## 3. Entities
 
@@ -391,4 +393,4 @@ _No open questions right now (2026-11-28)._ New ones go here, at the top.
 | 2026-11-28 | v6: AI summaries are no longer stored (removed `sessions.summary`, `materials.summary`, `materials.summaryStatus`, enum `summary_status`); the AI writes them in the chat reply, `extractedText` stays as a cache (R14). |
 | 2026-11-28 | v7 (demo data): real floor plans (NTK Prague, floors 1-4) replace the placeholders, rooms and POIs traced in pixels; photo gallery with 10 CC0 conference photos (published) and 4 team photos with the "NO PHOTO" sticker (flagged, in the review queue); marker described as a magenta "NO PHOTO" sticker. New table `photo_markers` + `photos.markerId`: the organizer uploads the marker's reference photo from the frontend (O-22d). Q26 resolved the same day: the seeded venue stays "Danube Hall, Bratislava"; the NTK plans are illustrative only. |
 | 2026-11-28 | Review of PR #73: docs aligned with the hand-written SQL and dev-only compose service; notes for PostgresStore (status default, numeric/Date types, event-scoped FKs). |
-| 2026-11-28 | #89 NO PHOTO sticker check: `events.photoCheckEnabled` (one flag per event) and `photo_imports.photosChecked`; flow, endpoints and decisions in docs/PHOTO_CHECK.md. Implemented in `MockStore` with the same field names. |
+| 2026-11-28 | #89 NO PHOTO sticker check: `events.photoCheckEnabled` (one flag per event) and `photo_imports.photosChecked`; flow, endpoints and decisions in docs/PHOTO_CHECK.md. Implemented in `MockStore` and `PostgresStore` with the same field names. |

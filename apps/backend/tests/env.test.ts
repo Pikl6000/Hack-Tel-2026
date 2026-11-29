@@ -64,13 +64,18 @@ test('DATA_PROVIDER="graph" with all Azure variables parses', () => {
   assert.equal(env.SP_SITE_ID, "site");
 });
 
+test('DATA_PROVIDER="postgres" requires DATABASE_URL', () => {
+  assert.deepEqual(problems({ DATA_PROVIDER: "postgres" }), ['DATABASE_URL: is required when DATA_PROVIDER is "postgres"']);
+  assert.equal(parseEnv({ DATA_PROVIDER: "postgres", DATABASE_URL: "postgres://u:p@db:5432/x" }).DATA_PROVIDER, "postgres");
+});
+
 test("Azure variables are optional while the provider is mock", () => {
   assert.equal(parseEnv({ AZURE_CLIENT_ID: "leftover" }).DATA_PROVIDER, "mock");
 });
 
 test("mistyped values are reported with the variable name", () => {
   assert.deepEqual(problems({ API_PORT: "abc" }), ["API_PORT: must be a whole number between 1 and 65535"]);
-  assert.deepEqual(problems({ DATA_PROVIDER: "postgres" }), ['DATA_PROVIDER: must be "mock" or "graph"']);
+  assert.deepEqual(problems({ DATA_PROVIDER: "sqlite" }), ['DATA_PROVIDER: must be "mock", "postgres" or "graph"']);
   assert.deepEqual(problems({ SMTP_SECURE: "yes" }), ['SMTP_SECURE: must be "true" or "false"']);
   assert.deepEqual(problems({ DEMO_NOW: "tomorrow" }), ["DEMO_NOW: must be an ISO date-time, e.g. 2027-05-12T10:40:00+02:00"]);
   assert.deepEqual(problems({ DEMO_NOW: "2027" }), ["DEMO_NOW: must be an ISO date-time, e.g. 2027-05-12T10:40:00+02:00"]);

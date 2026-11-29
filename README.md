@@ -16,8 +16,9 @@ docs/
 
 ```
 Browser ──► frontend :3000 ──/api/* proxy──► backend :4000 ──► DataAdapter
-            (server components fetch           ├─ MockStore  (now: JSON + photo files in apps/backend/.data)
-             the backend directly)             └─ GraphStore (later: SharePoint + Teams via Microsoft Graph)
+            (server components fetch           ├─ PostgresStore (Docker default: PostgreSQL + files in DATA_DIR)
+             the backend directly)             ├─ MockStore     (local/unit tests: JSON + files in apps/backend/.data)
+                                               └─ GraphStore    (later: SharePoint + Teams via Microsoft Graph)
 ```
 
 - **Frontend** has no database access. It only calls the backend HTTP API. The browser goes through the `/api/*` proxy (`apps/frontend/src/app/api/[...path]/route.ts`, backend address from `BACKEND_URL` at runtime), so it stays on the same origin and the session cookie just works.
@@ -158,6 +159,7 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | POST | `/api/ai/test` `{topic?}` | organizer only (#21) · end-to-end AI check: talk idea as JSON validated by the shared Zod schema, plus model, time and token usage · 503 without AI key, on timeout or invalid output · 429 over 10/min |
 | GET | `/api/ai/usage` | organizer only · AI calls, tokens and estimated cost per feature since the backend started |
 | POST | `/api/admin/ai/event-chat` `{sessionId?, message}` · POST `/api/admin/ai/event-chat/:sessionId/commit` | admin only (#95) · event builder chat: AI fills a draft through tools → `{sessionId, text, draft, issues, ready}`; nothing stored until commit, which creates the event with `status: draft` (201 `{slug}`) · 404 unknown / expired session, 409 slug taken, 422 draft not ready, 429 over 10/min, 503 without AI key (docs/EVENT_CHAT.md) |
+| POST | `/api/events/:slug/ai/event-chat` `{sessionId?, message}` · POST `/api/events/:slug/ai/event-chat/:sessionId/apply` | admin or organizer of the event · edit chat: draft starts from the saved event, response adds `changes` (new / changed / removed); apply saves them (`{slug, applied}`) · sessions with registrations are never removed (409) · 404, 422 no changes / errors, 429, 503 (docs/EVENT_CHAT.md) |
 | GET/PUT | `/api/events/:slug/photo-check` `{enabled}` | organizer · "additional photo control" flag + sticker photos (#89, docs/PHOTO_CHECK.md) |
 | GET/POST | `/api/events/:slug/photo-markers` (multipart `file`, `label?`) · PATCH `/api/photo-markers/:id` `{active?, label?}` · GET `/api/photo-markers/:id/image` | organizer · reference photos of the NO PHOTO sticker |
 | POST/GET | `/api/events/:slug/photo-imports` `{sourceUrl?}` · GET `/api/events/:slug/photo-imports/:id` | organizer · import from a shared Google Drive folder or `local:<folder>`, checked when the control is on · 202 + progress |

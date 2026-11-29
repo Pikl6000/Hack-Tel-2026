@@ -23,8 +23,9 @@ services:
       API_PORT: 4000
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       DATA_DIR: /data
-      DATA_PROVIDER: mock
+      DATA_PROVIDER: ${DATA_PROVIDER:-postgres}
       SEED_FILES_DIR: /app/db/seed/files
+      SEED_SQL_PATH: /app/db/init/02_seed.sql
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
@@ -57,7 +58,11 @@ services:
       - /app/apps/backend/node_modules
       - /app/apps/frontend/.next
       - ./db/seed/files:/app/db/seed/files:ro
+      - ./db/init:/app/db/init:ro
       - backend-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "${BACKEND_PORT:-4000}:4000"
     healthcheck:
@@ -91,8 +96,7 @@ services:
       backend:
         condition: service_healthy
 
-  # PostgreSQL (target database, see db/README.md). The backend still uses DATA_PROVIDER=mock;
-  # only the AI assistant reads it (materials + pgvector table ai_chunks, created at backend startup).
+  # PostgreSQL with pgvector (main app store + AI slide index, see db/README.md).
   # On the first start of an empty volume it runs db/init/*.sql: schema, then demo seed.
   postgres:
     image: pgvector/pgvector:pg16
@@ -103,9 +107,9 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro
-    # host port 5433 so it does not clash with a local PostgreSQL on 5432
+    # host port 5433 by default so it does not clash with a local PostgreSQL on 5432
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     healthcheck:
       # TCP, so it stays unhealthy while db/init runs (the init server listens on the socket only)
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U hacktel -d hacktel"]

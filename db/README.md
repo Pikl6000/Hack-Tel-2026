@@ -24,8 +24,7 @@ empty volume, Postgres runs `init/*.sql` in order: schema, then seed.
 - Start again from scratch (re-runs init + seed): `npm run docker:reset-data`, then `npm run docker:dev:detached`.
 - After changing `seed.ts` or the generator: `npm run db:seed-sql`, then reset as above.
 
-The backend does not use Postgres yet (`DATA_PROVIDER=mock`). The next step is a `PostgresStore`
-implementing `DataAdapter` with `pg`.
+Docker stacks (`docker-compose.yml` and `docker-compose.prod.yml`) use PostgreSQL by default (`DATA_PROVIDER=postgres`, implemented in `PostgresStore` with `pg`). Native `npm run dev` still defaults to `DATA_PROVIDER=mock` unless `DATA_PROVIDER=postgres` and `DATABASE_URL` are set.
 
 ## Conventions
 
