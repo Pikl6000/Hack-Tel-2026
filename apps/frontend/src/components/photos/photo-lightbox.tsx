@@ -112,6 +112,12 @@ export function PhotoLightbox({ photos, state }: { photos: LightboxPhoto[]; stat
     }
   }, [prev, next, photos]);
 
+  // The popup covers the whole screen, so the Dialog overlay never gets the click: close on a click
+  // on empty space ourselves. Clicks on the photo, buttons or text keep the viewer open.
+  function closeOnEmptyClick(e: MouseEvent<HTMLElement>) {
+    if (e.target === e.currentTarget) close();
+  }
+
   function onKeyDown(e: KeyboardEvent) {
     if (e.key === "ArrowLeft" && prev !== null) {
       e.preventDefault();
@@ -149,9 +155,10 @@ export function PhotoLightbox({ photos, state }: { photos: LightboxPhoto[]; stat
         initialFocus={closeButton}
         finalFocus={lastTrigger}
         onKeyDown={onKeyDown}
+        onClick={closeOnEmptyClick}
         className="top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none bg-black/95 p-0 text-white ring-0 sm:max-w-none"
       >
-        <div className="flex min-h-14 items-center justify-between gap-3 px-4 pt-[env(safe-area-inset-top)]">
+        <div className="flex min-h-14 items-center justify-between gap-3 px-4 pt-[env(safe-area-inset-top)]" onClick={closeOnEmptyClick}>
           <p className="text-sm font-semibold tabular-nums text-white/80" aria-live="polite">{position}</p>
           <div className="flex items-center gap-1">
             {view && (
@@ -175,7 +182,7 @@ export function PhotoLightbox({ photos, state }: { photos: LightboxPhoto[]; stat
           </div>
         </div>
 
-        <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 min-[900px]:px-20" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 min-[900px]:px-20" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onClick={closeOnEmptyClick}>
           {view && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -198,7 +205,7 @@ export function PhotoLightbox({ photos, state }: { photos: LightboxPhoto[]; stat
           )}
         </div>
 
-        <div className="space-y-1 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-center min-[900px]:pb-6">
+        <div className="space-y-1 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-center min-[900px]:pb-6" onClick={closeOnEmptyClick}>
           <DialogTitle className="text-[15px] leading-5 font-semibold text-white">{view?.caption || t("photos.viewer")}</DialogTitle>
           <DialogDescription className="text-xs text-white/70">
             {[view?.uploaderName && t("photos.by", { name: view.uploaderName }), view?.detail].filter(Boolean).join(" · ")}
