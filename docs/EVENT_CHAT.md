@@ -18,6 +18,7 @@ Decisions are listed in the order they were made; a later row can replace an ear
 | 2026-11-28 | **Safety rule for edits:** the AI never deletes a session that already has registrations; it can only report a warning. Such a session stays in the draft. |
 | 2026-11-28 | **Interaction = chat + live preview** (spec below). Quick-reply buttons under AI questions are a nice-to-have, only if time is left. |
 | 2026-11-28 | **#34 overlap:** the schedule generator and the session description / speaker bio texts from #34 are covered here (option B). Photo captions and tags from #34 are postponed until after the deadline. |
+| 2026-11-29 | **Editing built as a second step** after creating: separate endpoints under `/api/events/:slug/ai/event-chat` (admin or the event's organizer), changes computed against the saved event, apply saves them; registrations block removal, seats block lowering capacity. |
 
 ## What the chat can create
 
@@ -101,11 +102,15 @@ Page: `/admin/events/new` (create, with "Create with AI" as the default when AI 
 - **Commit:** only when `ready`; validates the event (`EventInput`, defaults brand colour `#e20074` and languages `EN`) and every session (`SessionInput`) before writing; then creates the event with `status: draft`, rooms, tracks, speakers and sessions (keys → real ids, times in the event zone) and closes the conversation. Until #96 is merged, a draft event is still visible to participants.
 - Limits: 10 messages per admin per minute, 120 s timeout, up to 10 tool steps per message. Usage log feature name: `event-chat`.
 
-## Contract notes for #94 / #95 (editing)
+## Editing a saved event
 
-The #94 contract was written for creating only. Editing needs, additively:
-- a draft can start from an existing event (`eventSlug` in the first request); items keep their real ids, new items get temporary keys;
-- the draft records removals, so the preview can show them and "Apply changes" knows what to delete;
-- per item a change marker (`new | changed | removed | unchanged`) computed by the server against the saved event;
-- a warning issue when the AI tries to remove a session with registrations (the removal is refused);
-- an apply endpoint for edits next to the create commit, with `requireOrganizer` for the event or `requireAdmin`.
+| Method | Path | |
+|---|---|---|
+| POST | `/api/events/:slug/ai/event-chat` `{ sessionId?, message }` | platform admin or an organizer of this event → `EventEditChatResponse` = `EventChatResponse` + `changes` |
+| POST | `/api/events/:slug/ai/event-chat/:sessionId/apply` | saves the changes → `{ slug, applied }` |
+
+- **Start:** the first message opens a session whose draft is the saved event (`eventToDraft`); saved items use their real id as `key`, new items get the AI's keys. A session belongs to its owner (admin or organizer) and to this event only.
+- **Changes:** `diffDraft(base, draft)` → `DraftChange[]` `{ kind: new | changed | removed, section, key?, label }`; the event itself is one `changed` entry whose label lists the changed fields. The preview marks items from this list; removed items are only in `changes` (with their label), not in the draft. "Apply changes" is enabled when `ready` and `changes` is not empty.
+- **Rules:** the slug cannot change; a session with registrations (incl. waitlist) cannot be removed: the tool refuses, and the response has a warning "… has N registrations and cannot be deleted"; the capacity may not drop below seats already taken (`checkDraft(draft, { booked })`).
+- **Apply:** re-checks with the current registrations (409 if a session to remove got registrations meanwhile, 422 for errors or no changes), validates everything first, then updates the event, creates / updates rooms, tracks, speakers and sessions, deletes removed sessions, then removed speakers / tracks / rooms. Fields the chat does not edit are kept (session links and booking flag, room description). Participants get a live update.
+- 404 unknown event or conversation, 401 not signed in, 403 not an organizer of this event, 429 over 10 messages/min, 503 without AI key.

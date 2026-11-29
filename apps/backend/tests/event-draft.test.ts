@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EventChatInput, EventDraftSchema, checkDraft, emptyDraft, isDraftReady, type EventDraft } from "@hacktel/shared";
+import { EventChatInput, EventDraftSchema, checkDraft, diffDraft, emptyDraft, isDraftReady, type EventDraft } from "@hacktel/shared";
 
 const t = (hhmm: string) => `2027-05-20T${hhmm}:00+02:00`;
 
@@ -108,4 +108,32 @@ test("chat input accepts a pasted agenda up to 2000 chars", () => {
   assert.equal(EventChatInput.safeParse({ message: "x".repeat(2001) }).success, false);
   assert.equal(EventChatInput.safeParse({ message: "  " }).success, false);
   assert.equal(EventChatInput.safeParse({ sessionId: "nope", message: "hi" }).success, false);
+});
+
+test("capacity may not drop below seats already taken (editing)", () => {
+  const draft = readyDraft();
+  draft.sessions[1].capacity = 10;
+  assert.deepEqual(paths(draft, "error"), []);
+  const issues = checkDraft(draft, { booked: { ws: 20 } });
+  assert.deepEqual(issues.filter((i) => i.severity === "error").map((i) => i.path), ["sessions.ws.capacity"]);
+});
+
+test("diffDraft lists new, changed and removed items, ignoring key order", () => {
+  const base = readyDraft();
+  const draft = structuredClone(base);
+  assert.deepEqual(diffDraft(base, draft), []);
+  // Same values in another key order are not a change.
+  draft.rooms[0] = { capacity: 150, name: "Main hall", key: "hall" } as EventDraft["rooms"][number];
+  assert.deepEqual(diffDraft(base, draft), []);
+
+  draft.event.name = "AI Day 2027";
+  draft.sessions[0].title = "Welcome";
+  draft.sessions.splice(2, 1);
+  draft.tracks.push({ key: "cloud", name: "Cloud", color: "#16a34a" });
+  assert.deepEqual(diffDraft(base, draft), [
+    { kind: "changed", section: "event", label: "name" },
+    { kind: "new", section: "tracks", key: "cloud", label: "Cloud" },
+    { kind: "changed", section: "sessions", key: "open", label: "Welcome" },
+    { kind: "removed", section: "sessions", key: "lunch", label: "Lunch" },
+  ]);
 });
