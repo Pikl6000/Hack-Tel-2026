@@ -7,6 +7,7 @@ import { useT } from "@/components/i18n";
 import { WifiOff } from "lucide-react";
 
 const canSave = (path: string) => /^\/e\/[^/]+\/(agenda|my|info)\/?$/.test(path);
+const ANNOUNCED_KEY = "ba_offline_saved_announced";
 
 export function OfflineSupport() {
   const path = usePathname();
@@ -42,10 +43,20 @@ export function OfflineSupport() {
     const message = (event: MessageEvent) => {
       if (event.data?.type === "PAGE_SAVED" && event.data.path === path && announcedPath.current !== path) {
         announcedPath.current = path;
-        toast.success(savedText.current, { id: "offline-saved", duration: 3000 });
+        let alreadyShown = false;
+        try {
+          alreadyShown = sessionStorage.getItem(ANNOUNCED_KEY) === "1";
+          if (!alreadyShown) sessionStorage.setItem(ANNOUNCED_KEY, "1");
+        } catch { /* ignore restricted storage */ }
+        if (!alreadyShown) {
+          toast.success(savedText.current, { id: "offline-saved", duration: 2500 });
+        }
       }
       if (event.data?.type === "PAGES_CLEARED") {
         announcedPath.current = null;
+        try {
+          sessionStorage.removeItem(ANNOUNCED_KEY);
+        } catch { /* ignore restricted storage */ }
         save();
       }
     };
