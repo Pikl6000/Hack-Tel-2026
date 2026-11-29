@@ -973,8 +973,8 @@ INSERT INTO photos ("id", "eventId", "sessionId", "uploaderId", "uploaderName", 
   ('ph-13', 'ev-techforward-2027', 's-16', 'a-2', 'Jana Horváthová', 'Long tables, lots of laptops', 'image/jpeg', '2027-05-12T14:07:00+02:00', 'upload', NULL, NULL, 'photos/ev-techforward-2027/ph-13.jpg', NULL, 'flagged', true, 0.84, 'pm-1', NULL, NULL),
   ('ph-14', 'ev-techforward-2027', 's-16', 'a-2', 'Jana Horváthová', 'Mid-afternoon coding session', 'image/jpeg', '2027-05-12T14:20:00+02:00', 'upload', NULL, NULL, 'photos/ev-techforward-2027/ph-14.jpg', NULL, 'flagged', true, 0.88, 'pm-1', NULL, NULL);
 
-INSERT INTO materials ("id", "eventId", "sessionId", "kind", "title", "description", "fileName", "storageKey", "contentType", "sizeBytes", "uploaderId", "createdAt", "extractedText") VALUES
-  ('mat-2', 'ev-techforward-2027', NULL, 'slides', 'Let''s talk about cats in English', 'Bonus deck from the networking reception: coat colours and patterns of cats in English, with a Kahoot quiz (slides in Ukrainian and English).', 'cats-in-english.pptx', 'materials/ev-techforward-2027/mat-2.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 3841910, 'a-1', '2027-05-12T18:00:00+02:00', '[Slide 1] ENGLISH · CATS / Говоримо про котиків англійською правильно / Let’s Talk About Cats in English
+INSERT INTO materials ("id", "eventId", "kind", "title", "description", "fileName", "storageKey", "contentType", "sizeBytes", "uploaderId", "createdAt", "sessionId", "extractedText") VALUES
+  ('mat-2', 'ev-techforward-2027', 'slides', 'Let''s talk about cats in English', 'Bonus deck from the networking reception: coat colours and patterns of cats in English, with a Kahoot quiz (slides in Ukrainian and English).', 'cats-in-english.pptx', 'materials/ev-techforward-2027/mat-2.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 3841910, 'a-1', '2027-05-12T18:00:00+02:00', NULL, '[Slide 1] ENGLISH · CATS / Говоримо про котиків англійською правильно / Let’s Talk About Cats in English
 [Slide 2] 01 / Основні кольори / Coat Colors
 [Slide 3] КОЛІР / Black / Чорний
 [Slide 4] КОЛІР / White / Білий

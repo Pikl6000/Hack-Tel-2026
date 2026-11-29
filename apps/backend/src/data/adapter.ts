@@ -5,6 +5,7 @@ import type {
   AttendeeRole,
   EventConfig,
   Feedback,
+  Material,
   Photo,
   Question,
   QuestionDto,
@@ -49,6 +50,21 @@ export type NewPhoto = {
 };
 
 export type PhotoVariant = "full" | "thumb";
+
+/** A PDF / PPTX uploaded by an organizer (#125). The bytes go to the file volume, the row keeps the key. */
+export type NewMaterial = {
+  eventId: string;
+  uploader: Attendee;
+  sessionId?: string;
+  kind: Material["kind"];
+  title: string;
+  description?: string;
+  fileName: string;
+  contentType: string;
+  data: Buffer;
+  /** Defaults to the real time; routes pass the (demo) clock so uploads sort with seeded ones. */
+  createdAt?: string;
+};
 
 /**
  * The single seam between the app and storage.
@@ -170,6 +186,16 @@ export interface DataAdapter {
   getAttendeeByCalendarToken(token: string): Promise<Attendee | null>;
   /** Issue a fresh calendar feed token for an attendee, invalidating the previous link; null = attendee not found. */
   rotateCalendarToken(attendeeId: string): Promise<string | null>;
+
+  // Event materials (#125): presentations as files, uploaded by an organizer
+  /** Oldest first, so the materials list keeps the order the organizer uploaded them in. */
+  listMaterials(eventId: string): Promise<Material[]>;
+  getMaterial(materialId: string): Promise<Material | null>;
+  addMaterial(input: NewMaterial): Promise<Material>;
+  /** Bytes of a material; null when the row or the file is missing. */
+  getMaterialFile(materialId: string): Promise<{ material: Material; data: Buffer } | null>;
+  /** Deletes the row and the file. False when the material does not belong to that event. */
+  deleteMaterial(materialId: string, eventId: string): Promise<boolean>;
 }
 
 export type PhotoPatch = Partial<

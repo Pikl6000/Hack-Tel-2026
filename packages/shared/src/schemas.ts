@@ -606,3 +606,39 @@ export const EventDuplicateInput = z.object({
   name: EventFields.shape.name,
   start: isoWithOffset.optional(),
 });
+
+/* ---------- Event materials (#125, O-24 / P-26) ---------- */
+/* Presentations as files: organizers upload PDF/PPTX, attendees download them. */
+
+/** Matches the `materials.sizeBytes` CHECK in db/init/01_schema.sql. */
+export const MATERIAL_MAX_BYTES = 50 * 1024 * 1024;
+
+export const MATERIAL_PDF = "application/pdf";
+export const MATERIAL_PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+/** What an organizer may upload; anything else is refused with 400. */
+export const MATERIAL_TYPES = [MATERIAL_PDF, MATERIAL_PPTX] as const;
+
+/** Text fields of a multipart upload; the file itself is the `file` field. */
+export const MaterialMetaInput = z.object({
+  /** Defaults to the file name without its extension. */
+  title: z
+    .string()
+    .trim()
+    .max(150)
+    .optional()
+    .transform((v) => v || undefined),
+  description: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .transform((v) => v || undefined),
+  /** Links the file to one session of the same event; empty = event-level material. */
+  sessionId: z
+    .string()
+    .trim()
+    .max(60)
+    .optional()
+    .transform((v) => v || undefined),
+  kind: z.enum(["slides", "document", "other"]).optional(),
+});

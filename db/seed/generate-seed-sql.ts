@@ -145,39 +145,22 @@ const mapFeatures = [
   })),
 ];
 
-/* Demo presentations: files in db/seed/files/materials/<eventId>/<id>.pptx.
- * extractedText is pre-filled from the slides (materials-text.json) so the AI chat
- * can answer and summarize without parsing the file first. Summaries are not stored. */
+/* Demo presentations: files in db/seed/files/materials/<eventId>/<id>.pptx, listed by
+ * createSeed() (apps/backend/src/data/seed-materials.ts) so the JSON store and Postgres agree.
+ * extractedText is pre-filled from the slides (materials-text.json) so the AI chat can answer
+ * and summarize without parsing the file first. Summaries are not stored. */
 const slideText = JSON.parse(readFileSync(join(here, "materials-text.json"), "utf8")) as Record<string, string>;
-const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
-const organizer = db.attendees.find((a) => a.role === "organizer")!;
-const material = (id: string, title: string, description: string, fileName: string, sessionId: string | null) => {
-  const storageKey = `materials/${EVENT_ID}/${id}.pptx`;
+const materials = db.materials.map((m) => {
+  statSync(join(FILES, m.storageKey)); // fail early if the file is missing
   return {
-    id,
-    eventId: EVENT_ID,
-    sessionId,
-    kind: "slides",
-    title,
-    description,
-    fileName,
-    storageKey,
-    contentType: PPTX,
-    sizeBytes: statSync(join(here, "files", storageKey)).size,
-    uploaderId: organizer.id,
-    createdAt: "2027-05-12T18:00:00+02:00",
-    extractedText: slideText[id] ?? null,
+    ...m,
+    sessionId: m.sessionId ?? null,
+    description: m.description ?? null,
+    extractedText: slideText[m.id] ?? null,
   };
-};
-const materials = [
-  material(
-    "mat-2",
-    "Let's talk about cats in English",
-    "Bonus deck from the networking reception: coat colours and patterns of cats in English, with a Kahoot quiz (slides in Ukrainian and English).",
-    "cats-in-english.pptx",
-    null, // event-level material
-  ),
-];
+});
+
+const organizer = db.attendees.find((a) => a.role === "organizer")!;
 
 /* Generated feedback (P-30, O-26): deterministic, from attendees who were registered
  * for a session (or anyone for plenary keynotes / panels). */
