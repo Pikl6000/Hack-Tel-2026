@@ -1,16 +1,12 @@
 "use client"
 
-import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "light" } = useTheme()
-
   return (
     <Sonner
       richColors
-      theme={theme as ToasterProps["theme"]}
       className="toaster group"
       icons={{
         success: (
@@ -37,6 +33,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--success-bg": "var(--tf-toast-success-bg)",
           "--success-text": "var(--tf-toast-success-text)",
           "--success-border": "var(--tf-toast-success-line)",
+          "--info-bg": "var(--tf-toast-info-bg)",
+          "--info-text": "var(--tf-toast-info-text)",
+          "--info-border": "var(--tf-toast-info-line)",
           "--warning-bg": "var(--tf-toast-warning-bg)",
           "--warning-text": "var(--tf-toast-warning-text)",
           "--warning-border": "var(--tf-toast-warning-line)",

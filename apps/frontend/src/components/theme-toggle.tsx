@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 
 function currentTheme(): Theme {
   const value = document.documentElement.dataset.theme;
-  return isTheme(value) ? value : "light";
+  if (isTheme(value)) return value;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
 /**

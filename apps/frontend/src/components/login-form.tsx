@@ -39,7 +39,7 @@ export function LoginForm({ next, slug }: { next: string; slug: string }) {
 
   if (sentTo) return (
     <div className="flex flex-col gap-4" role="status">
-      <Mail aria-hidden className="size-8 text-tf-magenta" />
+      <Mail aria-hidden className="size-8 text-tf-accent-text" />
       <h2 className="text-2xl font-bold">{t("login.checkMail")}</h2>
       <p className="break-words text-tf-text-2">{t("login.sent", { email: sentTo.email, minutes: sentTo.minutes })}</p>
       <p className="text-sm text-tf-text-3">{t("login.spam")}</p>
