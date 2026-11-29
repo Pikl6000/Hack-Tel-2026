@@ -6,6 +6,8 @@ import vm from "node:vm";
 const origin = "https://events.example";
 const page = `${origin}/e/any-event/my`;
 const source = await readFile(new URL("../public/sw.js", import.meta.url), "utf8");
+// Cache names follow the worker's VERSION, so bumping it (to drop stale caches) does not break these tests.
+const VERSION = source.match(/const VERSION = "([^"]+)"/)[1];
 const html = '<html><head><link href="/_next/static/app.css" rel="stylesheet"></head><body><h1>Jana’s ticket</h1><button>Book</button><script src="/app.js"></script><script>secret()</script></body></html>';
 
 function runtime() {
@@ -38,7 +40,7 @@ function runtime() {
   vm.runInNewContext(source, { self, caches: cacheApi, fetch: (...args) => network(...args), URL, Response, Date });
   return {
     messages,
-    async evictAssets() { await cacheApi.delete("bta-offline-assets-v2"); },
+    async evictAssets() { await cacheApi.delete(`bta-offline-assets-${VERSION}`); },
     setNetwork(handler) { network = handler; },
     async save(path = page) {
       const pending = [];
@@ -57,7 +59,7 @@ function runtime() {
       await Promise.all(pending);
       return result;
     },
-    async saved(path = page) { return (await cacheApi.open("bta-offline-pages-v2")).match(path); },
+    async saved(path = page) { return (await cacheApi.open(`bta-offline-pages-${VERSION}`)).match(path); },
     async install() { const pending = []; handlers.install({ waitUntil: (p) => pending.push(p) }); await Promise.all(pending); },
   };
 }
