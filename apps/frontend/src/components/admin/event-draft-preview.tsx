@@ -96,12 +96,14 @@ export function DraftPreview({ mode, draft, issues, changes = [], slugError, foo
   const roomName = (key: string) => d.rooms.find((r) => r.key === key)?.name ?? key;
   const speakerNames = (keys: string[]) => keys.map((k) => d.speakers.find((s) => s.key === k)?.name ?? k).join(", ");
 
-  // Programme grouped by start time (like the agenda), then by room.
-  const sessions = [...d.sessions].sort((a, b) => a.start.localeCompare(b.start) || roomName(a.roomKey).localeCompare(roomName(b.roomKey)));
+  // Programme grouped by start time (like the agenda), then by room. The AI may write
+  // times with "Z" or any offset, so compare instants, not text.
+  const at = (iso: string) => Date.parse(iso) || 0;
+  const sessions = [...d.sessions].sort((a, b) => at(a.start) - at(b.start) || roomName(a.roomKey).localeCompare(roomName(b.roomKey)));
   const slots: { start: string; items: typeof sessions }[] = [];
   for (const s of sessions) {
     const last = slots.at(-1);
-    if (last && last.start === s.start) last.items.push(s);
+    if (last && at(last.start) === at(s.start)) last.items.push(s);
     else slots.push({ start: s.start, items: [s] });
   }
 

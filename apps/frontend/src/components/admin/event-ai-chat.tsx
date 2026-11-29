@@ -175,7 +175,7 @@ export function EventAiChat({ mode, slug, userKey, formHref, doneHref, withBotto
         <Sparkles className="size-4 text-tf-accent-text" aria-hidden />
         <h2 className="flex-1 text-[15px] font-extrabold">{mode === "create" ? "Create with AI" : "Edit with AI"}</h2>
         {chat.messages.length > 0 && (
-          <button type="button" className="tf-btn tf-btn--quiet h-9 px-3 text-sm" onClick={startOver}>
+          <button type="button" className="tf-btn tf-btn--quiet h-9 px-3 text-sm" onClick={startOver} disabled={saving}>
             <MessageCirclePlus aria-hidden /> Start over
           </button>
         )}
@@ -183,18 +183,21 @@ export function EventAiChat({ mode, slug, userKey, formHref, doneHref, withBotto
       {expired && (
         <div className="tf-conflict m-3 flex-wrap items-center" role="alert">
           <span className="min-w-0 flex-1">The conversation expired, start again.</span>
-          <button type="button" className="tf-btn tf-btn--quiet h-9" onClick={startOver}>
+          <button type="button" className="tf-btn tf-btn--quiet h-9" onClick={startOver} disabled={saving}>
             <RotateCcw aria-hidden /> Start again
           </button>
         </div>
       )}
       <ChatPanel
         messages={chat.messages}
-        pending={chat.pending}
+        // While saving, the draft must not change: no new messages, retries or a new conversation.
+        pending={chat.pending || saving}
         error={chat.error}
         failed={chat.failed}
-        onSend={chat.send}
-        onRetry={chat.retry}
+        onSend={(text) => (saving ? false : chat.send(text))}
+        onRetry={() => {
+          if (!saving) void chat.retry();
+        }}
         maxLength={EVENT_CHAT_MAX_MESSAGE}
         placeholder={mode === "create" ? "Describe the event or paste an agenda…" : "What should change?"}
         intro={
