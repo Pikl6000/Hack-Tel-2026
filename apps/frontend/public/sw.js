@@ -1,7 +1,7 @@
 /* Offline copies are deliberately script-free: personal tickets and schedules
  * stay readable without replaying bookings or serving stale Next.js RSC trees. */
 const PREFIX = "bta-offline-";
-const VERSION = "v2";
+const VERSION = "v3";
 const PAGES = `${PREFIX}pages-${VERSION}`;
 const ASSETS = `${PREFIX}assets-${VERSION}`;
 const PAGE_LIMIT = 20;

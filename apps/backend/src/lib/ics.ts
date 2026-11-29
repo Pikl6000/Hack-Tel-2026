@@ -33,7 +33,7 @@ export function buildIcs(opts: {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Beyond the Agenda//EN",
+    "PRODID:-//Eventy//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${esc(opts.calendarName)}`,

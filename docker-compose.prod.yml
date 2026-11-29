@@ -17,7 +17,7 @@ services:
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_FROM: ${SMTP_FROM:-Beyond the Agenda <signin@example.test>}
+      SMTP_FROM: ${SMTP_FROM:-Eventy <signin@example.test>}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_REQUIRE_TLS: ${SMTP_REQUIRE_TLS:-true}
       SMTP_USER: ${SMTP_USER:-}

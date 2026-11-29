@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, MapPin } from "lucide-react";
 import type { EventsResponse } from "@hacktel/shared";
 import { formatDate } from "@hacktel/shared";
+import { BrandLogo } from "@/components/brand/logo";
 import { HeroArt } from "@/components/tf/hero-art";
 import { initials } from "@/components/tf/track";
 import { api } from "@/lib/api";
@@ -21,7 +22,7 @@ export default async function Root() {
       <section className="tf-hero">
         <HeroArt size={560} style={{ right: -220, top: -180 }} />
         <div className="tf-container relative flex flex-col gap-2 pt-14 pb-10 min-[900px]:pt-20 min-[900px]:pb-14">
-          <span className="tf-overline">Beyond the Agenda</span>
+          <BrandLogo className="mb-3" />
           <h1 className="text-[34px] leading-[38px] font-extrabold tracking-[-0.02em] min-[900px]:text-[52px] min-[900px]:leading-[56px]">
             {t("root.title")}
           </h1>

@@ -9,6 +9,7 @@ import { ChatPanel } from "@/components/chat/chat-panel";
 import { useChat } from "@/components/chat/use-chat";
 import { useT } from "@/components/i18n";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { BrandMark } from "@/components/brand/logo";
 import { AssistantCards } from "./assistant-cards";
 
 /**
@@ -47,9 +48,7 @@ export function AssistantLauncher({ slug, eventName, userKey }: { slug: string; 
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" className="w-full gap-0 bg-tf-bg p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[440px]">
           <div className="flex items-start gap-3 border-b border-tf-line bg-tf-surface py-3 pr-14 pl-4">
-            <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-tf-accent-subtle text-tf-accent-text" aria-hidden>
-              <Sparkles className="size-5" />
-            </span>
+            <BrandMark variant="evie" className="mt-0.5 size-9" />
             <div className="min-w-0 flex-1">
               <SheetTitle className="text-base font-extrabold text-tf-text">{t("chat.title")}</SheetTitle>
               <SheetDescription className="truncate text-xs text-tf-text-3">{eventName}</SheetDescription>
