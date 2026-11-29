@@ -7,14 +7,31 @@ import {
   type EventFeedbackResponse,
 } from "@hacktel/shared";
 import { checkPhoto, requireStickerPhoto } from "../ai/photo-check";
+import { createRateLimiter } from "../ai/rate-limit";
 import { data } from "../data";
 import { HttpError, canAccessEvent, eventOr404, getNow, parseJson, requireOrganizer, visibleEventOr404 } from "../lib/http";
 import { publish } from "../lib/live";
-import { WEBP, toWebpPhoto } from "../lib/images";
+import { WEBP, detectImageType, toWebpPhoto } from "../lib/images";
 import type { Photo, PhotoDto } from "@hacktel/shared";
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // docs/DATABASE.md; the client downscales first anyway
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+/** Sliding-window limit per uploader to stop spam uploads (#29). */
+export const PHOTO_UPLOAD_LIMIT = 20;
+export const PHOTO_UPLOAD_WINDOW_MS = 60_000;
+let checkPhotoUploadRate = createRateLimiter(
+  PHOTO_UPLOAD_LIMIT,
+  PHOTO_UPLOAD_WINDOW_MS,
+  "Too many photo uploads, please wait a moment",
+);
+/** Test helper: clears the in-memory upload window between test cases. */
+export function resetPhotoUploadRateLimit() {
+  checkPhotoUploadRate = createRateLimiter(
+    PHOTO_UPLOAD_LIMIT,
+    PHOTO_UPLOAD_WINDOW_MS,
+    "Too many photo uploads, please wait a moment",
+  );
+}
 
 const photoDto = (p: Photo): PhotoDto => ({ ...p, url: `/api/photos/${p.id}`, thumbUrl: `/api/photos/${p.id}?size=thumb` });
 
@@ -135,8 +152,17 @@ events.delete("/:slug/announcements/:id", async (c) => {
 
 events.get("/:slug/photos", async (c) => {
   const event = await visibleEventOr404(c, c.req.param("slug"));
-  // Only published photos are public; flagged / unchecked ones are in the organizer's review queue (#89).
+  // Only published photos are public; hidden/flagged/unchecked ones stay out of the public gallery.
   const photos = (await data.listPhotos(event.id)).filter((p) => !p.status || p.status === "published");
+  return c.json({ photos: photos.map(photoDto) });
+});
+
+/** Organizer view: published + hidden/flagged/pending photos (excludes discarded/expired). */
+events.get("/:slug/photos/all", async (c) => {
+  const me = await requireOrganizer(c);
+  const event = await eventOr404(c.req.param("slug"));
+  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  const photos = (await data.listPhotos(event.id)).filter((p) => p.status !== "discarded" && p.status !== "expired");
   return c.json({ photos: photos.map(photoDto) });
 });
 
@@ -145,10 +171,13 @@ events.post("/:slug/photos", async (c) => {
   const me = await requireOrganizer(c);
   const event = await eventOr404(c.req.param("slug"));
   if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  checkPhotoUploadRate(me.id);
   const form = await c.req.formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof File)) throw new HttpError(400, "Missing file");
-  if (!PHOTO_TYPES.includes(file.type)) throw new HttpError(400, "Only JPEG, PNG or WebP images");
+  if (file.type && file.type !== "application/octet-stream" && !PHOTO_TYPES.includes(file.type)) {
+    throw new HttpError(400, "Only JPEG, PNG or WebP images");
+  }
   if (file.size > MAX_PHOTO_BYTES) throw new HttpError(413, "Image too large (max 10 MB)");
 
   const meta = PhotoMetaInput.safeParse({
@@ -159,8 +188,12 @@ events.post("/:slug/photos", async (c) => {
 
   await requireStickerPhoto(event);
 
-  // Every photo is stored as WebP; decoding it also proves it is a real image.
-  const image = await toWebpPhoto(Buffer.from(await file.arrayBuffer())).catch(() => {
+  const raw = Buffer.from(await file.arrayBuffer());
+  // Verify actual file signature (magic bytes), never trust Content-Type alone (#29).
+  if (!detectImageType(raw)) throw new HttpError(400, "Only JPEG, PNG or WebP images");
+
+  // Every photo is stored as WebP; decoding it also proves it is a real image and strips EXIF.
+  const image = await toWebpPhoto(raw).catch(() => {
     throw new HttpError(400, "The file is not a valid image");
   });
   const photo = await data.addPhoto({

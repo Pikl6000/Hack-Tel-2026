@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
+import { PhotoModerationInput, type PhotoDto } from "@hacktel/shared";
 import { bootstrapAdmins, data } from "../data";
 import { CLOCK_COOKIE, HttpError, canAccessEvent, currentAttendee, getNow, parseJson, publicBaseUrl, requireOrganizer } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
@@ -32,6 +33,29 @@ photos.get("/:id", async (c) => {
     // Short TTL, not immutable: organizers can delete photos. Photos under review or in draft events are never cached publicly.
     "Cache-Control": status === "published" && !isDraftEvent ? "public, max-age=300" : "private, no-store",
   });
+});
+
+/** Organizer moderation: hide a photo from the public gallery or approve/restore it (#29). */
+photos.patch("/:id/moderation", async (c) => {
+  const me = await requireOrganizer(c);
+  const { action } = await parseJson(c, PhotoModerationInput);
+  const photo = (await data.listPhotos(me.eventId)).find((p) => p.id === c.req.param("id"));
+  if (!photo) throw new HttpError(404, "Photo not found");
+  if (photo.status === "discarded" || photo.status === "expired") {
+    throw new HttpError(409, "The photo file was deleted");
+  }
+  const updated = await data.updatePhoto(photo.id, {
+    status: action === "hide" ? "flagged" : "published",
+    reviewedBy: me.id,
+    reviewedAt: new Date().toISOString(),
+  });
+  publish(me.eventId, "photos");
+  const dto: PhotoDto = {
+    ...updated!,
+    url: `/api/photos/${updated!.id}`,
+    thumbUrl: `/api/photos/${updated!.id}?size=thumb`,
+  };
+  return c.json({ photo: dto });
 });
 
 photos.delete("/:id", async (c) => {

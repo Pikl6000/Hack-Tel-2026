@@ -589,3 +589,7 @@ export const EventDraftFields = EventFields.partial();
 /* ---------- Event status (#96) ---------- */
 
 export const EventStatusInput = z.object({ status: EventStatusSchema });
+
+/* ---------- Photo moderation (#29) ---------- */
+
+export const PhotoModerationInput = z.object({ action: z.enum(["hide", "approve"]) });

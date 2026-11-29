@@ -71,6 +71,11 @@ export const loadPhotos = cache(async (slug: string) =>
   (await api<PhotosResponse>(`/api/events/${encodeURIComponent(slug)}/photos`)).photos,
 );
 
+/** Organizer view: published and hidden/flagged photos included (#29). */
+export const loadAllPhotos = cache(async (slug: string) =>
+  (await api<PhotosResponse>(`/api/events/${encodeURIComponent(slug)}/photos/all`)).photos,
+);
+
 export const loadEventFeedback = cache(async (slug: string) =>
   api<EventFeedbackResponse>(`/api/events/${encodeURIComponent(slug)}/feedback`),
 );

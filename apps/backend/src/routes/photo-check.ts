@@ -15,6 +15,7 @@ import {
 import { data } from "../data";
 import { checkPhoto, checkRunStatus, requireStickerPhoto, runChecks } from "../ai/photo-check";
 import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../lib/http";
+import { detectImageType } from "../lib/images";
 import { publish } from "../lib/live";
 import { startImport } from "../lib/photo-import";
 
@@ -73,15 +74,20 @@ photoCheck.post("/events/:slug/photo-markers", async (c) => {
   const form = await c.req.formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof File)) throw new HttpError(400, "Missing file");
-  if (!MARKER_TYPES.includes(file.type)) throw new HttpError(400, "Only JPEG, PNG or WebP images");
+  if (file.type && file.type !== "application/octet-stream" && !MARKER_TYPES.includes(file.type)) {
+    throw new HttpError(400, "Only JPEG, PNG or WebP images");
+  }
   if (file.size > MAX_MARKER_BYTES) throw new HttpError(413, "Image too large (max 10 MB)");
+  const raw = Buffer.from(await file.arrayBuffer());
+  const detectedType = detectImageType(raw);
+  if (!detectedType) throw new HttpError(400, "Only JPEG, PNG or WebP images");
   const label = String(form?.get("label") ?? "").trim().slice(0, 100) || "NO PHOTO sticker";
   const marker = await data.addPhotoMarker({
     eventId: event.id,
     label,
-    contentType: file.type,
+    contentType: detectedType,
     uploadedBy: me.id,
-    data: Buffer.from(await file.arrayBuffer()),
+    data: raw,
   });
   return c.json({ marker: markerDto(marker) }, 201);
 });
