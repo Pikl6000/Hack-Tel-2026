@@ -7,7 +7,7 @@ import { loadEvent } from "@/lib/event-context";
 import { formatDate } from "@hacktel/shared";
 import { getT } from "@/lib/i18n/server";
 import { hasCoordinates } from "@/lib/venue-maps";
-import { floorName } from "@/lib/i18n";
+import { floorName, floorOrder } from "@/lib/i18n";
 
 export default async function InfoPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -16,7 +16,16 @@ export default async function InfoPage({ params }: { params: Promise<{ slug: str
   const { t, tn, locale } = tr;
   // Sections only show real data: a new event must never display placeholder text.
   const roomFloor = (floor?: string) => floorName(tr, floor);
-  const floors = [...new Set(rooms.map((room) => roomFloor(room.floor)))];
+  const floorRank = new Map<string, number>();
+  for (const room of rooms) {
+    const label = roomFloor(room.floor);
+    const rank = floorOrder(room.floor);
+    const prev = floorRank.get(label);
+    if (prev === undefined || rank < prev) floorRank.set(label, rank);
+  }
+  const floors = [...floorRank.keys()].sort(
+    (a, b) => (floorRank.get(a) ?? 10_000) - (floorRank.get(b) ?? 10_000) || a.localeCompare(b, locale),
+  );
   const showRooms = rooms.length > 0 || Boolean(event.venue.floorPlanUrl);
   const entries = event.info.filter((entry) => entry.title.trim() && entry.body.trim());
   const travel = entries.filter((entry) => /getting (here|there)|transport|travel/i.test(entry.title));

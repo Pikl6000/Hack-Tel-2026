@@ -189,6 +189,7 @@ export const en = {
   "info.floorPlan": "View floor plan",
   "info.ground": "Ground floor",
   "info.floor": "{n}{suffix} floor",
+  "info.entrance": "entrance",
   "info.seats_one": "{n} seat",
   "info.seats_few": "{n} seats",
   "info.seats_other": "{n} seats",
@@ -477,6 +478,21 @@ export const en = {
   "chat.card.sessions_one": "{n} session",
   "chat.card.sessions_few": "{n} sessions",
   "chat.card.sessions_other": "{n} sessions",
+
+  // root landing page, waitlist notifications & misc
+  "root.title": "Your event companion.",
+  "root.subtitle": "Agenda, live updates and memories in the browser. No app to download.",
+  "root.events": "Events",
+  "root.empty": "No events yet.",
+  "root.running": "Running an event?",
+  "root.admin": "Platform admin",
+  "my.waitlistNote": "we’ll tell you if a seat frees up",
+  "checkin.retry": "Try again",
+  "seatNotif.title": "A seat opened up — you’re in!",
+  "seatNotif.movedPrefix": "You moved from the waitlist to",
+  "seatNotif.inAgenda": "It’s now in your agenda.",
+  "seatNotif.dismiss": "Dismiss notification about {title}",
+  "seatNotif.dismissFailed": "Could not close the notification — try again",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -658,6 +674,7 @@ export const sk: Record<MessageKey, string> = {
   "info.floorPlan": "Zobraziť pôdorys",
   "info.ground": "Prízemie",
   "info.floor": "{n}. poschodie",
+  "info.entrance": "vchod",
   "info.seats_one": "{n} miesto",
   "info.seats_few": "{n} miesta",
   "info.seats_other": "{n} miest",
@@ -934,4 +951,18 @@ export const sk: Record<MessageKey, string> = {
   "chat.card.sessions_one": "{n} session",
   "chat.card.sessions_few": "{n} sessions",
   "chat.card.sessions_other": "{n} sessions",
+
+  "root.title": "Váš digitálny sprievodca eventom.",
+  "root.subtitle": "Program, živé aktualizácie a fotky priamo v prehliadači. Bez inštalácie aplikácie.",
+  "root.events": "Eventy",
+  "root.empty": "Zatiaľ žiadne eventy.",
+  "root.running": "Organizujete event?",
+  "root.admin": "Správa platformy",
+  "my.waitlistNote": "dáme vám vedieť, ak sa uvoľní miesto",
+  "checkin.retry": "Skúsiť znova",
+  "seatNotif.title": "Uvoľnilo sa miesto — ste dnu!",
+  "seatNotif.movedPrefix": "Presunuli ste sa z čakacej listiny na",
+  "seatNotif.inAgenda": "Už ju máte vo svojom programe.",
+  "seatNotif.dismiss": "Zavrieť upozornenie o {title}",
+  "seatNotif.dismissFailed": "Upozornenie sa nepodarilo zavrieť — skúste to znova",
 };

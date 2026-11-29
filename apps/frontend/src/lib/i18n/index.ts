@@ -73,19 +73,41 @@ export function translator(locale: Locale): Translator {
 }
 
 /**
- * Room floor from event data ("Ground floor", "Floor 2") in the UI language: "Prízemie", "2. poschodie".
+ * Room floor from event data ("Ground floor", "Floor 2", "Floor 1 (entrance)") in the UI language.
  * Anything else is shown as the organizer wrote it.
  */
 export function floorName({ t }: Translator, floor?: string): string {
   const value = floor?.trim();
   if (!value) return "";
-  if (/^ground floor$/i.test(value)) return t("info.ground");
-  const number = value.match(/^floor (\d+)$/i)?.[1];
-  if (!number) return value;
-  const n = Number(number);
-  if (n === 0) return t("info.ground");
-  const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
-  return t("info.floor", { n, suffix });
+  const ground = value.match(/^ground floor(?:\s*\(([^)]+)\))?$/i);
+  if (ground) {
+    const note = ground[1]?.trim();
+    const translatedNote = note && /^entrance$/i.test(note) ? t("info.entrance") : note;
+    return translatedNote ? `${t("info.ground")} (${translatedNote})` : t("info.ground");
+  }
+  const match = value.match(/^floor (\d+)(?:\s*\(([^)]+)\))?$/i);
+  if (!match) return value;
+  const n = Number(match[1]);
+  const note = match[2]?.trim();
+  const translatedNote = note && /^entrance$/i.test(note) ? t("info.entrance") : note;
+  const base =
+    n === 0
+      ? t("info.ground")
+      : t("info.floor", {
+          n,
+          suffix: n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th",
+        });
+  return translatedNote ? `${base} (${translatedNote})` : base;
+}
+
+/** Numeric sort key for room floor labels: Ground/0 < Floor 1 < Floor 2 < ... < custom < empty. */
+export function floorOrder(floor?: string): number {
+  const value = floor?.trim();
+  if (!value) return Number.POSITIVE_INFINITY;
+  if (/^ground floor\b/i.test(value)) return 0;
+  const match = value.match(/^floor (-?\d+)\b/i) ?? value.match(/^(-?\d+)(?:st|nd|rd|th|\.)?\s*(?:floor|poschod)/i);
+  if (match) return Number(match[1]);
+  return 10_000;
 }
 
 export type { MessageKey };
