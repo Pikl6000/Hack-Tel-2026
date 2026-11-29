@@ -216,24 +216,46 @@ describe("ticket format & check-in routes", () => {
     assert.equal(byEmailBody.alreadyCheckedIn, true);
     assert.equal(byEmailBody.attendee.id, "a-3");
 
-    // 4. Waitlisted attendee promoted to checked_in updates waitlist/going/checkedIn counts
+    // 4. Full session: a waitlisted attendee and a walk-in are refused with 409, nothing is written
     const seed = createSeed();
     const waitlisted = seed.registrations.find((r) => r.status === "waitlist");
     assert.ok(waitlisted, "Seed should include at least one waitlisted registration");
-    const beforeWaitlistRes = await app.request(`/api/sessions/${waitlisted.sessionId}`);
-    assert.equal(beforeWaitlistRes.status, 200);
-    const beforeStats = ((await beforeWaitlistRes.json()) as { session: { stats: { waitlist: number; going: number; checkedIn: number } } }).session.stats;
+    type Stats = { waitlist: number; going: number; checkedIn: number; capacity: number };
+    const statsOf = async (sessionId: string) =>
+      ((await (await app.request(`/api/sessions/${sessionId}`)).json()) as { session: { stats: Stats } }).session.stats;
+    const beforeStats = await statsOf(waitlisted.sessionId);
+    assert.ok(beforeStats.going >= beforeStats.capacity, "seeded waitlist session should be full");
 
     const waitlistCheckin = await app.request(`/api/sessions/${waitlisted.sessionId}/checkin/attendee`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: organizerCookie },
       body: JSON.stringify({ ticket: formatTicketCode("tech-forward", waitlisted.attendeeId) }),
     });
-    assert.equal(waitlistCheckin.status, 200);
-    const afterStats = ((await waitlistCheckin.json()) as { session: { stats: { waitlist: number; going: number; checkedIn: number } } }).session.stats;
-    assert.equal(afterStats.waitlist, beforeStats.waitlist - 1);
-    assert.equal(afterStats.going, beforeStats.going + 1);
-    assert.equal(afterStats.checkedIn, beforeStats.checkedIn + 1);
+    assert.equal(waitlistCheckin.status, 409);
+    const waitlistBody = (await waitlistCheckin.json()) as { error: string; details: { reason: string } };
+    assert.equal(waitlistBody.details.reason, "waitlist");
+    assert.match(waitlistBody.error, /waitlist/i);
+
+    const fullWalkInByOrganizer = await app.request(`/api/sessions/${waitlisted.sessionId}/checkin/attendee`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: organizerCookie },
+      body: JSON.stringify({ ticket: "jana@techforward.example" }),
+    });
+    assert.equal(fullWalkInByOrganizer.status, 409);
+    assert.equal(((await fullWalkInByOrganizer.json()) as { details: { reason: string } }).details.reason, "full");
+
+    const janaCookie = await login("jana@techforward.example");
+    const fullSelfWalkIn = await app.request(`/api/sessions/${waitlisted.sessionId}/checkin`, {
+      method: "POST",
+      headers: { Cookie: janaCookie },
+    });
+    assert.equal(fullSelfWalkIn.status, 409);
+    const fullBody = (await fullSelfWalkIn.json()) as { error: string; details: { reason: string } };
+    assert.equal(fullBody.details.reason, "full");
+    assert.equal(fullBody.error, "Session is full – no free seats");
+    assert.deepEqual(await statsOf(waitlisted.sessionId), beforeStats);
+    const janaId = (await data.getAttendeeByEmail(seed.events[0].id, "jana@techforward.example"))!.id;
+    assert.ok(!(await data.listRegistrations(janaId)).some((r) => r.sessionId === waitlisted.sessionId));
 
     // 5. Self check-in on plenary session: 401 unauth, 404 unknown session, 200 & idempotent repeat
     const selfUnauth = await app.request("/api/sessions/s-2/checkin", {
@@ -241,7 +263,6 @@ describe("ticket format & check-in routes", () => {
     });
     assert.equal(selfUnauth.status, 401);
 
-    const janaCookie = await login("jana@techforward.example");
     const selfUnknown = await app.request("/api/sessions/s-does-not-exist/checkin", {
       method: "POST",
       headers: { Cookie: janaCookie },

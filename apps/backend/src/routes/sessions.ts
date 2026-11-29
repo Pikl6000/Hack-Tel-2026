@@ -28,12 +28,26 @@ async function sessionOr404(c: Context, id: string, eventId?: string) {
 
 sessions.get("/:id", async (c) => c.json({ session: await sessionOr404(c, c.req.param("id")) }));
 
+/** Check-in that never overbooks: 404 for a missing session, 409 when no seat is free (nothing is written). */
+async function checkInOrThrow(attendeeId: string, sessionId: string, who: "self" | "organizer") {
+  const result = await data.checkIn(attendeeId, sessionId);
+  if (result.ok) return result.registration;
+  if (result.reason === "not_found") throw new HttpError(404, "Session not found");
+  if (result.reason === "waitlist") {
+    throw new HttpError(
+      409,
+      who === "self" ? "You are on the waitlist, no seat is free yet" : "On the waitlist, no seat is free yet",
+      { reason: "waitlist" },
+    );
+  }
+  throw new HttpError(409, "Session is full – no free seats", { reason: "full" });
+}
+
 /** Called when an attendee scans the QR code at the room door. */
 sessions.post("/:id/checkin", async (c) => {
   const me = await requireAttendee(c);
   await sessionOr404(c, c.req.param("id"), me.eventId);
-  const reg = await data.checkIn(me.id, c.req.param("id"));
-  if (!reg) throw new HttpError(404, "Session not found");
+  const reg = await checkInOrThrow(me.id, c.req.param("id"), "self");
   publish(me.eventId, "sessions");
   return c.json({ registration: reg });
 });
@@ -68,8 +82,7 @@ sessions.post("/:id/checkin/attendee", async (c) => {
     (r) => r.sessionId === session.id && r.status === "checked_in",
   );
 
-  const registration = await data.checkIn(attendee.id, session.id);
-  if (!registration) throw new HttpError(404, "Session not found");
+  const registration = await checkInOrThrow(attendee.id, session.id, "organizer");
   publish(session.eventId, "sessions");
 
   const updatedSession = await data.getSession(session.id);

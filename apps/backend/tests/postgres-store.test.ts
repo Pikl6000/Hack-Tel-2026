@@ -238,9 +238,36 @@ describe(
       assert.equal(await store.deleteAnnouncement(draft.id, EVENT_ID), true);
 
       // Check-in + feedback upsert + Q&A votes.
-      const reg = await store.checkIn("a-2", "s-5");
-      assert.equal(reg?.status, "checked_in");
-      assert.ok(reg?.checkedInAt);
+      const checkIn = await store.checkIn("a-2", "s-5");
+      assert.ok(checkIn.ok);
+      const reg = checkIn.registration;
+      assert.equal(reg.status, "checked_in");
+      assert.ok(reg.checkedInAt);
+
+      // Check-in never overbooks: walk-in and waitlist are refused on a full session.
+      const tinyRoom = await store.createRoom({ eventId: EVENT_ID, name: "Tiny check-in room", capacity: 1 });
+      const tiny = await store.createSession({
+        eventId: EVENT_ID,
+        title: "Tiny check-in session",
+        description: "",
+        type: "talk",
+        start: t("18:00"),
+        end: t("18:30"),
+        roomId: tinyRoom.id,
+        speakerIds: [],
+        language: "EN",
+        plenary: false,
+      });
+      assert.equal((await store.register("a-2", tiny.id)).ok, true);
+      const waitlisted = await store.register("a-3", tiny.id);
+      assert.equal(waitlisted.ok && waitlisted.registration.status, "waitlist");
+      assert.deepEqual(await store.checkIn("a-3", tiny.id), { ok: false, reason: "waitlist" });
+      assert.deepEqual(await store.checkIn("a-1", tiny.id), { ok: false, reason: "full" });
+      assert.deepEqual(await store.checkIn("a-2", "s-missing"), { ok: false, reason: "not_found" });
+      const tinyStats = (await store.getSession(tiny.id))?.stats;
+      assert.deepEqual(tinyStats, { going: 1, waitlist: 1, checkedIn: 0, capacity: 1 });
+      await store.deleteSession(tiny.id);
+      await store.deleteRoom(tinyRoom.id);
 
       const fb1 = await store.addFeedback({ sessionId: "s-5", attendeeId: "a-2", rating: 4, comment: "Good" });
       const fb2 = await store.addFeedback({ sessionId: "s-5", attendeeId: "a-2", rating: 5, comment: "Great" });

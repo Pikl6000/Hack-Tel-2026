@@ -185,6 +185,10 @@ events.post("/:slug/photos", async (c) => {
     sessionId: form?.get("sessionId") || undefined,
   });
   if (!meta.success) throw new HttpError(422, "Validation failed", meta.error.issues);
+  if (meta.data.sessionId) {
+    const session = await data.getSession(meta.data.sessionId);
+    if (!session || session.eventId !== event.id) throw new HttpError(404, "Session not found");
+  }
 
   await requireStickerPhoto(event);
 

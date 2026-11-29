@@ -226,7 +226,8 @@ describe("MockStore domain rules (capacity, waitlist, FIFO promotion, conflicts,
     // no waitlist is created and overlapping breakout registrations do not conflict with plenaries
     // unless explicitly checked in.
     const other = await createAttendee("plenary-other");
-    assert.equal((await store.checkIn(other.id, plenarySession.id))?.status, "checked_in");
+    const plenaryCheckIn = await store.checkIn(other.id, plenarySession.id);
+    assert.equal(plenaryCheckIn.ok && plenaryCheckIn.registration.status, "checked_in");
     const statsAfterWalkIn = (await store.getSession(plenarySession.id))?.stats;
     assert.equal(statsAfterWalkIn?.waitlist, 0);
 
@@ -237,54 +238,63 @@ describe("MockStore domain rules (capacity, waitlist, FIFO promotion, conflicts,
     }
   });
 
-  it("handles check-in for registered, waitlisted, walk-in, and missing sessions idempotently", async () => {
-    const { session } = await createBreakout({ title: "Check-in Room", sessionCapacity: 1 });
-    const [goingUser, waitlistUser, walkInUser] = await Promise.all([
+  it("checks in registered attendees idempotently and lets walk-ins / waitlist in only while a seat is free", async () => {
+    const { session } = await createBreakout({ title: "Check-in Room", sessionCapacity: 2 });
+    const [goingUser, waitlistUser, walkInUser, lateUser] = await Promise.all([
       createAttendee("ci-going"),
       createAttendee("ci-wait"),
       createAttendee("ci-walkin"),
+      createAttendee("ci-late"),
     ]);
 
     assert.equal((await store.register(goingUser.id, session.id)).ok, true);
-    const w = await store.register(waitlistUser.id, session.id);
-    assert.equal(w.ok && w.registration.status, "waitlist");
 
-    // Going -> checked_in keeps going count at 1 and increments checkedIn to 1.
+    // Going -> checked_in keeps going count and increments checkedIn.
     const checkedGoing = await store.checkIn(goingUser.id, session.id);
-    assert.equal(checkedGoing?.status, "checked_in");
-    assert.deepEqual((await store.getSession(session.id))?.stats, {
-      going: 1,
-      waitlist: 1,
-      checkedIn: 1,
-      capacity: 1,
-    });
+    assert.equal(checkedGoing.ok && checkedGoing.registration.status, "checked_in");
+    assert.deepEqual((await store.getSession(session.id))?.stats, { going: 1, waitlist: 0, checkedIn: 1, capacity: 2 });
 
     // Repeat check-in is idempotent.
     const repeat = await store.checkIn(goingUser.id, session.id);
-    assert.equal(repeat?.id, checkedGoing?.id);
+    assert.equal(repeat.ok && repeat.registration.id, checkedGoing.ok && checkedGoing.registration.id);
     assert.equal((await store.listRegistrations(goingUser.id)).length, 1);
 
-    // Waitlisted attendee checked in at the door moves from waitlist to checked_in.
-    const checkedWaitlist = await store.checkIn(waitlistUser.id, session.id);
-    assert.equal(checkedWaitlist?.status, "checked_in");
-    assert.deepEqual((await store.getSession(session.id))?.stats, {
-      going: 2,
-      waitlist: 0,
-      checkedIn: 2,
-      capacity: 1,
-    });
-
-    // Walk-in without prior registration records checked_in attendance.
+    // Walk-in with a free seat gets a checked_in registration that takes the seat.
     const checkedWalkIn = await store.checkIn(walkInUser.id, session.id);
-    assert.equal(checkedWalkIn?.status, "checked_in");
-    assert.deepEqual((await store.getSession(session.id))?.stats, {
-      going: 3,
-      waitlist: 0,
-      checkedIn: 3,
-      capacity: 1,
-    });
+    assert.equal(checkedWalkIn.ok && checkedWalkIn.registration.status, "checked_in");
+    assert.deepEqual((await store.getSession(session.id))?.stats, { going: 2, waitlist: 0, checkedIn: 2, capacity: 2 });
 
-    // Non-existent session returns null.
-    assert.equal(await store.checkIn(walkInUser.id, "s-missing"), null);
+    // Session is now full: a waitlisted attendee and a new walk-in are refused, nothing is written.
+    const w = await store.register(waitlistUser.id, session.id);
+    assert.equal(w.ok && w.registration.status, "waitlist");
+    assert.deepEqual(await store.checkIn(waitlistUser.id, session.id), { ok: false, reason: "waitlist" });
+    assert.deepEqual(await store.checkIn(lateUser.id, session.id), { ok: false, reason: "full" });
+    assert.equal((await store.listRegistrations(lateUser.id)).length, 0);
+    assert.equal((await store.listRegistrations(waitlistUser.id))[0]?.status, "waitlist");
+    assert.deepEqual((await store.getSession(session.id))?.stats, { going: 2, waitlist: 1, checkedIn: 2, capacity: 2 });
+
+    // Once a seat frees up, the waitlisted attendee is promoted and can check in.
+    await store.unregister(walkInUser.id, session.id);
+    const checkedWaitlist = await store.checkIn(waitlistUser.id, session.id);
+    assert.equal(checkedWaitlist.ok && checkedWaitlist.registration.status, "checked_in");
+    assert.deepEqual((await store.getSession(session.id))?.stats, { going: 2, waitlist: 0, checkedIn: 2, capacity: 2 });
+
+    // Non-existent session.
+    assert.deepEqual(await store.checkIn(walkInUser.id, "s-missing"), { ok: false, reason: "not_found" });
+  });
+
+  it("lets a waitlisted attendee check in when the organizer adds seats", async () => {
+    const { session } = await createBreakout({ title: "Growing Room", sessionCapacity: 1 });
+    const [a, b] = await Promise.all([createAttendee("ci-grow-a"), createAttendee("ci-grow-b")]);
+    await store.register(a.id, session.id);
+    const wb = await store.register(b.id, session.id);
+    assert.equal(wb.ok && wb.registration.status, "waitlist");
+    assert.deepEqual(await store.checkIn(b.id, session.id), { ok: false, reason: "waitlist" });
+
+    const { id: _id, eventId: _eventId, stats: _stats, ...fields } = session;
+    await store.updateSession(session.id, { ...fields, capacity: 2 });
+    const checked = await store.checkIn(b.id, session.id);
+    assert.equal(checked.ok && checked.registration.status, "checked_in");
+    assert.deepEqual((await store.getSession(session.id))?.stats, { going: 2, waitlist: 0, checkedIn: 1, capacity: 2 });
   });
 });
