@@ -101,6 +101,52 @@
   --teams-text: #c7c9ff;
   --toast-bg: #26262f;
 }
+/* OS dark-mode fallback when no explicit light choice is set (prevents light flash on RSC refresh or offline copies). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --accent: var(--magenta);
+    --accent-text: #ff5cad;
+    --accent-subtle: #2a0f1e;
+    --accent-subtle-line: #5c1a3d;
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface-2: #15151c;
+    --surface-sunken: #1c1c25;
+    --line: #23232d;
+    --line-strong: #3a3a48;
+    --text: #f5f5f7;
+    --text-2: #c9c9d1;
+    --text-3: #a9a9b4;
+    --inverse: #f5f5f7;
+    --on-inverse: #0a0a0f;
+    --track-ai-text: #ff7ab8;
+    --track-ai-tint: #2a0f1e;
+    --track-cloud-text: #93b4ff;
+    --track-cloud-tint: #10203f;
+    --track-sec-text: #6ee7b7;
+    --track-sec-tint: #0e2a21;
+    --track-product-text: #fbbf24;
+    --track-product-tint: #2b1d05;
+    --cap-ok: #22c55e;
+    --cap-ok-text: #4ade80;
+    --cap-busy-text: #fbbf24;
+    --cap-full: #ef4444;
+    --cap-full-text: #f87171;
+    --cap-track: #2a2a35;
+    --warning-bg: #2b1d05;
+    --warning-line: #d97706;
+    --warning-text: #fde7b0;
+    --warning-icon: #fbbf24;
+    --success-bg: #0e2a21;
+    --success-line: #136b4f;
+    --success-text: #6ee7b7;
+    --info-bg: #10203f;
+    --info-text: #93b4ff;
+    --teams-bg: #1b1b3a;
+    --teams-text: #c7c9ff;
+    --toast-bg: #26262f;
+  }
+}
 :root {
   --space-1: 4px; /* Icon-to-label gap inside badges. */
   --space-2: 8px; /* Gap between chips, badges, stacked buttons. */

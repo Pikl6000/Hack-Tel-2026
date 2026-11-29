@@ -62,7 +62,7 @@
 .tf-badge--teams { background: var(--teams-bg); color: var(--teams-text); }
 .tf-tag-guest { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--radius-full); border: 1px solid var(--accent-text); color: var(--accent-text); font: 800 11px/1 var(--font-sans); letter-spacing: 0.08em; text-transform: uppercase; }
 
-.tf-live { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: var(--radius-full); background: var(--magenta); color: var(--on-accent); font: 800 11px/1 var(--font-sans); letter-spacing: 0.08em; white-space: nowrap; box-shadow: var(--glow-live); }
+.tf-live { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: var(--radius-full); background: var(--accent); color: var(--on-accent); font: 800 11px/1 var(--font-sans); letter-spacing: 0.08em; white-space: nowrap; box-shadow: var(--glow-live); }
 .tf-live::before { content: ""; width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--on-accent); box-shadow: 0 0 0 3px rgba(255,255,255,0.28); }
 .tf-live--md { height: 28px; padding: 0 10px; font-size: 12px; }
 .tf-live--lg { height: 40px; padding: 0 14px; font-size: 18px; }

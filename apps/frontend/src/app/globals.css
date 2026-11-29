@@ -139,6 +139,9 @@
   --tf-toast-success-bg: var(--success-bg);
   --tf-toast-success-text: var(--success-text);
   --tf-toast-success-line: var(--success-line);
+  --tf-toast-info-bg: var(--info-bg);
+  --tf-toast-info-text: var(--info-text);
+  --tf-toast-info-line: color-mix(in srgb, var(--info-text) 25%, transparent);
   --tf-toast-warning-bg: var(--warning-bg);
   --tf-toast-warning-text: var(--warning-text);
   --tf-toast-warning-line: var(--warning-line);
@@ -189,6 +192,11 @@
 }
 [data-theme="dark"] {
   color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+  }
 }
 
 /* A tap made before hydration is held and replayed once React is ready (lib/early-clicks.ts, #76).
