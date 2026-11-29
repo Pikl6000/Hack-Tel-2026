@@ -25,14 +25,18 @@ ENV NODE_ENV=production \
     API_PORT=4000 \
     DATA_DIR=/data \
     SEED_FILES_DIR=/app/seed-files \
-    SEED_SQL_PATH=/app/db/init/02_seed.sql
+    SEED_SQL_PATH=/app/db/init/02_seed.sql \
+    SLIDES_DIR=/app/public
 WORKDIR /app
 # tsup bundles everything into dist/ except sharp, which comes from node_modules.
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/apps/backend/dist ./dist
-# Demo gallery photos, copied into the data volume on first start (db/README.md);
-# also the source of local:<folder> photo imports (#89). SQL seed is used by demo reset.
+# Demo gallery photos & NO PHOTO sticker markers, copied into the data volume on first start
+# (db/README.md); photos are also the source of local:<folder> photo imports (#89).
+# Session PDF slides are read by the AI assistant (ai/slides.ts). SQL seed is used by demo reset.
 COPY db/seed/files/photos ./seed-files/photos
+COPY db/seed/files/photo-markers ./seed-files/photo-markers
+COPY apps/frontend/public/slides ./public/slides
 COPY db/init/02_seed.sql ./db/init/02_seed.sql
 RUN mkdir -p /data && chown node:node /data
 USER node
