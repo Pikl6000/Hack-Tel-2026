@@ -138,8 +138,8 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | GET/DELETE | `/api/photos/:id` | photo file · `?size=thumb` = WebP preview ≤ 640 px · unpublished photos only for the event's organizer, else 404 · DELETE = organizer only |
 | GET | `/api/tiles/:z/:x/:y.png` | venue map tile proxy (OpenStreetMap, cached) · 404 = invalid tile, 503 = tile server down |
 | GET | `/api/sessions/:id` · `/ics` | detail · add to calendar |
-| POST | `/api/sessions/:id/checkin` | attendee self check-in (e.g. room-door QR) |
-| POST | `/api/sessions/:id/checkin/attendee` | organizer check-in `{ticket?, attendeeId?}` (`TF:<slug>:<id>`, ID or e-mail) |
+| POST | `/api/sessions/:id/checkin` | attendee self check-in (e.g. room-door QR); walk-in / waitlist only while a seat is free, else 409 `details.reason` `full` / `waitlist` |
+| POST | `/api/sessions/:id/checkin/attendee` | organizer check-in `{ticket?, attendeeId?}` (`TF:<slug>:<id>`, ID or e-mail); same seat rule, 409 when full |
 | GET/POST | `/api/sessions/:id/feedback` | |
 | GET | `/api/calendar/:token.ics` | personal calendar feed (webcal) using the attendee's dedicated rotatable calendar token |
 | POST | `/api/me/calendar/rotate` | signed-in attendee (#30) · issue a new calendar feed token (`{calendarPath}`); invalidates the previous link immediately |

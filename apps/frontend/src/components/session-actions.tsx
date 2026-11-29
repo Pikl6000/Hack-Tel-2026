@@ -9,6 +9,14 @@ import type { RegistrationStatus } from "@hacktel/shared";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
+/** Turns a failed check-in response into a readable message (409 = no free seat). */
+async function checkInErrorMessage(res: Response, t: ReturnType<typeof useT>["t"]): Promise<string> {
+  const body = (await res.json().catch(() => ({}))) as { error?: string; details?: { reason?: string } };
+  if (res.status === 409 && body.details?.reason === "full") return t("checkin.full");
+  if (res.status === 409 && body.details?.reason === "waitlist") return t("checkin.waitlist");
+  return body.error ?? t("checkin.failed");
+}
+
 export function AddToCalendarButton({ sessionId }: { sessionId: string }) {
   const { t } = useT();
   return (
@@ -40,6 +48,10 @@ export function CheckInButton({ sessionId, loggedIn, checkedIn = false, primary 
         setBusy(true);
         try {
           const res = await fetch(`/api/sessions/${sessionId}/checkin`, { method: "POST" });
+          if (res.status === 409) {
+            toast.error(await checkInErrorMessage(res, t));
+            return;
+          }
           if (!res.ok) throw new Error(t("checkin.failed"));
           setChecked(true);
           toast.success(t("checkin.toast"));
@@ -89,10 +101,7 @@ export function DoorCheckInBanner({
         router.replace(`/e/${slug}/login?next=${encodeURIComponent(nextUrl)}`);
         return;
       }
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? t("checkin.failed"));
-      }
+      if (!res.ok) throw new Error(await checkInErrorMessage(res, t));
       setPhase("checked_in");
       toast.success(t("checkin.toast"));
       router.refresh();

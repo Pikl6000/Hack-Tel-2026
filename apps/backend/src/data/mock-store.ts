@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import type { DataAdapter, NewPhoto, PhotoPatch, PhotoVariant, RegisterResult, SessionWithStats, StoredMagicLink, StoredAuthSession, AuthMailLimits } from "./adapter";
+import type { CheckInResult, DataAdapter, NewPhoto, PhotoPatch, PhotoVariant, RegisterResult, SessionWithStats, StoredMagicLink, StoredAuthSession, AuthMailLimits } from "./adapter";
 import { createSeed, type DbState, type StoredQuestion } from "./seed";
 import { readSeedFile } from "./seed-photos";
 import { WEBP, toWebpThumb } from "../lib/images";
@@ -288,20 +288,24 @@ export class MockStore implements DataAdapter {
     if (this.db.registrations.length !== before) this.save();
   }
 
-  async checkIn(attendeeId: string, sessionId: string) {
+  async checkIn(attendeeId: string, sessionId: string): Promise<CheckInResult> {
     const session = this.db.sessions.find((s) => s.id === sessionId);
-    if (!session) return null;
+    if (!session) return { ok: false, reason: "not_found" };
     let reg = this.db.registrations.find((r) => r.attendeeId === attendeeId && r.sessionId === sessionId);
+    if (reg?.status === "checked_in") return { ok: true, registration: reg };
+    // A walk-in or a waitlisted attendee takes a seat, so they only get in while one is free.
+    if (!session.plenary && reg?.status !== "going") {
+      const { stats } = this.withStats(session);
+      if (stats.going >= stats.capacity) return { ok: false, reason: reg ? "waitlist" : "full" };
+    }
     if (!reg) {
-      // Walk-in (or plenary session): record attendance anyway
       reg = { id: id("reg"), attendeeId, sessionId, status: "checked_in", createdAt: new Date().toISOString() };
       this.db.registrations.push(reg);
-      this.save();
-    } else if (reg.status !== "checked_in") {
+    } else {
       reg.status = "checked_in";
-      this.save();
     }
-    return reg;
+    this.save();
+    return { ok: true, registration: reg };
   }
 
   /* ---------- Live ---------- */
