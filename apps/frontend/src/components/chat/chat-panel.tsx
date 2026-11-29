@@ -98,7 +98,7 @@ export function ChatPanel<TExtra>({
                 <p className="tf-overline">{t("chat.suggestions")}</p>
                 <div className="flex flex-wrap gap-2">
                   {suggestions.map((s) => (
-                    <button key={s} type="button" className="tf-chip !h-auto min-h-10 py-2 text-left !whitespace-normal" disabled={pending} onClick={() => submit(s)}>
+                    <button key={s} type="button" className="tf-chip !h-auto min-h-10 max-w-full py-2 text-left !whitespace-normal" disabled={pending} onClick={() => submit(s)}>
                       {s}
                     </button>
                   ))}

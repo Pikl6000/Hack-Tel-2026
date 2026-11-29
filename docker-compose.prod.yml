@@ -13,6 +13,7 @@ services:
       DATA_PROVIDER: ${DATA_PROVIDER:-postgres}
       SEED_FILES_DIR: ${SEED_FILES_DIR:-/app/seed-files}
       SEED_SQL_PATH: ${SEED_SQL_PATH:-/app/db/init/02_seed.sql}
+      SLIDES_DIR: ${SLIDES_DIR:-/app/public}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

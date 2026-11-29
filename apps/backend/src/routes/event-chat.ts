@@ -25,6 +25,7 @@ import { EVENT_CHAT_TIMEOUT_MS, type EventChatSession, type EventEditContext, cl
 import { createRateLimiter } from "../ai/rate-limit";
 import { toHttpError } from "../ai/structured";
 import { withCoordinates } from "../lib/geocode";
+import { planSessionWrites } from "../lib/session-write-order";
 import { HttpError, currentAdmin, currentAttendee, eventOr404, getNow, parseJson, requireAdmin } from "../lib/http";
 import { publish } from "../lib/live";
 
@@ -225,6 +226,16 @@ eventEditChat.post("/:slug/ai/event-chat/:sessionId/apply", async (c) => {
       return { key: s.key, ...r.data };
     });
 
+  // Plan a single-pass write order when acyclic; cyclic swaps (plan === null)
+  // are resolved below by temporarily parking one saved session.
+  const removedIds = new Set(removedSessions.map((ch) => ch.key!));
+  const plan = planSessionWrites(
+    current.saved.map((s) => ({ id: s.id, roomId: s.roomId, start: s.start, end: s.end })),
+    removedIds,
+    sessions.map((s) => ({ id: s.key, roomId: s.roomId, start: s.start, end: s.end })),
+  );
+  const byKey = new Map(sessions.map((s) => [s.key, s]));
+
   if (update?.success) {
     const { wifi, info, ...fields } = update.data;
     await data.updateEvent(event.id, {
@@ -258,54 +269,58 @@ eventEditChat.post("/:slug/ai/event-chat/:sessionId/apply", async (c) => {
     else if (speakerKinds.get(key) === "changed") await data.updateSpeaker(key, speaker);
   }
   const savedById = new Map(current.saved.map((s) => [s.id, s]));
-  // Removed sessions first, so their slots are free for new or moved ones.
-  for (const ch of removedSessions) await data.deleteSession(ch.key!);
-  // The final programme has no room conflicts (checkDraft), but the store checks
-  // every single write, so moving A into B's old slot before B has moved fails
-  // with 409. Write what fits, retry the rest, and break cyclic swaps (A ↔ B)
-  // by temporarily parking one saved session past the latest end time.
-  const latestEnd = Math.max(
-    Date.parse(event.end),
-    ...current.saved.map((s) => Date.parse(s.end)),
-    ...sessions.map((s) => Date.parse(toEventZoneIso(s.end, tz))),
-  );
-  let parkCursor = latestEnd + 24 * 60 * 60_000;
-  const parked = new Set<string>();
-  let pending = sessions;
-  while (pending.length) {
-    const blocked: typeof sessions = [];
-    let lastConflict: unknown;
-    for (const { key, ...s } of pending) {
-      const fields = {
-        ...s,
-        start: toEventZoneIso(s.start, tz),
-        end: toEventZoneIso(s.end, tz),
-        roomId: idOf(s.roomId),
-        trackId: s.trackId ? idOf(s.trackId) : undefined,
-        capacity: s.capacity,
-        speakerIds: [...new Set(s.speakerIds.map(idOf))],
-      };
-      const saved = savedById.get(key);
-      try {
-        if (saved) await data.updateSession(key, { ...persisted(saved), ...fields });
-        else await data.createSession({ ...fields, eventId: event.id });
-      } catch (err) {
-        if (!(err instanceof HttpError && err.status === 409)) throw err;
-        blocked.push({ key, ...s });
-        lastConflict = err;
+  // Removed sessions first, so their slots are free; then write in planned order
+  // (or retry with temporary parking when the draft swaps sessions cyclically).
+  for (const id of removedIds) await data.deleteSession(id);
+  const writeSession = async ({ key, ...s }: (typeof sessions)[number]) => {
+    const fields = {
+      ...s,
+      start: toEventZoneIso(s.start, tz),
+      end: toEventZoneIso(s.end, tz),
+      roomId: idOf(s.roomId),
+      trackId: s.trackId ? idOf(s.trackId) : undefined,
+      capacity: s.capacity,
+      speakerIds: [...new Set(s.speakerIds.map(idOf))],
+    };
+    const saved = savedById.get(key);
+    if (saved) await data.updateSession(key, { ...persisted(saved), ...fields });
+    else await data.createSession({ ...fields, eventId: event.id });
+  };
+  if (plan) {
+    for (const { id } of plan) await writeSession(byKey.get(id)!);
+  } else {
+    const latestEnd = Math.max(
+      Date.parse(event.end),
+      ...current.saved.map((s) => Date.parse(s.end)),
+      ...sessions.map((s) => Date.parse(toEventZoneIso(s.end, tz))),
+    );
+    let parkCursor = latestEnd + 24 * 60 * 60_000;
+    const parked = new Set<string>();
+    let pending = sessions;
+    while (pending.length) {
+      const blocked: typeof sessions = [];
+      let lastConflict: unknown;
+      for (const item of pending) {
+        try {
+          await writeSession(item);
+        } catch (err) {
+          if (!(err instanceof HttpError && err.status === 409)) throw err;
+          blocked.push(item);
+          lastConflict = err;
+        }
       }
+      if (blocked.length === pending.length) {
+        const candidate = blocked.find((s) => savedById.has(s.key) && !parked.has(s.key));
+        if (!candidate) throw lastConflict;
+        parked.add(candidate.key);
+        const saved = savedById.get(candidate.key)!;
+        const parkStart = new Date(parkCursor).toISOString();
+        const parkEnd = new Date(parkCursor + 60_000).toISOString();
+        parkCursor += 60 * 60_000;
+        await data.updateSession(candidate.key, { ...persisted(saved), start: parkStart, end: parkEnd });
+      }
+      pending = blocked;
     }
-    if (blocked.length === pending.length) {
-      const candidate = blocked.find((s) => savedById.has(s.key) && !parked.has(s.key));
-      if (!candidate) throw lastConflict;
-      parked.add(candidate.key);
-      const saved = savedById.get(candidate.key)!;
-      const parkStart = new Date(parkCursor).toISOString();
-      const parkEnd = new Date(parkCursor + 60_000).toISOString();
-      parkCursor += 60 * 60_000;
-      await data.updateSession(candidate.key, { ...persisted(saved), start: parkStart, end: parkEnd });
-    }
-    pending = blocked;
   }
   for (const ch of changes.filter((x) => x.kind === "removed")) {
     if (ch.section === "speakers") await data.deleteSpeaker(ch.key!);
