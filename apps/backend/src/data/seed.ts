@@ -10,6 +10,7 @@ import type {
   Speaker,
   Track,
 } from "@hacktel/shared";
+import { createSeedMaterials } from "./seed-materials";
 import { createSeedPhotos } from "./seed-photos";
 
 /**
@@ -30,6 +31,7 @@ export type DbState = {
   announcements: Announcement[];
   questions: StoredQuestion[];
   photos: import("@hacktel/shared").Photo[];
+  materials: import("@hacktel/shared").Material[];
   feedback: import("@hacktel/shared").Feedback[];
   admins: Admin[];
   notifications: import("@hacktel/shared").AttendeeNotification[];
@@ -301,6 +303,8 @@ export function createSeed(): DbState {
     announcements,
     questions: [],
     photos: createSeedPhotos(EVENT_ID, "a-1", "Petra Šimková"),
+    // Organizer presentations (#125); the files live in db/seed/files/materials.
+    materials: createSeedMaterials(EVENT_ID, "a-1"),
     feedback: [],
     // Demo platform admin (documented in README). More come from ADMIN_EMAILS.
     admins: [

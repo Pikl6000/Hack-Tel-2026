@@ -3,6 +3,7 @@ import type {
   Announcement,
   Attendee,
   EventConfig,
+  Material,
   Photo,
   Question,
   Registration,
@@ -132,7 +133,7 @@ export type MagicLinkVerifiedResponse = { next: string };
 /* ---------- Realtime feed (SSE) ---------- */
 
 /** What changed on the server; the client only uses it to justify a re-fetch. */
-export type LiveEventType = "announcement" | "sessions" | "photos" | "event" | "reset";
+export type LiveEventType = "announcement" | "sessions" | "photos" | "materials" | "event" | "reset";
 
 export type LiveEvent = {
   type: LiveEventType;
@@ -151,3 +152,11 @@ export type LiveStreamReady = {
 export type CalendarRotateResponse = {
   calendarPath: string;
 };
+
+/* ---------- Event materials (#125) ---------- */
+
+/** A material as the API returns it: no storage path (server-only) and a download URL instead. */
+export type MaterialDto = Omit<Material, "storageKey" | "extractedText"> & { url: string };
+
+export type MaterialsResponse = { materials: MaterialDto[] };
+export type MaterialResponse = { material: MaterialDto };

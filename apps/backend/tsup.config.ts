@@ -11,6 +11,7 @@ export default defineConfig({
   noExternal: [/^(?!sharp$).*/],
   external: ["sharp"],
   banner: {
-    js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
+    // Banner bindings are outside esbuild's renaming; avoid imports used by bundled dependencies.
+    js: "import { createRequire as __hacktelCreateRequire } from 'node:module'; const require = __hacktelCreateRequire(import.meta.url);",
   },
 });

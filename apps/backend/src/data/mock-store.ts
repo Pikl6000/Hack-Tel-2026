@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import type { CheckInResult, DataAdapter, NewPhoto, PhotoPatch, PhotoVariant, RegisterResult, SessionWithStats, StoredMagicLink, StoredAuthSession, AuthMailLimits } from "./adapter";
+import type { CheckInResult, DataAdapter, NewMaterial, NewPhoto, PhotoPatch, PhotoVariant, RegisterResult, SessionWithStats, StoredMagicLink, StoredAuthSession, AuthMailLimits } from "./adapter";
 import { createSeed, type DbState, type StoredQuestion } from "./seed";
+import { createSeedMaterials } from "./seed-materials";
 import { readSeedFile } from "./seed-photos";
 import { WEBP, toWebpThumb } from "../lib/images";
 import type {
@@ -11,6 +12,7 @@ import type {
   Attendee,
   AttendeeRole,
   EventConfig,
+  Material,
   Registration,
   Room,
   Session,
@@ -24,7 +26,13 @@ const id = (prefix: string) => `${prefix}-${randomBytes(6).toString("hex")}`;
 const overlaps = (a: Session, b: Session) => a.start < b.end && b.start < a.end;
 /** Files (photos, later materials) live under <dataDir>/files/<storageKey>, as in docs/DATABASE.md. */
 const FILES_DIR = "files";
-const EXTENSIONS: Record<string, string> = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
+const EXTENSIONS: Record<string, string> = {
+  "image/webp": "webp",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "application/pdf": "pdf",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+};
 /** photos/ev/ph-1.jpg → photos/ev/ph-1.thumb.webp */
 const thumbKey = (storageKey: string) => `${storageKey.replace(/\.[^./]+$/, "")}.thumb.webp`;
 
@@ -68,14 +76,18 @@ export class MockStore implements DataAdapter {
   private load(): DbState {
     try {
       if (fs.existsSync(this.file)) {
-        const stored = JSON.parse(fs.readFileSync(this.file, "utf8")) as Omit<DbState, "questions" | "admins" | "notifications"> &
-          Partial<Pick<DbState, "questions" | "admins" | "notifications">>;
+        const stored = JSON.parse(fs.readFileSync(this.file, "utf8")) as Omit<
+          DbState,
+          "questions" | "admins" | "notifications" | "materials"
+        > &
+          Partial<Pick<DbState, "questions" | "admins" | "notifications" | "materials">>;
         // db.json files from before admins existed get the seeded demo admin.
         return {
           ...stored,
           questions: stored.questions ?? [],
           admins: stored.admins ?? createSeed().admins,
           notifications: stored.notifications ?? [],
+          materials: stored.materials ?? createSeedMaterials(stored.events[0]?.id ?? "", "a-1"),
         };
       }
     } catch (e) {
@@ -83,21 +95,22 @@ export class MockStore implements DataAdapter {
     }
     const seed = createSeed();
     this.db = seed;
-    this.hydrateSeedPhotos();
+    this.hydrateSeedFiles();
     this.save();
     return seed;
   }
 
-  /** Copies the seeded gallery files into the data volume (db/seed/files → <dataDir>/files). */
-  private hydrateSeedPhotos() {
+  /** Copies the seeded files into the data volume (db/seed/files → <dataDir>/files). */
+  private hydrateSeedFiles() {
     if (!this.persistable) return;
-    for (const photo of this.db.photos) {
-      if (!photo.storageKey) continue;
-      const target = this.filePath(photo.storageKey);
+    const keys = [...this.db.photos.map((p) => p.storageKey), ...this.db.materials.map((m) => m.storageKey)];
+    for (const storageKey of keys) {
+      if (!storageKey) continue;
+      const target = this.filePath(storageKey);
       if (fs.existsSync(target)) continue;
-      const buf = readSeedFile(photo.storageKey);
+      const buf = readSeedFile(storageKey);
       if (!buf) continue;
-      this.writeFile(photo.storageKey, buf);
+      this.writeFile(storageKey, buf);
     }
   }
 
@@ -152,7 +165,7 @@ export class MockStore implements DataAdapter {
       }
     }
     this.db = createSeed();
-    this.hydrateSeedPhotos();
+    this.hydrateSeedFiles();
     this.save();
   }
 
@@ -228,6 +241,64 @@ export class MockStore implements DataAdapter {
     attendee.calendarToken = randomBytes(24).toString("hex");
     this.save();
     return attendee.calendarToken;
+  }
+
+  /* ---------- Event materials (#125) ---------- */
+
+  async listMaterials(eventId: string) {
+    return this.db.materials
+      .filter((m) => m.eventId === eventId)
+      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id));
+  }
+
+  async getMaterial(materialId: string) {
+    return this.db.materials.find((m) => m.id === materialId) ?? null;
+  }
+
+  async addMaterial(input: NewMaterial) {
+    const materialId = id("mat");
+    const storageKey = `materials/${input.eventId}/${materialId}.${EXTENSIONS[input.contentType] ?? "bin"}`;
+    const material: Material = {
+      id: materialId,
+      eventId: input.eventId,
+      sessionId: input.sessionId,
+      kind: input.kind,
+      title: input.title,
+      description: input.description,
+      fileName: input.fileName,
+      storageKey,
+      contentType: input.contentType,
+      sizeBytes: input.data.byteLength,
+      uploaderId: input.uploader.id,
+      createdAt: input.createdAt ?? new Date().toISOString(),
+    };
+    this.photoBlobs.set(storageKey, input.data);
+    this.writeFile(storageKey, input.data);
+    this.db.materials.push(material);
+    this.save();
+    return material;
+  }
+
+  async getMaterialFile(materialId: string) {
+    const material = this.db.materials.find((m) => m.id === materialId);
+    if (!material) return null;
+    const data = this.readFile(material.storageKey);
+    if (!data) return null;
+    return { material, data };
+  }
+
+  async deleteMaterial(materialId: string, eventId: string) {
+    const material = this.db.materials.find((m) => m.id === materialId && m.eventId === eventId);
+    if (!material) return false;
+    this.db.materials = this.db.materials.filter((m) => m !== material);
+    this.photoBlobs.delete(material.storageKey);
+    try {
+      fs.unlinkSync(this.filePath(material.storageKey));
+    } catch {
+      /* in-memory only or never written */
+    }
+    this.save();
+    return true;
   }
   async createAttendee(input: Omit<Attendee, "id" | "token">) {
     const attendee: Attendee = {

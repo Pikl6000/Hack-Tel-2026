@@ -20,7 +20,10 @@ const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
 /** Safety net for browsers without EventSource (or behind a proxy that eats the stream). */
 const FALLBACK_POLL_MS = 20_000;
 
-const URGENT_EVENTS = ["announcement", "photos", "event", "reset"] satisfies Exclude<LiveEventType, "sessions">[];
+const URGENT_EVENTS = ["announcement", "photos", "materials", "event", "reset"] satisfies Exclude<
+  LiveEventType,
+  "sessions"
+>[];
 
 export function LiveUpdates({ slug }: { slug: string }) {
   const router = useRouter();

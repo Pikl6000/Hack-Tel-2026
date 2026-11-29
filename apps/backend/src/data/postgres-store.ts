@@ -10,6 +10,7 @@ import type {
   AttendeeRole,
   EventConfig,
   Feedback,
+  Material,
   NotificationDto,
   Photo,
   PhotoImport,
@@ -27,6 +28,7 @@ import type {
   AuthMailLimits,
   CheckInResult,
   DataAdapter,
+  NewMaterial,
   NewPhoto,
   PhotoPatch,
   PhotoVariant,
@@ -42,7 +44,13 @@ import { WEBP, toWebpThumb } from "../lib/images";
 
 const id = (prefix: string) => `${prefix}-${randomBytes(6).toString("hex")}`;
 const FILES_DIR = "files";
-const EXTENSIONS: Record<string, string> = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
+const EXTENSIONS: Record<string, string> = {
+  "image/webp": "webp",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "application/pdf": "pdf",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+};
 const thumbKey = (storageKey: string) => `${storageKey.replace(/\.[^./]+$/, "")}.thumb.webp`;
 const AUTH_MAIL_LOCK_KEY = 74202601;
 
@@ -293,6 +301,24 @@ function mapPhoto(r: Record<string, any>): Photo {
     ...(opt(r.markerId) !== undefined ? { markerId: r.markerId } : {}),
     ...(opt(r.reviewedBy) !== undefined ? { reviewedBy: r.reviewedBy } : {}),
     ...(optIso(r.reviewedAt) !== undefined ? { reviewedAt: optIso(r.reviewedAt) } : {}),
+  };
+}
+
+function mapMaterial(r: Record<string, any>): Material {
+  return {
+    id: r.id,
+    eventId: r.eventId,
+    ...(opt(r.sessionId) !== undefined ? { sessionId: r.sessionId } : {}),
+    kind: r.kind,
+    title: r.title,
+    ...(opt(r.description) !== undefined ? { description: r.description } : {}),
+    fileName: r.fileName,
+    storageKey: r.storageKey,
+    contentType: r.contentType,
+    sizeBytes: Number(r.sizeBytes),
+    uploaderId: r.uploaderId,
+    createdAt: zonedIso(r.createdAt),
+    ...(opt(r.extractedText) !== undefined ? { extractedText: r.extractedText } : {}),
   };
 }
 
@@ -1095,6 +1121,89 @@ export class PostgresStore implements DataAdapter {
     return true;
   }
 
+
+  /* ---------- Event materials (#125) ---------- */
+
+  async listMaterials(eventId: string): Promise<Material[]> {
+    const { rows } = await this.query(
+      `SELECT * FROM materials WHERE "eventId" = $1 ORDER BY "createdAt" ASC, "id" ASC`,
+      [eventId],
+    );
+    return rows.map(mapMaterial);
+  }
+
+  async getMaterial(materialId: string): Promise<Material | null> {
+    const { rows } = await this.query(`SELECT * FROM materials WHERE "id" = $1`, [materialId]);
+    return rows[0] ? mapMaterial(rows[0]) : null;
+  }
+
+  async addMaterial(input: NewMaterial): Promise<Material> {
+    const materialId = id("mat");
+    const storageKey = `materials/${input.eventId}/${materialId}.${EXTENSIONS[input.contentType] ?? "bin"}`;
+    this.photoBlobs.set(storageKey, input.data);
+    this.writeFile(storageKey, input.data);
+    try {
+      const { rows } = await this.query(
+        `INSERT INTO materials (
+           "id", "eventId", "sessionId", "kind", "title", "description", "fileName",
+           "storageKey", "contentType", "sizeBytes", "uploaderId", "createdAt"
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, COALESCE($12::timestamptz, now()))
+         RETURNING *`,
+        [
+          materialId,
+          input.eventId,
+          input.sessionId ?? null,
+          input.kind,
+          input.title,
+          input.description ?? null,
+          input.fileName,
+          storageKey,
+          input.contentType,
+          input.data.byteLength,
+          input.uploader.id,
+          input.createdAt ?? null,
+        ],
+      );
+      return mapMaterial(rows[0]);
+    } catch (err) {
+      this.photoBlobs.delete(storageKey);
+      try {
+        fs.unlinkSync(this.filePath(storageKey));
+      } catch {
+        /* ignore cleanup errors */
+      }
+      throw err;
+    }
+  }
+
+  async getMaterialFile(materialId: string): Promise<{ material: Material; data: Buffer } | null> {
+    const { rows } = await this.query(`SELECT * FROM materials WHERE "id" = $1`, [materialId]);
+    if (!rows[0]) return null;
+    const material = mapMaterial(rows[0]);
+    const data = this.readFile(material.storageKey);
+    if (!data) return null;
+    return { material, data };
+  }
+
+  async deleteMaterial(materialId: string, eventId: string): Promise<boolean> {
+    const { rows } = await this.query(
+      `DELETE FROM materials WHERE "id" = $1 AND "eventId" = $2 RETURNING "storageKey"`,
+      [materialId, eventId],
+    );
+    if (!rows[0]) return false;
+    const storageKey = rows[0].storageKey as string | null;
+    if (storageKey) {
+      this.photoBlobs.delete(storageKey);
+      try {
+        fs.unlinkSync(this.filePath(storageKey));
+      } catch {
+        /* file might only exist in the seed folder or in memory */
+      }
+    }
+    return true;
+  }
+
   async addFeedback(input: Omit<Feedback, "id" | "createdAt">): Promise<Feedback> {
     const { rows } = await this.query(
       `INSERT INTO feedback ("id", "sessionId", "attendeeId", "rating", "comment", "createdAt")
@@ -1838,11 +1947,13 @@ export class PostgresStore implements DataAdapter {
       }
     });
 
-    // Hydrate seeded photo and photo-marker bytes back into the data volume (best effort).
+    // Hydrate seeded photo, photo-marker and material bytes back into the data volume (best effort).
     const { rows } = await this.query(`
       SELECT "storageKey" FROM photos WHERE "storageKey" IS NOT NULL
       UNION ALL
       SELECT "storageKey" FROM photo_markers WHERE "storageKey" IS NOT NULL
+      UNION ALL
+      SELECT "storageKey" FROM materials WHERE "storageKey" IS NOT NULL
     `);
     for (const row of rows) {
       const key = row.storageKey as string;

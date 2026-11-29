@@ -36,6 +36,7 @@ COPY --from=build /app/apps/backend/dist ./dist
 # Session PDF slides are read by the AI assistant (ai/slides.ts). SQL seed is used by demo reset.
 COPY db/seed/files/photos ./seed-files/photos
 COPY db/seed/files/photo-markers ./seed-files/photo-markers
+COPY db/seed/files/materials ./seed-files/materials
 COPY apps/frontend/public/slides ./public/slides
 COPY db/init/02_seed.sql ./db/init/02_seed.sql
 RUN mkdir -p /data && chown node:node /data

@@ -6,6 +6,7 @@ import type {
   ClockResponse,
   EventFeedbackResponse,
   EventResponse,
+  MaterialsResponse,
   MeResponse,
   PhotosResponse,
   RegistrationsResponse,
@@ -83,4 +84,9 @@ export const loadPhotoGallery = cache(async (slug: string, isOrganizer = false) 
 
 export const loadEventFeedback = cache(async (slug: string) =>
   api<EventFeedbackResponse>(`/api/events/${encodeURIComponent(slug)}/feedback`),
+);
+
+/** Presentations and other files of the event (#125). */
+export const loadMaterials = cache(async (slug: string) =>
+  (await api<MaterialsResponse>(`/api/events/${encodeURIComponent(slug)}/materials`)).materials,
 );

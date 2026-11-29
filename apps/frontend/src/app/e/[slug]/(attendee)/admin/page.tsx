@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CalendarCog, QrCode, ScanLine, ShieldCheck, Sparkles, Star } from "lucide-react";
+import { CalendarCog, FileText, QrCode, ScanLine, ShieldCheck, Sparkles, Star } from "lucide-react";
 import { AdminSessionsTable } from "@/components/admin-sessions-table";
 import { AnnouncementForm } from "@/components/announcement-form";
 import { AnnouncementList } from "@/components/announcements/announcement-list";
@@ -60,6 +60,10 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
           <Link href={`/e/${slug}/admin/photos`} className="tf-btn tf-btn--secondary">
             <ShieldCheck aria-hidden />
             Photo control
+          </Link>
+          <Link href={`/e/${slug}/admin/materials`} className="tf-btn tf-btn--secondary">
+            <FileText aria-hidden />
+            Materials
           </Link>
         </div>
       </div>

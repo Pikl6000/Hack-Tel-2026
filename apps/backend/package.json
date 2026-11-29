@@ -17,6 +17,8 @@
     "@hacktel/shared": "*",
     "@hono/node-server": "^1.14.0",
     "ai": "^7.0.184",
+    "fast-xml-parser": "^5.12.1",
+    "fflate": "^0.8.3",
     "hono": "^4.7.0",
     "nodemailer": "^10.6.1",
     "pg": "^8.23.1",

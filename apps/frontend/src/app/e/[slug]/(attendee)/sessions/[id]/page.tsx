@@ -4,6 +4,7 @@ import Image from "next/image";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Check, MapPin, Video } from "lucide-react";
 import { CapacityBar } from "@/components/capacity-bar";
+import { MaterialList, MaterialUpload } from "@/components/materials/material-list";
 import { PhotoUpload } from "@/components/photo-upload";
 import { SessionPhotos } from "@/components/session/session-photos";
 import { RegisterButton } from "@/components/register-button";
@@ -17,7 +18,7 @@ import { HeroArt } from "@/components/tf/hero-art";
 import { initials, trackKey } from "@/components/tf/track";
 import { Time } from "@/components/tz";
 import { loadAdmin } from "@/lib/admin-context";
-import { loadEvent, loadPhotos } from "@/lib/event-context";
+import { loadEvent, loadMaterials, loadPhotos } from "@/lib/event-context";
 import styles from "@/components/session/session-page.module.css";
 import { getT } from "@/lib/i18n/server";
 import { floorName, type MessageKey } from "@/lib/i18n";
@@ -52,7 +53,10 @@ export default async function SessionPage({
   const started = renderedAt >= startsAt;
   const ended = renderedAt >= endsAt;
   const live = started && !ended;
-  const photos = (await loadPhotos(slug)).filter((p) => p.sessionId === s.id);
+  const [photos, materials] = await Promise.all([
+    loadPhotos(slug).then((all) => all.filter((p) => p.sessionId === s.id)),
+    loadMaterials(slug).then((all) => all.filter((m) => m.sessionId === s.id)),
+  ]);
   const isOrganizer = me?.role === "organizer" && me.eventId === event.id;
   // Platform admins may add and delete session photos too (#141).
   const canManagePhotos = isOrganizer || (await loadAdmin()) !== null;
@@ -123,10 +127,14 @@ export default async function SessionPage({
                   </div>
                 </section>
               )}
-              {s.slidesUrl && (
+              {(s.slidesUrl || materials.length > 0 || isOrganizer) && (
                 <section className={styles.section}>
                   <h2>{t("session.materials")}</h2>
-                  <SlidesCard url={s.slidesUrl} sessionId={s.id} slug={slug} loggedIn={!!me} />
+                  <div className="space-y-3">
+                    {s.slidesUrl && <SlidesCard url={s.slidesUrl} sessionId={s.id} slug={slug} loggedIn={!!me} />}
+                    {materials.length > 0 && <MaterialList materials={materials} isOrganizer={isOrganizer} />}
+                    {isOrganizer && <MaterialUpload slug={slug} sessionId={s.id} />}
+                  </div>
                 </section>
               )}
               {live && <SessionQuestions key={`${s.id}:${me?.id ?? ""}`} sessionId={s.id} slug={slug} loggedIn={!!me} isOrganizer={isOrganizer} />}

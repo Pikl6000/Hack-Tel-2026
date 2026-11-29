@@ -136,6 +136,9 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | GET | `/api/events/:slug/stream` | Server-Sent Events feed, public · `ready` handshake, then `announcement`/`sessions`/`photos`/`event`/`reset` events · heartbeat every 20 s |
 | GET/POST | `/api/events/:slug/photos` | GET = published photos + `{availableUntil, expired}` (empty once retention expires on `getNow(c)`) · POST = organizer of the event or platform admin (#141), multipart JPEG/PNG/WebP ≤ 10 MB (client resizes); stored as WebP ≤ 1600 px; with photo control on, checked for the NO PHOTO sticker (#89) |
 | GET/DELETE | `/api/photos/:id` | photo file · `?size=thumb` = WebP preview ≤ 640 px · unpublished photos only for the event's organizer or a platform admin, else 404 · DELETE = organizer or platform admin |
+| GET/POST | `/api/events/:slug/materials` | GET = presentations of a published event, public (#125) · POST = organizer only, multipart PDF/PPTX ≤ 50 MB with optional `sessionId`/`title`/`description`/`kind`; magic bytes decide the type, 400 wrong type or empty, 413 too large |
+| GET | `/api/materials/:id/file` | presentation download, always `Content-Disposition: attachment` (#125) · 404 for drafts unless organizer or admin |
+| DELETE | `/api/materials/:id` | organizer only (#125) · removes the file and the record |
 | GET | `/api/tiles/:z/:x/:y.png` | venue map tile proxy (OpenStreetMap, cached) · 404 = invalid tile, 503 = tile server down |
 | GET | `/api/sessions/:id` · `/ics` | detail · add to calendar |
 | POST | `/api/sessions/:id/checkin` | attendee self check-in (e.g. room-door QR); walk-in / waitlist only while a seat is free, else 409 `details.reason` `full` / `waitlist` |

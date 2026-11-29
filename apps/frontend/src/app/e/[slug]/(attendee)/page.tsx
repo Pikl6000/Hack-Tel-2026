@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, ChevronRight, Info, Megaphone, Pin, Ticket, Users } from "lucide-react";
+import { AlertTriangle, ArrowRight, ChevronRight, FileText, Info, Megaphone, Pin, Ticket, Users } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { DemoClock } from "@/components/demo-clock";
 import { LivePill } from "@/components/tf/badges";
@@ -10,7 +10,7 @@ import { Time, TimeRange, TzToggle } from "@/components/tz";
 import { cn } from "@/lib/utils";
 import { getT } from "@/lib/i18n/server";
 import { floorName, type Translator } from "@/lib/i18n";
-import { loadAnnouncements, loadEvent } from "@/lib/event-context";
+import { loadAnnouncements, loadEvent, loadMaterials } from "@/lib/event-context";
 import { eventPhase, formatDate, formatIn, formatTime, getNowNext, minutesBetween } from "@hacktel/shared";
 import type { Announcement, SessionWithStats } from "@hacktel/shared";
 
@@ -19,7 +19,7 @@ type Row = { s: SessionWithStats; live?: boolean; when?: string; sub: string };
 export default async function EventHome({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { event, sessions, rooms, tracks, me, now, registrations, clockOverridden } = await loadEvent(slug);
-  const announcements = await loadAnnouncements(slug);
+  const [announcements, materials] = await Promise.all([loadAnnouncements(slug), loadMaterials(slug)]);
   const tr = await getT();
   const { t, tn, locale } = tr;
   const phase = eventPhase(event, now);
@@ -232,6 +232,14 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
             )}
             <div className="grid grid-cols-2 gap-2.5">
               <QuickLink href={`${base}/info`} icon={<Info />} title={t("home.practicalInfo")} sub={t("home.infoSub")} />
+              {materials.length > 0 && (
+                <QuickLink
+                  href={`${base}/materials`}
+                  icon={<FileText />}
+                  title={t("materials.title")}
+                  sub={t("materials.quickSub", { count: materials.length })}
+                />
+              )}
               {me ? (
                 <QuickLink href={`${base}/my`} icon={<Ticket />} title={t("home.myTicket")} sub={t("home.ticketSub")} />
               ) : (
