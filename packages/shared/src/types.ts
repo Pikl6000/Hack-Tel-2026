@@ -24,8 +24,8 @@ export type SessionStats = {
 
 export type SessionWithStats = Session & { stats: SessionStats };
 
-/** Attendee as returned to its owner (no secret token, but a personal calendar path). */
-export type Me = Omit<Attendee, "token"> & { calendarPath: string };
+/** Attendee as returned to its owner (no secret tokens, but a personal calendar path). */
+export type Me = Omit<Attendee, "token" | "calendarToken"> & { calendarPath: string };
 
 export type PhotoDto = Photo & { url: string; thumbUrl: string };
 export type QuestionDto = Question & { voted: boolean };
@@ -89,8 +89,8 @@ export type AdminEventSummary = EventConfig & {
 };
 export type AdminEventsResponse = { events: AdminEventSummary[] };
 export type AdminEventResponse = { event: EventConfig };
-/** A person in an event as the admin sees them (no secret token). */
-export type Person = Omit<Attendee, "token">;
+/** A person in an event as the admin sees them (no secret tokens). */
+export type Person = Omit<Attendee, "token" | "calendarToken">;
 export type PeopleResponse = { people: Person[] };
 export type PersonResponse = { person: Person };
 
@@ -138,4 +138,10 @@ export type LiveEvent = {
 export type LiveStreamReady = {
   eventId: string;
   at: string;
+};
+
+/* ---------- Calendar token rotation (#30) ---------- */
+
+export type CalendarRotateResponse = {
+  calendarPath: string;
 };

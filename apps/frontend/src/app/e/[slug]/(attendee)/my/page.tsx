@@ -2,7 +2,8 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import QRCode from "qrcode";
-import { CalendarPlus, CalendarSync, Download } from "lucide-react";
+import { CalendarPlus } from "lucide-react";
+import { CalendarSyncCard } from "@/components/calendar-sync-card";
 import { EmptyState } from "@/components/tf/empty-state";
 import { HeroArt } from "@/components/tf/hero-art";
 import { initials, trackKey } from "@/components/tf/track";
@@ -24,11 +25,9 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
   if (!me) redirect(`/e/${slug}/login?next=/e/${slug}/my`);
 
   const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
   const proto = h.get("x-forwarded-proto") ?? "http";
   const feedPath = me.calendarPath;
-  const webcal = `webcal://${host}${feedPath}`;
-  const httpsFeed = `${proto}://${host}${feedPath}`;
 
   const qr = await QRCode.toString(formatTicketCode(event.slug, me.id), { type: "svg", margin: 0, width: 184, color: { dark: "#0a0a0f", light: "#ffffff" } });
   const statusById = new Map(registrations.map((r) => [r.sessionId, r.status]));
@@ -108,30 +107,7 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
     </section>
   );
 
-  const calendar = (
-    <section className="tf-card flex flex-col gap-3" aria-labelledby="cal-title">
-      <div className="flex items-start gap-3">
-        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-tf-info-bg text-tf-info-text">
-          <CalendarPlus className="size-5" />
-        </span>
-        <div className="flex flex-col gap-0.5">
-          <strong id="cal-title" className="text-base">
-            {tr("my.calSync")}
-          </strong>
-          <span className="text-sm leading-5 text-tf-text-2">{tr("my.calSyncText")}</span>
-        </div>
-      </div>
-      <a href={webcal} className="tf-btn tf-btn--inverse tf-btn--block min-h-12">
-        <CalendarSync aria-hidden /> {tr("my.subscribe")}
-      </a>
-      <a href={feedPath} className="tf-btn tf-btn--quiet tf-btn--block text-sm">
-        <Download aria-hidden /> {tr("my.download")}
-      </a>
-      <p className="text-xs leading-4 break-all text-tf-text-3">
-        {tr("my.googleHint")} <code className="text-tf-text-2">{httpsFeed}</code>
-      </p>
-    </section>
-  );
+  const calendar = <CalendarSyncCard initialPath={feedPath} host={host} proto={proto} />;
 
   return (
     <div className="tf-container flex flex-col gap-5 py-5 min-[900px]:gap-7 min-[900px]:pt-10 min-[900px]:pb-16">

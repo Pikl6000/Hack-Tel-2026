@@ -171,6 +171,7 @@ CREATE TABLE attendees (
   "role"        attendee_role NOT NULL DEFAULT 'attendee',
   "timezone"    varchar,
   "token"       varchar NOT NULL UNIQUE,
+  "calendarToken" varchar UNIQUE,
   -- new
   "checkInCode" varchar UNIQUE,
   "checkedInAt" timestamptz,

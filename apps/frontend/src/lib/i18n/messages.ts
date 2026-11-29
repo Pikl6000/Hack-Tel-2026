@@ -400,6 +400,12 @@ export const en = {
   "my.subscribe": "Subscribe to calendar",
   "my.download": "Download .ics (one-off)",
   "my.googleHint": "Google Calendar: “Other calendars → From URL”, then paste",
+  "my.rotateLink": "Generate new link",
+  "my.rotateConfirm": "Replace old calendar link?",
+  "my.rotating": "Generating…",
+  "my.rotateHint": "Your previous calendar link will stop working immediately.",
+  "my.rotatedToast": "New calendar link generated — the old link no longer works",
+  "my.rotateFailed": "Could not generate a new calendar link",
 
   // login (magic link)
   "login.welcome": "Welcome.",
@@ -847,6 +853,12 @@ export const sk: Record<MessageKey, string> = {
   "my.subscribe": "Odoberať do kalendára",
   "my.download": "Stiahnuť .ics (jednorazovo)",
   "my.googleHint": "Google Kalendár: „Ďalšie kalendáre → Z URL“, potom vložte",
+  "my.rotateLink": "Vygenerovať nový odkaz",
+  "my.rotateConfirm": "Nahradiť starý odkaz kalendára?",
+  "my.rotating": "Generuje sa…",
+  "my.rotateHint": "Pôvodný odkaz na kalendár prestane okamžite fungovať.",
+  "my.rotatedToast": "Nový odkaz na kalendár je vygenerovaný — starý odkaz už nefunguje",
+  "my.rotateFailed": "Nový odkaz na kalendár sa nepodarilo vygenerovať",
 
   "login.welcome": "Vitajte.",
   "login.getIn": "Poďme dnu.",

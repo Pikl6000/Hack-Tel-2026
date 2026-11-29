@@ -156,6 +156,12 @@ export interface DataAdapter {
   updatePhotoImport(importId: string, patch: Partial<Omit<PhotoImport, "id" | "eventId">>): Promise<PhotoImport | null>;
   getPhotoImport(importId: string): Promise<PhotoImport | null>;
   listPhotoImports(eventId: string): Promise<PhotoImport[]>;
+
+  // Calendar feed token rotation (#30)
+  /** Look up an attendee by their dedicated calendar token (falls back to legacy token only before first rotation). */
+  getAttendeeByCalendarToken(token: string): Promise<Attendee | null>;
+  /** Issue a fresh calendar feed token for an attendee, invalidating the previous link; null = attendee not found. */
+  rotateCalendarToken(attendeeId: string): Promise<string | null>;
 }
 
 export type PhotoPatch = Partial<

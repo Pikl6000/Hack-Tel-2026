@@ -141,7 +141,8 @@ Team workflow (issues → branch → PR → CI → review): [CONTRIBUTING.md](CO
 | POST | `/api/sessions/:id/checkin` | attendee self check-in (e.g. room-door QR) |
 | POST | `/api/sessions/:id/checkin/attendee` | organizer check-in `{ticket?, attendeeId?}` (`TF:<slug>:<id>`, ID or e-mail) |
 | GET/POST | `/api/sessions/:id/feedback` | |
-| GET | `/api/calendar/:token.ics` | personal calendar feed (webcal) |
+| GET | `/api/calendar/:token.ics` | personal calendar feed (webcal) using the attendee's dedicated rotatable calendar token |
+| POST | `/api/me/calendar/rotate` | signed-in attendee (#30) · issue a new calendar feed token (`{calendarPath}`); invalidates the previous link immediately |
 | GET/POST | `/api/demo/clock` · POST `/api/demo/reset` | demo only · reset = organizer only |
 | POST | `/api/admin/login` `{email, next?}` · `/api/admin/logout` · GET `/api/admin/me` | requests admin e-mailed link (202); non-admin 403; separate session cookie after verification |
 | GET/POST/DELETE | `/api/admin/admins` · `/api/admin/admins/:id` | admin only · cannot remove yourself |
