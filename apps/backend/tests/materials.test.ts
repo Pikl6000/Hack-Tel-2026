@@ -3,7 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
+import { strToU8, zipSync } from "fflate";
 import { authenticatedCookie } from "./helpers/auth";
+import { readSeedFile } from "../src/data/seed-photos";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hacktel-materials-"));
 process.env.DATA_DIR = dir;
@@ -18,9 +20,9 @@ after(() => {
 });
 
 const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
-/** A real (tiny) PDF and a ZIP container, i.e. what the magic-byte check accepts as PPTX. */
+/** A tiny PDF and the real seeded PowerPoint package. */
 const pdfBytes = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
-const pptxBytes = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from("fake pptx body")]);
+const pptxBytes = readSeedFile("materials/ev-techforward-2027/mat-2.pptx")!;
 
 async function upload(cookie: string | undefined, body: Buffer, name: string, type: string, fields: Record<string, string> = {}) {
   const form = new FormData();
@@ -107,6 +109,31 @@ test("non-PDF/PPTX and empty files are refused with 400", async () => {
 
   const empty = await upload(petra, Buffer.alloc(0), "empty.pdf", "application/pdf");
   assert.equal(empty.status, 400);
+});
+
+test("ZIPs, DOCX and broken PowerPoint packages are rejected even with a PPTX name and MIME type", async () => {
+  const petra = await authenticatedCookie("petra@techforward.example");
+  const mainType = "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
+  const override = `<Override PartName="/ppt/presentation.xml" ContentType="${mainType}"/>`;
+  const fixtures = {
+    "ordinary ZIP": zipSync({ "notes.txt": strToU8("This is not a presentation") }),
+    DOCX: zipSync({
+      "[Content_Types].xml": strToU8('<Types><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'),
+      "word/document.xml": strToU8("<document/>"),
+    }),
+    "truncated ZIP": Buffer.from([0x50, 0x4b, 0x03, 0x04]),
+    "missing presentation part": zipSync({ "[Content_Types].xml": strToU8(`<Types>${override}</Types>`) }),
+    "content type only in an XML comment": zipSync({
+      "[Content_Types].xml": strToU8(`<Types><!--${override}--></Types>`),
+      "ppt/presentation.xml": strToU8("<presentation/>"),
+    }),
+  };
+  for (const [name, bytes] of Object.entries(fixtures)) {
+    const res = await upload(petra, Buffer.from(bytes), "renamed.pptx", PPTX);
+    assert.equal(res.status, 400, name);
+  }
+  const generic = await upload(petra, Buffer.from(fixtures["ordinary ZIP"]), "archive.zip", "application/octet-stream");
+  assert.equal(generic.status, 400);
 });
 
 test("a file above the 50 MB limit is refused with 413", async () => {

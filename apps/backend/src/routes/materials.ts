@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import {
   MATERIAL_MAX_BYTES,
   MATERIAL_PDF,
-  MATERIAL_PPTX,
   MATERIAL_TYPES,
   MaterialMetaInput,
   type MaterialDto,
@@ -20,6 +19,7 @@ import {
 } from "../lib/http";
 import { publish } from "../lib/live";
 import { ensureIndexed } from "../ai/indexer";
+import { materialFileType } from "../lib/material-files";
 import type { Material } from "@hacktel/shared";
 
 /**
@@ -36,14 +36,6 @@ const materialDto = (m: Material): MaterialDto => {
 };
 
 const baseName = (fileName: string) => fileName.replace(/\.[^.]+$/, "").slice(0, 150) || "Presentation";
-
-/** Content-Type is a hint from the browser; the magic bytes decide what we actually store. */
-function actualType(raw: Buffer): string | undefined {
-  if (raw.subarray(0, 5).toString("latin1") === "%PDF-") return MATERIAL_PDF;
-  // Every OOXML file (PPTX included) is a ZIP container.
-  if (raw[0] === 0x50 && raw[1] === 0x4b && raw[2] === 0x03 && raw[3] === 0x04) return MATERIAL_PPTX;
-  return undefined;
-}
 
 /** Materials of one event; drafts stay hidden like every other event resource. */
 export const eventMaterials = new Hono();
@@ -84,7 +76,7 @@ eventMaterials.post("/:slug/materials", async (c) => {
 
   const raw = Buffer.from(await file.arrayBuffer());
   if (!raw.byteLength) throw new HttpError(400, "The file is empty");
-  const contentType = actualType(raw);
+  const contentType = materialFileType(raw);
   if (!contentType) throw new HttpError(400, "Only PDF or PPTX files");
 
   const material = await data.addMaterial({

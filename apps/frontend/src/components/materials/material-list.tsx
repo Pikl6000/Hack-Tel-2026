@@ -67,14 +67,14 @@ export function MaterialList({
   return (
     <ul className="grid gap-3">
       {materials.map((m) => (
-        <li key={m.id} className={cn("tf-card flex flex-wrap items-center gap-3 p-4", isOrganizer && "pr-3")}>
+        <li key={m.id} className="tf-card grid grid-cols-[2.75rem_minmax(0,1fr)] items-start gap-3 p-4 sm:grid-cols-[2.75rem_minmax(0,1fr)_auto] sm:items-center">
           <span
             className="grid size-11 shrink-0 place-items-center rounded-[12px] bg-tf-accent-subtle text-tf-accent-text"
             aria-hidden
           >
             {isPptx(m.contentType) ? <Presentation className="size-5" /> : <FileText className="size-5" />}
           </span>
-          <span className="min-w-0 flex-1">
+          <span className="min-w-0 break-words">
             <span className="block font-bold break-words text-tf-text">{m.title}</span>
             {m.description && (
               <span className="mt-0.5 block text-sm leading-relaxed text-tf-text-2">{m.description}</span>
@@ -91,36 +91,38 @@ export function MaterialList({
               )}
             </span>
           </span>
-          <a
-            href={m.url}
-            download={m.fileName}
-            className="tf-btn tf-btn--secondary min-h-11"
-            aria-label={t("materials.downloadAria", { title: m.title })}
-          >
-            <Download aria-hidden /> {t("materials.download")}
-          </a>
-          {isOrganizer &&
-            (armed === m.id ? (
-              <button
-                type="button"
-                disabled={deleting === m.id}
-                onClick={() => remove(m.id)}
-                aria-label={t("materials.confirmDelete")}
-                className="tf-btn border-tf-warning-line bg-tf-warning-bg px-3 text-tf-warning-text"
-                aria-busy={deleting === m.id}
-              >
-                <Trash2 aria-hidden /> {deleting === m.id ? t("materials.deleting") : t("materials.deleteQ")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setArmed(m.id)}
-                aria-label={t("materials.deleteAria", { title: m.title })}
-                className="tf-iconbtn bg-tf-surface"
-              >
-                <Trash2 className="size-[18px]" aria-hidden />
-              </button>
-            ))}
+          <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 sm:col-span-1">
+            <a
+              href={m.url}
+              download={m.fileName}
+              className="tf-btn tf-btn--secondary min-h-11"
+              aria-label={t("materials.downloadAria", { title: m.title })}
+            >
+              <Download aria-hidden /> {t("materials.download")}
+            </a>
+            {isOrganizer &&
+              (armed === m.id ? (
+                <button
+                  type="button"
+                  disabled={deleting === m.id}
+                  onClick={() => remove(m.id)}
+                  aria-label={t("materials.confirmDelete")}
+                  className="tf-btn border-tf-warning-line bg-tf-warning-bg px-3 text-tf-warning-text"
+                  aria-busy={deleting === m.id}
+                >
+                  <Trash2 aria-hidden /> {deleting === m.id ? t("materials.deleting") : t("materials.deleteQ")}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setArmed(m.id)}
+                  aria-label={t("materials.deleteAria", { title: m.title })}
+                  className="tf-iconbtn bg-tf-surface"
+                >
+                  <Trash2 className="size-[18px]" aria-hidden />
+                </button>
+              ))}
+          </div>
         </li>
       ))}
     </ul>
@@ -173,13 +175,13 @@ export function MaterialUpload({
       setTitle("");
       setDescription("");
       setFileName(null);
+      if (input.current) input.current.value = "";
       setOpen(false);
       router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("materials.uploadFailed"));
     } finally {
       setBusy(false);
-      if (input.current) input.current.value = "";
     }
   }
 
