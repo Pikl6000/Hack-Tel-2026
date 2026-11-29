@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { AdminCreateInput, AdminMagicLinkLoginInput, EventInput, EventStatusInput, EventUpdateInput, PersonInput, RoleInput } from "@hacktel/shared";
+import { AdminCreateInput, AdminMagicLinkLoginInput, EventDuplicateInput, EventInput, EventStatusInput, EventUpdateInput, PersonInput, RoleInput } from "@hacktel/shared";
 import { adminsReady, data } from "../data";
 import { ADMIN_COOKIE, HttpError, currentAdmin, eventOr404, parseJson, requireAdmin, toAdminMe, toPerson } from "../lib/http";
 import { endSession, requestMagicLink, safeNext, reserveSignInMail } from "../lib/magic-link";
@@ -7,6 +7,7 @@ import { withCoordinates } from "../lib/geocode";
 import { publish } from "../lib/live";
 import { expireEventPhotos } from "../lib/photo-retention";
 import { INTERNAL_DOMAIN } from "./auth";
+import { duplicateEvent } from "../lib/duplicate-event";
 
 /**
  * Platform admin: global accounts that create events and hand out roles.
@@ -124,6 +125,16 @@ admin.patch("/events/:slug/status", async (c) => {
   const updated = await data.updateEvent(event.id, { status });
   publish(event.id, "event");
   return c.json({ event: updated });
+});
+
+/** Duplicate an event's structure (settings, tracks, rooms, speakers, sessions) as a new draft (O-10). */
+admin.post("/events/:slug/duplicate", async (c) => {
+  await requireAdmin(c);
+  const source = await eventOr404(c.req.param("slug"));
+  const input = await parseJson(c, EventDuplicateInput);
+  if (await data.getEvent(input.slug)) throw new HttpError(409, "This address is already taken", { field: "slug" });
+  const event = await duplicateEvent(data, source, input);
+  return c.json({ event }, 201);
 });
 
 /* ---------- People & roles ---------- */

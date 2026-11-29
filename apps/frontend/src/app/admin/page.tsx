@@ -3,6 +3,7 @@ import { ArrowUpRight, Plus, Settings } from "lucide-react";
 import type { AdminEventsResponse, AdminsResponse } from "@hacktel/shared";
 import { formatDate } from "@hacktel/shared";
 import { AdminsPanel } from "@/components/admin/admins-panel";
+import { DuplicateEventButton } from "@/components/admin/duplicate-event-dialog";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
 import { requireAdminPage } from "@/lib/admin-context";
@@ -71,6 +72,7 @@ export default async function AdminHome() {
                 <Link href={`/e/${e.slug}`} className="tf-btn tf-btn--ghost">
                   <ArrowUpRight aria-hidden /> Open event
                 </Link>
+                <DuplicateEventButton event={e} />
               </div>
             </article>
           ))}

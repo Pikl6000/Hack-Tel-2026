@@ -597,3 +597,12 @@ export const EventStatusInput = z.object({ status: EventStatusSchema });
 /* ---------- Photo moderation (#29) ---------- */
 
 export const PhotoModerationInput = z.object({ action: z.enum(["hide", "approve"]) });
+
+/* ---------- Duplicate event (O-10, #128) ---------- */
+
+/** Copy an event's structure into a new draft. `start` moves the copy (all sessions keep their offset); omitted = same dates. */
+export const EventDuplicateInput = z.object({
+  slug: EventFields.shape.slug,
+  name: EventFields.shape.name,
+  start: isoWithOffset.optional(),
+});
