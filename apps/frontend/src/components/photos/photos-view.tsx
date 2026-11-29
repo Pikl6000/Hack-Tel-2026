@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useT } from "@/components/i18n";
 import { Camera } from "lucide-react";
-import type { PhotoDto } from "@hacktel/shared";
+import { formatDate, type PhotoDto } from "@hacktel/shared";
 import { DeletePhotoButton } from "@/components/delete-photo-button";
 import { ModeratePhotoButton } from "@/components/moderate-photo-button";
 import { PhotoUpload } from "@/components/photo-upload";
@@ -13,14 +13,18 @@ import { Badge } from "@/components/ui/badge";
 
 const isHiddenPhoto = (photo: PhotoDto) => Boolean(photo.status && photo.status !== "published");
 
-export function PhotosView({ slug, photos, sessions, isOrganizer }: {
+export function PhotosView({ slug, photos, sessions, isOrganizer, availableUntil, expired = false, timezone = "Europe/Bratislava" }: {
   slug: string;
   photos: PhotoDto[];
   sessions: { id: string; title: string }[];
   isOrganizer: boolean;
+  availableUntil?: string;
+  expired?: boolean;
+  timezone?: string;
 }) {
   const [filter, setFilter] = useState("all");
-  const { t, tn } = useT();
+  const { t, tn, locale } = useT();
+  const untilLabel = availableUntil ? formatDate(availableUntil, timezone, locale) : null;
   const hasSessionPhotos = photos.some((photo) => photo.sessionId);
   const hiddenCount = isOrganizer ? photos.filter(isHiddenPhoto).length : 0;
   const hasFilterBar = hasSessionPhotos || hiddenCount > 0;
@@ -60,7 +64,11 @@ export function PhotosView({ slug, photos, sessions, isOrganizer }: {
         <div className="tf-container flex flex-col gap-4 py-5 min-[900px]:flex-row min-[900px]:items-end min-[900px]:justify-between min-[900px]:py-8">
           <div className="space-y-1">
             <h1 className="text-[32px] leading-[38px] font-extrabold tracking-[-0.03em] min-[900px]:text-[48px] min-[900px]:leading-[52px]">{t("photos.title")}</h1>
-            <p className="text-sm text-tf-text-3 min-[900px]:text-[15px]" aria-live="polite">{tn("photos.count", visible.length)}</p>
+            <p className="text-sm text-tf-text-3 min-[900px]:text-[15px]" aria-live="polite">
+              {expired && untilLabel
+                ? t("photos.expiredBadge", { date: untilLabel })
+                : `${tn("photos.count", visible.length)}${untilLabel ? ` · ${t("photos.availableUntil", { date: untilLabel })}` : ""}`}
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-4">
             {hasFilterBar && (
@@ -68,15 +76,27 @@ export function PhotosView({ slug, photos, sessions, isOrganizer }: {
                 {filters.map(({ id, label }) => <button key={id} type="button" aria-pressed={activeFilter === id} onClick={() => setFilter(id)} className="px-2 min-[900px]:px-4">{label}</button>)}
               </div>
             )}
-            {isOrganizer && <PhotoUpload slug={slug} variant="gallery" />}
+            {isOrganizer && !expired && <PhotoUpload slug={slug} variant="gallery" />}
           </div>
         </div>
       </header>
 
       <div className={`tf-container py-6 min-[900px]:py-8 ${isOrganizer ? "pb-28 min-[900px]:pb-12" : ""}`}>
         {visible.length === 0 ? (
-          <EmptyState headingLevel="h2" icon={<Camera className="size-10" />} title={photos.length === 0 ? t("photos.none") : t("photos.noneInView")}>
-            {photos.length === 0 ? isOrganizer ? t("photos.noneOrganizer") : t("photos.noneAttendee") : t("photos.noneFilter")}
+          <EmptyState
+            headingLevel="h2"
+            icon={<Camera className="size-10" />}
+            title={expired ? t("photos.expiredTitle") : photos.length === 0 ? t("photos.none") : t("photos.noneInView")}
+          >
+            {expired
+              ? untilLabel
+                ? t("photos.expiredText", { date: untilLabel })
+                : t("photos.expiredTitle")
+              : photos.length === 0
+                ? isOrganizer
+                  ? t("photos.noneOrganizer")
+                  : t("photos.noneAttendee")
+                : t("photos.noneFilter")}
           </EmptyState>
         ) : (
           <div className="columns-2 gap-3 min-[900px]:columns-4 min-[900px]:gap-4">

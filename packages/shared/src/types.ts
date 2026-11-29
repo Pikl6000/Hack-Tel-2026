@@ -42,7 +42,13 @@ export type RegisterResponse = {
 };
 export type AnnouncementsResponse = { announcements: Announcement[] };
 export type AnnouncementResponse = { announcement: Announcement };
-export type PhotosResponse = { photos: PhotoDto[] };
+export type PhotosResponse = {
+  photos: PhotoDto[];
+  /** ISO timestamp (`event.end + photoRetentionDays`) until which photos are available. */
+  availableUntil?: string;
+  /** True when `now` (respecting the demo clock) is past `availableUntil`. */
+  expired?: boolean;
+};
 export type ClockResponse = { now: string; overridden: boolean };
 export type NowNextResponse = { now: string; current: SessionWithStats[]; next: SessionWithStats[] };
 export type QuestionsResponse = { questions: QuestionDto[] };

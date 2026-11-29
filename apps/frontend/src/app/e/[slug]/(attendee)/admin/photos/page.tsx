@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import type { PhotoCheckSettingsResponse, PhotoImport, PhotoReviewResponse } from "@hacktel/shared";
+import { DEFAULT_PHOTO_RETENTION_DAYS, type PhotoCheckSettingsResponse, type PhotoImport, type PhotoReviewResponse } from "@hacktel/shared";
 import { PhotoControl } from "@/components/admin/photo-control";
+import { PhotoRetentionCard } from "@/components/admin/photo-retention-card";
 import { api } from "@/lib/api";
 import { loadEvent } from "@/lib/event-context";
 
@@ -34,6 +35,12 @@ export default async function AdminPhotosPage({ params }: { params: Promise<{ sl
           before it appears in the gallery; photos with the sticker wait here for your decision.
         </p>
       </div>
+      <PhotoRetentionCard
+        slug={slug}
+        eventEnd={event.end}
+        timezone={event.timezone}
+        initialDays={event.photoRetentionDays ?? DEFAULT_PHOTO_RETENTION_DAYS}
+      />
       <PhotoControl
         slug={slug}
         timezone={event.timezone}

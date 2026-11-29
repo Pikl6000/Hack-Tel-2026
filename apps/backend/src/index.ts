@@ -17,7 +17,11 @@ try {
   process.exit(1);
 }
 
-const [{ app }, { startIndexing }] = await Promise.all([import("./app"), import("./ai/indexer")]);
+const [{ app }, { startIndexing }, { startPhotoRetentionSweep }] = await Promise.all([
+  import("./app"),
+  import("./ai/indexer"),
+  import("./lib/photo-retention"),
+]);
 
 // API_PORT (not PORT) so it never collides with the frontend's PORT in a shared shell.
 // On a hosting platform that injects PORT, set API_PORT=$PORT.
@@ -27,3 +31,4 @@ serve({ fetch: app.fetch, port: env.API_PORT }, (info) => {
 
 // Embeds slide text and session descriptions into pgvector in the background (#23).
 void startIndexing();
+startPhotoRetentionSweep();

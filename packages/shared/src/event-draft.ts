@@ -225,6 +225,7 @@ export function eventToDraft(
       languages: event.languages,
       wifi: event.wifi ? { ssid: event.wifi.ssid, password: event.wifi.password } : undefined,
       info: event.info.map(({ title, body }) => ({ title, body })),
+      ...(event.photoRetentionDays !== undefined ? { photoRetentionDays: event.photoRetentionDays } : {}),
     },
     rooms: rooms.map((r) => ({ key: r.id, name: r.name, capacity: r.capacity, floor: r.floor })),
     tracks: tracks.map((t) => ({ key: t.id, name: t.name, color: t.color })),

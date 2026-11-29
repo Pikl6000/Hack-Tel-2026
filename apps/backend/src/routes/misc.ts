@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
-import { PhotoModerationInput, type PhotoDto } from "@hacktel/shared";
+import { PhotoModerationInput, arePhotosExpired, type PhotoDto } from "@hacktel/shared";
 import { bootstrapAdmins, data } from "../data";
 import { CLOCK_COOKIE, HttpError, canAccessEvent, currentAttendee, getNow, parseJson, publicBaseUrl, requireOrganizer } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
 import { publish, publishAll } from "../lib/live";
+import { expireEventPhotos } from "../lib/photo-retention";
 
 /**
  * Photo files from the backend's file volume (the browser never sees storage paths).
@@ -19,6 +20,9 @@ photos.get("/:id", async (c) => {
   if (!file) throw new HttpError(404, "Photo not found");
   const event = (await data.listEvents()).find((e) => e.id === file.photo.eventId);
   if (!event || !(await canAccessEvent(c, event))) throw new HttpError(404, "Photo not found");
+  if ((await expireEventPhotos(event)) > 0 || arePhotosExpired(event, getNow(c).now)) {
+    throw new HttpError(404, "Photo not found");
+  }
   // Flagged / unchecked photos only for the organizer of their event (#89); the same 404 for everyone else.
   const status = file.photo.status ?? "published";
   if (status !== "published") {

@@ -4,6 +4,7 @@ import {
   OrganizerCheckInInput,
   QuestionAnsweredInput,
   QuestionInput,
+  SlidesSummaryInput,
   parseTicketCode,
   type Attendee,
   type FeedbackSummary,
@@ -11,6 +12,8 @@ import {
   type PublicAttendee,
   type RatingDistribution,
 } from "@hacktel/shared";
+import { createRateLimiter } from "../ai/rate-limit";
+import { summarizeSessionSlides } from "../ai/slides-summary";
 import { data } from "../data";
 import { HttpError, canAccessEvent, currentAttendee, parseJson, publicBaseUrl, requireAttendee, requireOrganizer } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
@@ -180,4 +183,27 @@ sessions.get("/:id/ics", async (c) => {
   const rooms = await data.listRooms(event.id);
   const body = buildIcs({ calendarName: event.name, event, sessions: [session], rooms, baseUrl: publicBaseUrl(c) });
   return icsResponse(body, `${session.id}.ics`);
+});
+
+const summaryRateLimit = createRateLimiter(10, 60_000, "Too many slide summaries, please wait a moment");
+
+/** On-demand AI summary of a session's presentation slides (`P-26a`, never stored). */
+sessions.post("/:id/slides-summary", async (c) => {
+  const me = await requireAttendee(c);
+  const session = await sessionOr404(c, c.req.param("id"), me.eventId);
+  const raw = await c.req.text();
+  let locale: "en" | "sk" = "en";
+  if (raw.trim()) {
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      throw new HttpError(400, "Invalid JSON body");
+    }
+    const parsed = SlidesSummaryInput.safeParse(json);
+    if (!parsed.success) throw new HttpError(422, "Validation failed", parsed.error.issues);
+    locale = parsed.data.locale;
+  }
+  summaryRateLimit(me.id);
+  return c.json(await summarizeSessionSlides(session, locale));
 });

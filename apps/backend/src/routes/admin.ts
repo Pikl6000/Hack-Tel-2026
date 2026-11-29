@@ -5,6 +5,7 @@ import { ADMIN_COOKIE, HttpError, currentAdmin, eventOr404, parseJson, requireAd
 import { endSession, requestMagicLink, safeNext, reserveSignInMail } from "../lib/magic-link";
 import { withCoordinates } from "../lib/geocode";
 import { publish } from "../lib/live";
+import { expireEventPhotos } from "../lib/photo-retention";
 import { INTERNAL_DOMAIN } from "./auth";
 
 /**
@@ -100,16 +101,19 @@ admin.put("/events/:slug", async (c) => {
   await requireAdmin(c);
   const event = await eventOr404(c.req.param("slug"));
   // Full replace of the editable fields: optional ones left empty are cleared.
-  const { wifi, info, status, ...input } = await parseJson(c, EventUpdateInput);
+  const { wifi, info, status, photoRetentionDays, ...input } = await parseJson(c, EventUpdateInput);
   const updated = await data.updateEvent(event.id, {
     ...input,
     venue: await withCoordinates(input.venue, event.venue),
-    // Older clients that do not send Wi-Fi / info / status keep the stored values; null clears the Wi-Fi.
+    // Older clients that do not send Wi-Fi / info / status / photoRetentionDays keep the stored values; null clears the Wi-Fi.
     ...(wifi !== undefined ? { wifi: wifi ?? undefined } : {}),
     ...(info !== undefined ? { info } : {}),
     ...(status !== undefined ? { status } : {}),
+    ...(photoRetentionDays !== undefined ? { photoRetentionDays } : {}),
   });
+  if (updated) await expireEventPhotos(updated);
   publish(event.id, "event");
+  if (photoRetentionDays !== undefined) publish(event.id, "photos");
   return c.json({ event: updated });
 });
 

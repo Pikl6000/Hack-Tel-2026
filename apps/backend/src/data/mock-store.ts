@@ -434,7 +434,7 @@ export class MockStore implements DataAdapter {
 
   async getPhotoFile(photoId: string, variant: PhotoVariant = "full") {
     const photo = this.db.photos.find((p) => p.id === photoId);
-    if (!photo) return null;
+    if (!photo || photo.status === "expired" || photo.status === "discarded" || photo.fileDeletedAt) return null;
     // Photos uploaded before storageKey existed sit flat in photos/<id>.
     const key = photo.storageKey ?? `../photos/${photo.id}`;
     const full = this.readFile(key);

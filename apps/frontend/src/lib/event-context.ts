@@ -76,6 +76,11 @@ export const loadAllPhotos = cache(async (slug: string) =>
   (await api<PhotosResponse>(`/api/events/${encodeURIComponent(slug)}/photos/all`)).photos,
 );
 
+/** Gallery response including retention `availableUntil` and `expired` flags (#126). */
+export const loadPhotoGallery = cache(async (slug: string, isOrganizer = false) =>
+  api<PhotosResponse>(`/api/events/${encodeURIComponent(slug)}/${isOrganizer ? "photos/all" : "photos"}`),
+);
+
 export const loadEventFeedback = cache(async (slug: string) =>
   api<EventFeedbackResponse>(`/api/events/${encodeURIComponent(slug)}/feedback`),
 );

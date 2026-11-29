@@ -43,3 +43,22 @@ export type AiUsageResponse = {
   total: Omit<AiUsageTotals, "feature" | "totalMs">;
   features: AiUsageTotals[];
 };
+
+/** POST /api/sessions/:id/slides-summary: on-demand AI summary of a session's slides (never stored). */
+export const SlidesSummaryInput = z.object({
+  locale: z.enum(["en", "sk"]).default("en"),
+});
+export type SlidesSummaryRequest = z.infer<typeof SlidesSummaryInput>;
+
+export const SlidesSummarySchema = z.object({
+  summary: z.string().min(1).max(1500),
+  keyPoints: z.array(z.string().min(1).max(300)).min(1).max(6),
+});
+export type SlidesSummary = z.infer<typeof SlidesSummarySchema>;
+
+export type SlidesSummaryResponse = {
+  sessionId: string;
+  result: SlidesSummary;
+  model: string;
+  ms: number;
+};

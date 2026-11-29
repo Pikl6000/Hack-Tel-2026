@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { MapPin, MapPinOff, Plus, Save } from "lucide-react";
-import { type EventConfig, isoToZoned, zonedToIso } from "@hacktel/shared";
+import { DEFAULT_PHOTO_RETENTION_DAYS, type EventConfig, isoToZoned, zonedToIso } from "@hacktel/shared";
 import { Field, fieldErrors, inputClass, textareaClass } from "./fields";
 import { type InfoSection, InfoSectionsEditor, remapSectionErrors, toSections } from "./info-sections";
 
@@ -44,6 +44,7 @@ function initialState(event?: EventConfig) {
     languages: (event?.languages ?? ["EN"]).join(", "),
     wifiSsid: event?.wifi?.ssid ?? "",
     wifiPassword: event?.wifi?.password ?? "",
+    photoRetentionDays: String(event?.photoRetentionDays ?? DEFAULT_PHOTO_RETENTION_DAYS),
   };
 }
 
@@ -144,6 +145,11 @@ export function EventForm({ event }: { event?: EventConfig }) {
       }
     }
     if (!f.wifiSsid.trim() && f.wifiPassword.trim()) local["wifi.ssid"] = "Name the network the password belongs to";
+    const retentionRaw = f.photoRetentionDays.trim();
+    const retentionDays = retentionRaw === "" ? DEFAULT_PHOTO_RETENTION_DAYS : Number(retentionRaw);
+    if (!Number.isInteger(retentionDays) || retentionDays < 0 || retentionDays > 3650) {
+      local.photoRetentionDays = "Enter whole days between 0 and 3650";
+    }
     // Drop empty rows first, so server errors (info.<index>) point at the rows the admin sees.
     const filled = sections.filter((s) => s.title.trim() || s.body.trim());
     if (filled.length !== sections.length) setSections(filled);
@@ -183,6 +189,7 @@ export function EventForm({ event }: { event?: EventConfig }) {
       wifi: f.wifiSsid.trim() ? { ssid: f.wifiSsid, password: f.wifiPassword } : null,
       // Half-filled rows go to the server and come back as field errors.
       info: filled.map(({ title, body }) => ({ title, body })),
+      photoRetentionDays: retentionDays,
     };
 
     setBusy(true);
@@ -330,6 +337,29 @@ export function EventForm({ event }: { event?: EventConfig }) {
           </Field>
         </div>
         <InfoSectionsEditor sections={sections} onChange={updateSections} errors={errors} />
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-4">
+        <legend className="mb-3 text-lg font-bold">Photos</legend>
+        <Field
+          id="ev-retention"
+          label="Photo retention (days)"
+          error={err("photoRetentionDays")}
+          hint="Days after the event ends before gallery photos expire and their files are deleted (0 = right after the event ends)."
+        >
+          <input
+            id="ev-retention"
+            type="number"
+            min={0}
+            max={3650}
+            step={1}
+            required
+            value={f.photoRetentionDays}
+            onChange={set("photoRetentionDays")}
+            className={inputClass}
+            {...aria("photoRetentionDays", "ev-retention")}
+          />
+        </Field>
       </fieldset>
 
       <fieldset className="flex flex-col gap-4">

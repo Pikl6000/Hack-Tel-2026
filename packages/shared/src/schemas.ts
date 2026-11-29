@@ -397,6 +397,8 @@ const EventFields = z.object({
     )
     .max(12, "At most 12 sections")
     .optional(),
+  /** Days after `end` before photos expire and their files are deleted (default 14). */
+  photoRetentionDays: z.number().int().min(0, "Must be 0 or more days").max(3650, "At most 3650 days").optional(),
 });
 
 const endAfterStart = (e: { start: string; end: string }) => Date.parse(e.end) > Date.parse(e.start);
