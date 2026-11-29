@@ -148,8 +148,9 @@ async function editContext(event: EventConfig): Promise<EventEditContext & { sav
     eventId: event.id,
     slug: event.slug,
     base: eventToDraft(event, rooms, tracks, speakers, sessions),
-    booked: Object.fromEntries(sessions.map((s) => [s.id, s.stats.going + s.stats.checkedIn])),
-    registrations: Object.fromEntries(sessions.map((s) => [s.id, s.stats.going + s.stats.waitlist + s.stats.checkedIn])),
+    // stats.going already counts both "going" and "checked_in" in MockStore and PostgresStore.
+    booked: Object.fromEntries(sessions.map((s) => [s.id, s.stats.going])),
+    registrations: Object.fromEntries(sessions.map((s) => [s.id, s.stats.going + s.stats.waitlist])),
     saved: sessions,
   };
 }
@@ -225,15 +226,14 @@ eventEditChat.post("/:slug/ai/event-chat/:sessionId/apply", async (c) => {
       return { key: s.key, ...r.data };
     });
 
-  // Plan the order of the session writes so that no single write clashes in a room;
-  // a programme that cannot be saved is refused here, before anything is written.
+  // Plan a single-pass write order when acyclic; cyclic swaps (plan === null)
+  // are resolved below by temporarily parking one saved session.
   const removedIds = new Set(removedSessions.map((ch) => ch.key!));
   const plan = planSessionWrites(
     current.saved.map((s) => ({ id: s.id, roomId: s.roomId, start: s.start, end: s.end })),
     removedIds,
     sessions.map((s) => ({ id: s.key, roomId: s.roomId, start: s.start, end: s.end })),
   );
-  if (!plan) throw new HttpError(409, "These changes swap sessions between the same time slots. Move one of them to another time or room first, then the rest.");
   const byKey = new Map(sessions.map((s) => [s.key, s]));
 
   if (update?.success) {
@@ -269,21 +269,58 @@ eventEditChat.post("/:slug/ai/event-chat/:sessionId/apply", async (c) => {
     else if (speakerKinds.get(key) === "changed") await data.updateSpeaker(key, speaker);
   }
   const savedById = new Map(current.saved.map((s) => [s.id, s]));
-  // Removed sessions first, so their slots are free; then the writes in the planned order.
+  // Removed sessions first, so their slots are free; then write in planned order
+  // (or retry with temporary parking when the draft swaps sessions cyclically).
   for (const id of removedIds) await data.deleteSession(id);
-  for (const { id } of plan) {
-    const { key, ...s } = byKey.get(id)!;
+  const writeSession = async ({ key, ...s }: (typeof sessions)[number]) => {
     const fields = {
       ...s,
       start: toEventZoneIso(s.start, tz),
       end: toEventZoneIso(s.end, tz),
       roomId: idOf(s.roomId),
       trackId: s.trackId ? idOf(s.trackId) : undefined,
+      capacity: s.capacity,
       speakerIds: [...new Set(s.speakerIds.map(idOf))],
     };
     const saved = savedById.get(key);
     if (saved) await data.updateSession(key, { ...persisted(saved), ...fields });
     else await data.createSession({ ...fields, eventId: event.id });
+  };
+  if (plan) {
+    for (const { id } of plan) await writeSession(byKey.get(id)!);
+  } else {
+    const latestEnd = Math.max(
+      Date.parse(event.end),
+      ...current.saved.map((s) => Date.parse(s.end)),
+      ...sessions.map((s) => Date.parse(toEventZoneIso(s.end, tz))),
+    );
+    let parkCursor = latestEnd + 24 * 60 * 60_000;
+    const parked = new Set<string>();
+    let pending = sessions;
+    while (pending.length) {
+      const blocked: typeof sessions = [];
+      let lastConflict: unknown;
+      for (const item of pending) {
+        try {
+          await writeSession(item);
+        } catch (err) {
+          if (!(err instanceof HttpError && err.status === 409)) throw err;
+          blocked.push(item);
+          lastConflict = err;
+        }
+      }
+      if (blocked.length === pending.length) {
+        const candidate = blocked.find((s) => savedById.has(s.key) && !parked.has(s.key));
+        if (!candidate) throw lastConflict;
+        parked.add(candidate.key);
+        const saved = savedById.get(candidate.key)!;
+        const parkStart = new Date(parkCursor).toISOString();
+        const parkEnd = new Date(parkCursor + 60_000).toISOString();
+        parkCursor += 60 * 60_000;
+        await data.updateSession(candidate.key, { ...persisted(saved), start: parkStart, end: parkEnd });
+      }
+      pending = blocked;
+    }
   }
   for (const ch of changes.filter((x) => x.kind === "removed")) {
     if (ch.section === "speakers") await data.deleteSpeaker(ch.key!);

@@ -16,9 +16,10 @@ const pageKey = (input) => {
   url.pathname = url.pathname.replace(/\/+$/, "") || "/";
   return url.href;
 };
-// Votes, questions, feedback and photos do not change any saved page content.
+// Votes, questions, feedback, photos and non-committing AI chat turns do not change saved pages.
 const unrelatedWrite = (path) => /^\/api\/sessions\/[^/]+\/(questions|feedback)(\/|$)/.test(path)
-  || /^\/api\/(events\/[^/]+\/photos|photos)(\/|$)/.test(path);
+  || /^\/api\/(events\/[^/]+\/photos|photos)(\/|$)/.test(path)
+  || /^\/api\/(?:chat|ai\/test|admin\/ai\/event-chat|events\/[^/]+\/ai\/event-chat)\/?$/.test(path);
 const isAsset = (url) => url.origin === self.location.origin && /^\/_next\/static\/.*\.(css|woff2?)$/.test(url.pathname);
 
 // Serialize writes and invalidations; a response started before an account
@@ -60,7 +61,7 @@ async function savePage(url, response, started) {
   const snapshot = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")
     .replace(/<link\b[^>]*(?:as="script"|rel="modulepreload")[^>]*>/gi, "")
     .replace(/<body\b[^>]*>/i, (body) => `${body}${banner}`)
-    .replace("</head>", "<style>button,form,[aria-label='Time zone'],[aria-label='Filter agenda']{display:none!important}</style></head>");
+    .replace("</head>", "<style>button,form,[data-offline-hide],.tf-seg,[aria-label='Time zone'],[aria-label='Časové pásmo'],[aria-label='Filter agenda'],[aria-label='Filtrovať program']{display:none!important}</style></head>");
   return queueWrite(async () => {
     if (started !== generation || mutations) return false;
     const pages = await caches.open(PAGES);
@@ -119,7 +120,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") {
     if (!url.pathname.startsWith("/api/")) return;
     event.respondWith((async () => {
-      const authChange = /^\/api\/auth\/(login|logout)\/?$/.test(url.pathname);
+      const authChange = /^\/api\/(?:auth\/(login|verify|logout)|admin\/(login|logout))\/?$/.test(url.pathname);
       mutations += 1;
       if (authChange) await clearPages();
       try {

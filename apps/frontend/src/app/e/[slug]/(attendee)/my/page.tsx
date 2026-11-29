@@ -25,8 +25,8 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
   if (!me) redirect(`/e/${slug}/login?next=/e/${slug}/my`);
 
   const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? "http";
+  const host = (h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000").split(",")[0].trim() || "localhost:3000";
+  const proto = (h.get("x-forwarded-proto") ?? "http").split(",")[0].trim() || "http";
   const feedPath = me.calendarPath;
 
   const qr = await QRCode.toString(formatTicketCode(event.slug, me.id), { type: "svg", margin: 0, width: 184, color: { dark: "#0a0a0f", light: "#ffffff" } });
@@ -159,7 +159,7 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
                 const live = t >= Date.parse(s.start) && t < Date.parse(s.end);
                 const hot = live && !isBreak && (s.plenary || (status && status !== "waitlist"));
                 const people = s.speakerIds.map((id) => speakerById.get(id)?.name).filter(Boolean);
-                const sub = [where(s), people.length ? people.join(", ") : null, status === "waitlist" ? "we’ll tell you if a seat frees up" : null]
+                const sub = [where(s), people.length ? people.join(", ") : null, status === "waitlist" ? tr("my.waitlistNote") : null]
                   .filter(Boolean)
                   .join(" · ");
                 const badges = badgesFor(s);

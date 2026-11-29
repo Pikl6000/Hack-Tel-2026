@@ -54,7 +54,7 @@ const post = (url: string, body: unknown, cookie?: string) =>
     body: JSON.stringify(body),
   });
 
-const seats = (s: SessionWithStats) => s.stats.going + s.stats.waitlist + s.stats.checkedIn;
+const seats = (s: SessionWithStats) => s.stats.going + s.stats.waitlist;
 
 describe("event edit chat", () => {
   let eventId = "";
@@ -174,6 +174,109 @@ describe("event edit chat", () => {
       assert.equal((await post(`/${body.sessionId}/apply`, {}, admin)).status, 422);
     } finally {
       plan = saved;
+    }
+  });
+
+  it("does not double-count checked-in attendees and allows clearing capacity", async () => {
+    const savedPlan = plan;
+    const admin = await adminCookie();
+    const room = await data.createRoom({ eventId, name: "Full check-in room", capacity: 10 });
+    const event = (await data.getEvent("tech-forward"))!;
+    const start = event.start;
+    const end = new Date(Date.parse(event.start) + 45 * 60_000).toISOString();
+    const full = await data.createSession({
+      eventId,
+      title: "Full talk",
+      description: "",
+      type: "talk",
+      start,
+      end,
+      roomId: room.id,
+      speakerIds: [],
+      language: "EN",
+      plenary: false,
+      capacity: 1,
+    });
+    const attendee = (await data.getAttendeeByEmail(eventId, "jana@techforward.example"))!;
+    await data.register(attendee.id, full.id);
+    await data.checkIn(attendee.id, full.id);
+
+    plan = [
+      [
+        "upsert_session",
+        {
+          key: full.id,
+          title: "Full talk (uncapped)",
+          type: full.type,
+          start: full.start,
+          end: full.end,
+          roomKey: full.roomId,
+          speakerKeys: [],
+          description: "",
+          plenary: false,
+          language: "EN",
+        },
+      ],
+    ];
+    try {
+      const chatRes = await post("", { message: "Remove capacity override" }, admin);
+      assert.equal(chatRes.status, 200);
+      const body = (await chatRes.json()) as EventEditChatResponse;
+      assert.equal(body.ready, true, `checked-in attendee should not exceed capacity 1: ${JSON.stringify(body.issues)}`);
+
+      const applied = await post(`/${body.sessionId}/apply`, {}, admin);
+      assert.equal(applied.status, 200);
+      const updated = (await data.getSession(full.id))!;
+      assert.equal(updated.title, "Full talk (uncapped)");
+      assert.equal(updated.capacity, undefined, "clearing capacity should remove the saved override");
+    } finally {
+      plan = savedPlan;
+    }
+  });
+
+  it("handles cyclic session swaps when the store rejects temporary room overlaps", async () => {
+    const savedPlan = plan;
+    const admin = await adminCookie();
+    const { HttpError } = await import("../src/lib/http");
+    const room = await data.createRoom({ eventId, name: "Swap room", capacity: 20 });
+    const event = (await data.getEvent("tech-forward"))!;
+    const t0 = Date.parse(event.start);
+    const slot1 = { start: new Date(t0).toISOString(), end: new Date(t0 + 30 * 60_000).toISOString() };
+    const slot2 = { start: new Date(t0 + 30 * 60_000).toISOString(), end: new Date(t0 + 60 * 60_000).toISOString() };
+    const a = await data.createSession({ eventId, title: "Talk A", description: "", type: "talk", ...slot1, roomId: room.id, speakerIds: [], language: "EN", plenary: false });
+    const b = await data.createSession({ eventId, title: "Talk B", description: "", type: "talk", ...slot2, roomId: room.id, speakerIds: [], language: "EN", plenary: false });
+
+    // Simulate PostgreSQL's sessions_no_room_overlap exclusion constraint on updateSession.
+    const origUpdate = data.updateSession.bind(data);
+    data.updateSession = async (sessionId, input) => {
+      const others = (await data.listSessions(eventId)).filter((s) => s.id !== sessionId && s.roomId === input.roomId);
+      const sStart = Date.parse(input.start);
+      const sEnd = Date.parse(input.end);
+      if (others.some((o) => Date.parse(o.start) < sEnd && sStart < Date.parse(o.end))) {
+        throw new HttpError(409, "Room is already booked during this time");
+      }
+      return origUpdate(sessionId, input);
+    };
+
+    plan = [
+      ["upsert_session", { key: a.id, title: a.title, type: a.type, ...slot2, roomKey: room.id, speakerKeys: [], description: "", plenary: false, language: "EN" }],
+      ["upsert_session", { key: b.id, title: b.title, type: b.type, ...slot1, roomKey: room.id, speakerKeys: [], description: "", plenary: false, language: "EN" }],
+    ];
+    try {
+      const chatRes = await post("", { message: "Swap Talk A and Talk B" }, admin);
+      assert.equal(chatRes.status, 200);
+      const body = (await chatRes.json()) as EventEditChatResponse;
+      assert.equal(body.ready, true);
+
+      const applied = await post(`/${body.sessionId}/apply`, {}, admin);
+      assert.equal(applied.status, 200);
+      const afterA = (await data.getSession(a.id))!;
+      const afterB = (await data.getSession(b.id))!;
+      assert.equal(Date.parse(afterA.start), Date.parse(slot2.start));
+      assert.equal(Date.parse(afterB.start), Date.parse(slot1.start));
+    } finally {
+      data.updateSession = origUpdate;
+      plan = savedPlan;
     }
   });
 });
