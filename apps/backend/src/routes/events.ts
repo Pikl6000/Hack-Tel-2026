@@ -3,14 +3,18 @@ import {
   AnnouncementInput,
   AnnouncementUpdateInput,
   PhotoMetaInput,
+  arePhotosExpired,
   getNowNext,
+  photosAvailableUntil,
   type EventFeedbackResponse,
+  type PhotosResponse,
 } from "@hacktel/shared";
 import { checkPhoto, requireStickerPhoto } from "../ai/photo-check";
 import { createRateLimiter } from "../ai/rate-limit";
 import { data } from "../data";
 import { HttpError, canAccessEvent, eventOr404, getNow, parseJson, requireEventEditor, requireOrganizer, visibleEventOr404 } from "../lib/http";
 import { publish } from "../lib/live";
+import { expireEventPhotos } from "../lib/photo-retention";
 import { WEBP, detectImageType, toWebpPhoto } from "../lib/images";
 import type { Photo, PhotoDto } from "@hacktel/shared";
 
@@ -152,17 +156,27 @@ events.delete("/:slug/announcements/:id", async (c) => {
 
 events.get("/:slug/photos", async (c) => {
   const event = await visibleEventOr404(c, c.req.param("slug"));
+  await expireEventPhotos(event);
+  const availableUntil = photosAvailableUntil(event);
+  if (arePhotosExpired(event, getNow(c).now)) {
+    return c.json({ photos: [], availableUntil, expired: true } satisfies PhotosResponse);
+  }
   // Only published photos are public; hidden/flagged/unchecked ones stay out of the public gallery.
   const photos = (await data.listPhotos(event.id)).filter((p) => !p.status || p.status === "published");
-  return c.json({ photos: photos.map(photoDto) });
+  return c.json({ photos: photos.map(photoDto), availableUntil, expired: false } satisfies PhotosResponse);
 });
 
 /** Organizer (or platform admin) view: published + hidden/flagged/pending photos (excludes discarded/expired). */
 events.get("/:slug/photos/all", async (c) => {
   const event = await eventOr404(c.req.param("slug"));
   await requireEventEditor(c, event);
+  await expireEventPhotos(event);
+  const availableUntil = photosAvailableUntil(event);
+  if (arePhotosExpired(event, getNow(c).now)) {
+    return c.json({ photos: [], availableUntil, expired: true } satisfies PhotosResponse);
+  }
   const photos = (await data.listPhotos(event.id)).filter((p) => p.status !== "discarded" && p.status !== "expired");
-  return c.json({ photos: photos.map(photoDto) });
+  return c.json({ photos: photos.map(photoDto), availableUntil, expired: false } satisfies PhotosResponse);
 });
 
 /** Only organizers of the event and platform admins add photos; attendees just browse the gallery. */

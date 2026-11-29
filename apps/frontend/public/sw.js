@@ -17,7 +17,7 @@ const pageKey = (input) => {
   return url.href;
 };
 // Votes, questions, feedback, photos and non-committing AI chat turns do not change saved pages.
-const unrelatedWrite = (path) => /^\/api\/sessions\/[^/]+\/(questions|feedback)(\/|$)/.test(path)
+const unrelatedWrite = (path) => /^\/api\/sessions\/[^/]+\/(questions|feedback|slides-summary)(\/|$)/.test(path)
   || /^\/api\/(events\/[^/]+\/photos|photos)(\/|$)/.test(path)
   || /^\/api\/(?:chat|ai\/test|admin\/ai\/event-chat|events\/[^/]+\/ai\/event-chat)\/?$/.test(path);
 const isAsset = (url) => url.origin === self.location.origin && /^\/_next\/static\/.*\.(css|woff2?)$/.test(url.pathname);

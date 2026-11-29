@@ -1045,7 +1045,7 @@ export class PostgresStore implements DataAdapter {
     const { rows } = await this.query(`SELECT * FROM photos WHERE "id" = $1`, [photoId]);
     if (!rows[0]) return null;
     const photo = mapPhoto(rows[0]);
-    if (!photo.storageKey) return null;
+    if (!photo.storageKey || photo.status === "expired" || photo.status === "discarded" || photo.fileDeletedAt) return null;
     const full = this.readFile(photo.storageKey);
     if (!full) return null;
     if (variant === "full") return { photo, data: full, contentType: photo.contentType };

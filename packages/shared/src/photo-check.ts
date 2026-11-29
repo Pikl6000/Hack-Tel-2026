@@ -38,6 +38,12 @@ export type PhotoCheckResult = z.infer<typeof PhotoCheckResultSchema>;
 /** GET/PUT /api/events/:slug/photo-check */
 export type PhotoCheckSettingsResponse = { enabled: boolean; markers: PhotoMarkerDto[] };
 
+/** PUT /api/events/:slug/photo-retention (#126) */
+export const PhotoRetentionInput = z.object({
+  photoRetentionDays: z.number().int().min(0, "Must be 0 or more days").max(3650, "At most 3650 days"),
+});
+export type PhotoRetentionResponse = { photoRetentionDays: number; availableUntil: string };
+
 /** GET /api/events/:slug/photos/review: photos waiting for a human decision. */
 export type PhotoReviewResponse = { photos: (PhotoDto & { markerLabel?: string })[] };
 

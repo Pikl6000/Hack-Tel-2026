@@ -30,18 +30,18 @@ export function TopBar({ base, eventName, logoUrl, me }: Props) {
     <header className="tf-topbar z-30 print:hidden">
       <div className="tf-topbar__in">
         {/* Name comes from the visible event name + hidden " home" (WCAG 2.5.3: the visible text stays part of the name). */}
-        <Link href={base} className="tf-logo">
+        <Link href={base} className="tf-logo min-w-0" title={eventName}>
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt="" className="tf-logo__mark object-cover" />
+            <img src={logoUrl} alt="" className="tf-logo__mark shrink-0 object-cover" />
           ) : (
-            <span className="tf-logo__mark" aria-hidden>{logo}</span>
+            <span className="tf-logo__mark shrink-0" aria-hidden>{logo}</span>
           )}
-          <span>{eventName}</span>
+          <span className="truncate">{eventName}</span>
           <span className="sr-only"> {t("top.home")}</span>
         </Link>
         <TopNav base={base} />
-        <div className="tf-topbar__actions">
+        <div className="tf-topbar__actions shrink-0">
           {me ? (
             <>
               <Link href={`${base}/my`} className="tf-iconbtn tf-iconbtn--labelled" aria-label={t("top.myTicket")}>

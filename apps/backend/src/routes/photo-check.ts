@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import {
+  DEFAULT_PHOTO_RETENTION_DAYS,
   type Photo,
   type PhotoCheckRun,
   type PhotoDto,
@@ -9,8 +10,11 @@ import {
   type PhotoImportResponse,
   type PhotoMarker,
   PhotoMarkerUpdateInput,
+  PhotoRetentionInput,
+  type PhotoRetentionResponse,
   PhotoReviewInput,
   type PhotoReviewResponse,
+  photosAvailableUntil,
 } from "@hacktel/shared";
 import { data } from "../data";
 import { checkPhoto, checkRunStatus, requireStickerPhoto, runChecks } from "../ai/photo-check";
@@ -18,6 +22,7 @@ import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../l
 import { detectImageType } from "../lib/images";
 import { publish } from "../lib/live";
 import { startImport } from "../lib/photo-import";
+import { expireEventPhotos } from "../lib/photo-retention";
 
 /**
  * "NO PHOTO" sticker check for organizers (#89, docs/PHOTO_CHECK.md). All routes
@@ -62,6 +67,20 @@ photoCheck.put("/events/:slug/photo-check", async (c) => {
   const { enabled } = await parseJson(c, PhotoCheckSettingsInput);
   await data.updateEvent(event.id, { photoCheckEnabled: enabled });
   return c.json(await settings(event.id, enabled));
+});
+
+photoCheck.put("/events/:slug/photo-retention", async (c) => {
+  const { event } = await organizerOf(c);
+  const { photoRetentionDays } = await parseJson(c, PhotoRetentionInput);
+  const updated = (await data.updateEvent(event.id, { photoRetentionDays })) ?? { ...event, photoRetentionDays };
+  await expireEventPhotos(updated);
+  publish(event.id, "event");
+  publish(event.id, "photos");
+  const days = updated.photoRetentionDays ?? DEFAULT_PHOTO_RETENTION_DAYS;
+  return c.json({
+    photoRetentionDays: days,
+    availableUntil: photosAvailableUntil(updated),
+  } satisfies PhotoRetentionResponse);
 });
 
 photoCheck.get("/events/:slug/photo-markers", async (c) => {
@@ -160,6 +179,7 @@ photoCheck.post("/photos/:id/recheck", async (c) => {
 
 photoCheck.get("/events/:slug/photos/review", async (c) => {
   const { event } = await organizerOf(c);
+  await expireEventPhotos(event);
   const markers = new Map((await data.listPhotoMarkers(event.id)).map((m) => [m.id, m.label]));
   const photos = (await data.listPhotos(event.id))
     .filter((p) => p.status === "flagged" || p.status === "pending_check")
