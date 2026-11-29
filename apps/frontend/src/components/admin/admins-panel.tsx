@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ShieldPlus, Trash2 } from "lucide-react";
@@ -13,6 +13,14 @@ export function AdminsPanel({ admins, meId }: { admins: AdminMe[]; meId: string 
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!confirmingId) return;
+    const timer = setTimeout(() => setConfirmingId(null), 5000);
+    return () => clearTimeout(timer);
+  }, [confirmingId]);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -23,9 +31,9 @@ export function AdminsPanel({ admins, meId }: { admins: AdminMe[]; meId: string 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, name }),
       });
-      const body = await res.json();
-      if (!res.ok) return toast.error(body.error === "Validation failed" ? "Enter a valid e-mail and name" : body.error);
-      toast.success(`${body.admin.name} can now sign in to /admin`);
+      const body = (await res.json().catch(() => ({}))) as { admin?: AdminMe; error?: string };
+      if (!res.ok) return toast.error(body.error === "Validation failed" ? "Enter a valid e-mail and name" : (body.error ?? "Could not add admin"));
+      toast.success(`${body.admin?.name ?? name} can now sign in to /admin`);
       setEmail("");
       setName("");
       router.refresh();
@@ -37,14 +45,24 @@ export function AdminsPanel({ admins, meId }: { admins: AdminMe[]; meId: string 
   }
 
   async function remove(admin: AdminMe) {
-    if (!window.confirm(`Remove ${admin.name} (${admin.email}) as admin?`)) return;
+    if (confirmingId !== admin.id) {
+      setConfirmingId(admin.id);
+      return;
+    }
+    setConfirmingId(null);
+    setRemovingId(admin.id);
     try {
       const res = await fetch(`/api/admin/admins/${admin.id}`, { method: "DELETE" });
-      if (!res.ok) return toast.error((await res.json()).error ?? "Could not remove the admin");
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        return toast.error(body.error ?? "Could not remove the admin");
+      }
       toast.success(`${admin.name} is no longer an admin`);
       router.refresh();
     } catch {
       toast.error("Could not reach the server");
+    } finally {
+      setRemovingId(null);
     }
   }
 
@@ -61,9 +79,26 @@ export function AdminsPanel({ admins, meId }: { admins: AdminMe[]; meId: string 
               <span className="truncate text-[13px] text-tf-text-3">{a.email}</span>
             </div>
             {a.id !== meId && (
-              <button type="button" className="tf-iconbtn" aria-label={`Remove ${a.name} as admin`} onClick={() => remove(a)}>
-                <Trash2 aria-hidden />
-              </button>
+              confirmingId === a.id ? (
+                <button
+                  type="button"
+                  disabled={removingId === a.id}
+                  className="tf-btn tf-btn--primary min-h-9 px-3 text-xs"
+                  onClick={() => remove(a)}
+                >
+                  Confirm remove?
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={removingId === a.id}
+                  className="tf-iconbtn"
+                  aria-label={`Remove ${a.name} as admin`}
+                  onClick={() => remove(a)}
+                >
+                  <Trash2 aria-hidden />
+                </button>
+              )
             )}
           </li>
         ))}
