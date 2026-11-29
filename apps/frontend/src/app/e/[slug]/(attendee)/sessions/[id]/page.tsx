@@ -123,7 +123,7 @@ export default async function SessionPage({
               {s.slidesUrl && (
                 <section className={styles.section}>
                   <h2>{t("session.materials")}</h2>
-                  <SlidesCard url={s.slidesUrl} />
+                  <SlidesCard url={s.slidesUrl} sessionId={s.id} slug={slug} loggedIn={!!me} />
                 </section>
               )}
               {live && <SessionQuestions key={`${s.id}:${me?.id ?? ""}`} sessionId={s.id} slug={slug} loggedIn={!!me} isOrganizer={isOrganizer} />}

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useT } from "@/components/i18n";
 import { ArrowLeft, Camera, EyeOff, Images } from "lucide-react";
-import type { PhotoDto } from "@hacktel/shared";
+import { formatDate, type PhotoDto } from "@hacktel/shared";
 import { DeletePhotoButton } from "@/components/delete-photo-button";
 import { ModeratePhotoButton } from "@/components/moderate-photo-button";
 import { PhotoUpload } from "@/components/photo-upload";
@@ -34,14 +34,27 @@ const byTime = (a: PhotoDto, b: PhotoDto) => a.createdAt.localeCompare(b.created
  * Photo gallery grouped into albums: one for the whole event (photos without a session) and one per
  * session with photos. `album` (from `?album=`) opens one album; `all` and `hidden` are extra views.
  */
-export function PhotosView({ slug, photos, sessions, isOrganizer, album }: {
+export function PhotosView({
+  slug,
+  photos,
+  sessions,
+  isOrganizer,
+  album,
+  availableUntil,
+  expired = false,
+  timezone = "Europe/Bratislava",
+}: {
   slug: string;
   photos: PhotoDto[];
   sessions: AlbumSession[];
   isOrganizer: boolean;
   album?: string;
+  availableUntil?: string;
+  expired?: boolean;
+  timezone?: string;
 }) {
-  const { t, tn } = useT();
+  const { t, tn, locale } = useT();
+  const untilLabel = availableUntil ? formatDate(availableUntil, timezone, locale) : null;
   const base = `/e/${slug}/gallery`;
   const sessionById = new Map(sessions.map((session) => [session.id, session]));
   const hiddenCount = isOrganizer ? photos.filter(isHiddenPhoto).length : 0;
@@ -75,7 +88,16 @@ export function PhotosView({ slug, photos, sessions, isOrganizer, album }: {
         : (allAlbums.find((a) => a.id === album) ?? null);
 
   return current === undefined ? (
-    <AlbumList slug={slug} base={base} photos={photos} albums={albums} hiddenCount={hiddenCount} isOrganizer={isOrganizer} />
+    <AlbumList
+      slug={slug}
+      base={base}
+      photos={photos}
+      albums={albums}
+      hiddenCount={hiddenCount}
+      isOrganizer={isOrganizer}
+      untilLabel={untilLabel}
+      expired={expired}
+    />
   ) : (
     <AlbumView
       slug={slug}
@@ -83,19 +105,32 @@ export function PhotosView({ slug, photos, sessions, isOrganizer, album }: {
       album={current}
       sessionById={sessionById}
       isOrganizer={isOrganizer}
-      emptyTitle={photos.length === 0 ? t("photos.none") : t("photos.noneInView")}
+      emptyTitle={expired ? t("photos.expiredTitle") : photos.length === 0 ? t("photos.none") : t("photos.noneInView")}
+      untilLabel={untilLabel}
+      expired={expired}
       tn={tn}
     />
   );
 }
 
-function AlbumList({ slug, base, photos, albums, hiddenCount, isOrganizer }: {
+function AlbumList({
+  slug,
+  base,
+  photos,
+  albums,
+  hiddenCount,
+  isOrganizer,
+  untilLabel,
+  expired,
+}: {
   slug: string;
   base: string;
   photos: PhotoDto[];
   albums: Album[];
   hiddenCount: number;
   isOrganizer: boolean;
+  untilLabel: string | null;
+  expired: boolean;
 }) {
   const { t, tn } = useT();
   return (
@@ -104,8 +139,10 @@ function AlbumList({ slug, base, photos, albums, hiddenCount, isOrganizer }: {
         <div className="tf-container flex flex-col gap-4 py-5 min-[900px]:flex-row min-[900px]:items-end min-[900px]:justify-between min-[900px]:py-8">
           <div className="space-y-1">
             <h1 className="text-[32px] leading-[38px] font-extrabold tracking-[-0.03em] min-[900px]:text-[48px] min-[900px]:leading-[52px]">{t("photos.title")}</h1>
-            <p className="text-sm text-tf-text-3 min-[900px]:text-[15px]">
-              {tn("photos.albumCount", albums.length)} · {tn("photos.count", photos.length)}
+            <p className="text-sm text-tf-text-3 min-[900px]:text-[15px]" aria-live="polite">
+              {expired && untilLabel
+                ? t("photos.expiredBadge", { date: untilLabel })
+                : `${tn("photos.albumCount", albums.length)} · ${tn("photos.count", photos.length)}${untilLabel ? ` · ${t("photos.availableUntil", { date: untilLabel })}` : ""}`}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 min-[900px]:gap-3">
@@ -119,15 +156,21 @@ function AlbumList({ slug, base, photos, albums, hiddenCount, isOrganizer }: {
                 <EyeOff aria-hidden /> {t("photos.hidden")} ({hiddenCount})
               </Link>
             )}
-            {isOrganizer && <PhotoUpload slug={slug} variant="gallery" />}
+            {isOrganizer && !expired && <PhotoUpload slug={slug} variant="gallery" />}
           </div>
         </div>
       </header>
 
       <div className={`tf-container py-6 min-[900px]:py-8 ${isOrganizer ? "pb-28 min-[900px]:pb-12" : ""}`}>
         {albums.length === 0 ? (
-          <EmptyState headingLevel="h2" icon={<Camera className="size-10" />} title={t("photos.none")}>
-            {isOrganizer ? t("photos.noneOrganizer") : t("photos.noneAttendee")}
+          <EmptyState headingLevel="h2" icon={<Camera className="size-10" />} title={expired ? t("photos.expiredTitle") : t("photos.none")}>
+            {expired
+              ? untilLabel
+                ? t("photos.expiredText", { date: untilLabel })
+                : t("photos.expiredTitle")
+              : isOrganizer
+                ? t("photos.noneOrganizer")
+                : t("photos.noneAttendee")}
           </EmptyState>
         ) : (
           <ul className="grid grid-cols-2 gap-3 min-[900px]:grid-cols-3 min-[900px]:gap-5 min-[1200px]:grid-cols-4" aria-label={t("photos.albums")}>
@@ -171,20 +214,32 @@ function AlbumList({ slug, base, photos, albums, hiddenCount, isOrganizer }: {
   );
 }
 
-function AlbumView({ slug, base, album, sessionById, isOrganizer, emptyTitle, tn }: {
+function AlbumView({
+  slug,
+  base,
+  album,
+  sessionById,
+  isOrganizer,
+  emptyTitle,
+  untilLabel,
+  expired,
+  tn,
+}: {
   slug: string;
   base: string;
   album: Album | null;
   sessionById: Map<string, AlbumSession>;
   isOrganizer: boolean;
   emptyTitle: string;
+  untilLabel: string | null;
+  expired: boolean;
   tn: ReturnType<typeof useT>["tn"];
 }) {
   const { t } = useT();
   const photos = album?.photos ?? [];
   // Uploads from an album go straight into it; "all" and "hidden" upload to the whole event.
   const uploadSessionId = album?.session?.id;
-  const canUpload = isOrganizer && album !== null && album.id !== HIDDEN_ALBUM;
+  const canUpload = isOrganizer && !expired && album !== null && album.id !== HIDDEN_ALBUM;
   const lightboxPhotos = photos.map((photo) => ({
     id: photo.id,
     url: photo.url,
@@ -213,6 +268,7 @@ function AlbumView({ slug, base, album, sessionById, isOrganizer, emptyTitle, tn
                   </>
                 )}
                 {tn("photos.inAlbum", photos.length)}
+                {untilLabel && ` · ${expired ? t("photos.expiredBadge", { date: untilLabel }) : t("photos.availableUntil", { date: untilLabel })}`}
               </p>
               {album?.session && (
                 <Link href={`/e/${slug}/sessions/${album.session.id}`} className="tf-link text-sm">
@@ -228,7 +284,13 @@ function AlbumView({ slug, base, album, sessionById, isOrganizer, emptyTitle, tn
       <div className={`tf-container py-6 min-[900px]:py-8 ${canUpload ? "pb-28 min-[900px]:pb-12" : ""}`}>
         {photos.length === 0 ? (
           <EmptyState headingLevel="h2" icon={<Camera className="size-10" />} title={emptyTitle}>
-            {isOrganizer ? t("photos.noneOrganizer") : t("photos.noneAttendee")}
+            {expired
+              ? untilLabel
+                ? t("photos.expiredText", { date: untilLabel })
+                : t("photos.expiredTitle")
+              : isOrganizer
+                ? t("photos.noneOrganizer")
+                : t("photos.noneAttendee")}
           </EmptyState>
         ) : (
           <div className="columns-2 gap-3 min-[900px]:columns-4 min-[900px]:gap-4">

@@ -107,3 +107,31 @@ export function isoToZoned(iso: string, timeZone: string) {
   );
   return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
 }
+
+export const DEFAULT_PHOTO_RETENTION_DAYS = 14;
+
+/**
+ * ISO timestamp until which an event's photos stay available (`event.end + photoRetentionDays`).
+ * Shifts calendar days in the event's time zone when known so the wall-clock hour stays stable across DST.
+ */
+export function photosAvailableUntil(event: { end: string; timezone?: string; photoRetentionDays?: number }): string {
+  const days = event.photoRetentionDays ?? DEFAULT_PHOTO_RETENTION_DAYS;
+  if (event.timezone) {
+    try {
+      const { date, time } = isoToZoned(event.end, event.timezone);
+      const d = new Date(`${date}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + days);
+      return zonedToIso(d.toISOString().slice(0, 10), time, event.timezone);
+    } catch {
+      /* fall back to 24h multiples if timezone or end string is non-standard */
+    }
+  }
+  return new Date(Date.parse(event.end) + days * 86_400_000).toISOString();
+}
+
+/** True once `now` is past `photosAvailableUntil(event)` (pass `getNow(c).now` so the demo clock works). */
+export function arePhotosExpired(event: { end: string; timezone?: string; photoRetentionDays?: number }, now: Date): boolean {
+  const until = Date.parse(photosAvailableUntil(event));
+  return Number.isFinite(until) && now.getTime() > until;
+}
+
