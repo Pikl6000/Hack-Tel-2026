@@ -46,7 +46,9 @@ export function PhotosView({ slug, photos, sessions, isOrganizer, album }: {
   const sessionById = new Map(sessions.map((session) => [session.id, session]));
   const hiddenCount = isOrganizer ? photos.filter(isHiddenPhoto).length : 0;
 
-  const albums: Album[] = [
+  // Every album, empty ones included: an empty album can still be opened (e.g. after its last photo
+  // was deleted) and organizers can upload into it. The overview lists only albums with photos.
+  const allAlbums: Album[] = [
     {
       id: EVENT_ALBUM,
       title: t("photos.albumEvent"),
@@ -61,7 +63,8 @@ export function PhotosView({ slug, photos, sessions, isOrganizer, album }: {
         session,
         photos: photos.filter((photo) => photo.sessionId === session.id).sort(byTime),
       })),
-  ].filter((a) => a.photos.length > 0);
+  ];
+  const albums = allAlbums.filter((a) => a.photos.length > 0);
 
   const current: Album | null | undefined = !album
     ? undefined
@@ -69,9 +72,7 @@ export function PhotosView({ slug, photos, sessions, isOrganizer, album }: {
       ? { id: ALL_ALBUM, title: t("photos.allPhotos"), photos }
       : album === HIDDEN_ALBUM && isOrganizer
         ? { id: HIDDEN_ALBUM, title: t("photos.hidden"), photos: photos.filter(isHiddenPhoto) }
-        : (albums.find((a) => a.id === album) ??
-          // An album with no photos yet: organizers can still open it to upload into it.
-          (sessionById.has(album) ? { id: album, title: sessionById.get(album)!.title, session: sessionById.get(album), photos: [] } : null));
+        : (allAlbums.find((a) => a.id === album) ?? null);
 
   return current === undefined ? (
     <AlbumList slug={slug} base={base} photos={photos} albums={albums} hiddenCount={hiddenCount} isOrganizer={isOrganizer} />
