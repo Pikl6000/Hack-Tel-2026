@@ -8,6 +8,7 @@ import type { PhotoCheckRun, PhotoCheckSettingsResponse, PhotoImport, PhotoMarke
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
+import { PhotoLightbox, usePhotoLightbox } from "@/components/photos/photo-lightbox";
 
 type ReviewPhoto = PhotoReviewResponse["photos"][number];
 
@@ -325,6 +326,8 @@ function ReviewSection({
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const pending = photos.filter((p) => p.status === "pending_check").length;
+  const lightboxPhotos = photos.map((p) => ({ id: p.id, url: p.url, caption: p.caption, uploaderName: p.uploaderName }));
+  const lightbox = usePhotoLightbox(lightboxPhotos);
 
   async function act(photo: ReviewPhoto, action: "keep" | "delete" | "recheck") {
     setBusy(photo.id);
@@ -376,7 +379,7 @@ function ReviewSection({
             const flagged = p.status === "flagged";
             return (
               <li key={p.id} className="flex flex-col overflow-hidden rounded-[var(--radius-md)] border border-tf-line bg-tf-surface">
-                <a href={p.url} target="_blank" rel="noopener" className="block">
+                <a href={p.url} target="_blank" rel="noopener" onClick={lightbox.onThumbClick(p.id)} aria-haspopup="dialog" className="block">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p.thumbUrl ?? p.url} alt={p.caption || "Photo waiting for review"} loading="lazy" className="block aspect-[4/3] w-full object-cover" />
                 </a>
@@ -410,6 +413,7 @@ function ReviewSection({
           })}
         </ul>
       )}
+      <PhotoLightbox photos={lightboxPhotos} state={lightbox} />
     </section>
   );
 }

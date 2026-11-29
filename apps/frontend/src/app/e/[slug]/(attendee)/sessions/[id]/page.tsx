@@ -4,8 +4,8 @@ import Image from "next/image";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Check, MapPin, Video } from "lucide-react";
 import { CapacityBar } from "@/components/capacity-bar";
-import { DeletePhotoButton } from "@/components/delete-photo-button";
 import { PhotoUpload } from "@/components/photo-upload";
+import { SessionPhotos } from "@/components/session/session-photos";
 import { RegisterButton } from "@/components/register-button";
 import { AddToCalendarButton, CheckInButton, DoorCheckInBanner, FeedbackForm } from "@/components/session-actions";
 import { SessionClockRefresh } from "@/components/session-clock-refresh";
@@ -137,18 +137,7 @@ export default async function SessionPage({
                 <section className={styles.section}>
                   <div className="flex flex-wrap items-center justify-between gap-2"><h2>{t("session.photos")}</h2><Link href={`/e/${slug}/gallery`} className="tf-link text-sm">{t("session.allPhotos")}</Link></div>
                   {isOrganizer && started && <PhotoUpload slug={slug} sessionId={s.id} />}
-                  <div className={styles.photos}>
-                    {photos.map((p) => (
-                      <figure key={p.id} className={styles.photo}>
-                        <a href={p.url} target="_blank" rel="noopener" className="block">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={p.thumbUrl} alt={p.caption ?? t("photos.alt", { name: p.uploaderName })} loading="lazy" />
-                        </a>
-                        <figcaption>{p.caption && <p className="font-semibold">{p.caption}</p>}<p>{t("photos.by", { name: p.uploaderName })}</p></figcaption>
-                        {isOrganizer && <DeletePhotoButton photoId={p.id} className="absolute top-1.5 right-1.5" />}
-                      </figure>
-                    ))}
-                  </div>
+                  <SessionPhotos photos={photos} sessionTitle={s.title} isOrganizer={isOrganizer} />
                 </section>
               )}
             </div>

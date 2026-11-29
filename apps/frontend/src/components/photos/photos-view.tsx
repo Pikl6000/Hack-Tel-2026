@@ -7,6 +7,7 @@ import type { PhotoDto } from "@hacktel/shared";
 import { DeletePhotoButton } from "@/components/delete-photo-button";
 import { ModeratePhotoButton } from "@/components/moderate-photo-button";
 import { PhotoUpload } from "@/components/photo-upload";
+import { PhotoLightbox, usePhotoLightbox } from "@/components/photos/photo-lightbox";
 import { EmptyState } from "@/components/tf/empty-state";
 import { Badge } from "@/components/ui/badge";
 
@@ -44,6 +45,14 @@ export function PhotosView({ slug, photos, sessions, isOrganizer }: {
       : []),
     ...(hiddenCount > 0 ? [{ id: "hidden", label: `${t("photos.hidden")} (${hiddenCount})` }] : []),
   ];
+  const lightboxPhotos = visible.map((photo) => ({
+    id: photo.id,
+    url: photo.url,
+    caption: photo.caption,
+    uploaderName: photo.uploaderName,
+    detail: sessions.find(({ id }) => id === photo.sessionId)?.title,
+  }));
+  const lightbox = usePhotoLightbox(lightboxPhotos);
 
   return (
     <>
@@ -76,8 +85,8 @@ export function PhotosView({ slug, photos, sessions, isOrganizer }: {
               const hidden = isHiddenPhoto(photo);
               return (
                 <figure key={photo.id} className="relative mb-3 break-inside-avoid overflow-hidden rounded-[var(--radius-md)] border border-tf-line bg-tf-surface min-[900px]:mb-4">
-                  {/* Thumbnail in the grid; the link opens the full-size photo. */}
-                  <a href={photo.url} target="_blank" rel="noopener" className="block">
+                  {/* Thumbnail in the grid; a click opens the viewer (cmd/ctrl-click still opens a new tab). */}
+                  <a href={photo.url} target="_blank" rel="noopener" onClick={lightbox.onThumbClick(photo.id)} aria-haspopup="dialog" className="block">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={photo.thumbUrl}
@@ -111,6 +120,7 @@ export function PhotosView({ slug, photos, sessions, isOrganizer }: {
           </div>
         )}
       </div>
+      <PhotoLightbox photos={lightboxPhotos} state={lightbox} />
     </>
   );
 }
