@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import {
   FeedbackInput,
   OrganizerCheckInInput,
@@ -12,24 +12,26 @@ import {
   type RatingDistribution,
 } from "@hacktel/shared";
 import { data } from "../data";
-import { HttpError, currentAttendee, parseJson, publicBaseUrl, requireAttendee, requireOrganizer } from "../lib/http";
+import { HttpError, canAccessEvent, currentAttendee, parseJson, publicBaseUrl, requireAttendee, requireOrganizer } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
 import { publish } from "../lib/live";
 
 export const sessions = new Hono();
 
-async function sessionOr404(id: string, eventId?: string) {
+async function sessionOr404(c: Context, id: string, eventId?: string) {
   const s = await data.getSession(id);
   if (!s || (eventId !== undefined && s.eventId !== eventId)) throw new HttpError(404, "Session not found");
+  const event = (await data.listEvents()).find((e) => e.id === s.eventId);
+  if (!event || !(await canAccessEvent(c, event))) throw new HttpError(404, "Session not found");
   return s;
 }
 
-sessions.get("/:id", async (c) => c.json({ session: await sessionOr404(c.req.param("id")) }));
+sessions.get("/:id", async (c) => c.json({ session: await sessionOr404(c, c.req.param("id")) }));
 
 /** Called when an attendee scans the QR code at the room door. */
 sessions.post("/:id/checkin", async (c) => {
   const me = await requireAttendee(c);
-  await sessionOr404(c.req.param("id"), me.eventId);
+  await sessionOr404(c, c.req.param("id"), me.eventId);
   const reg = await data.checkIn(me.id, c.req.param("id"));
   if (!reg) throw new HttpError(404, "Session not found");
   publish(me.eventId, "sessions");
@@ -39,7 +41,7 @@ sessions.post("/:id/checkin", async (c) => {
 /** Called by an organizer scanning an attendee's ticket QR (or entering ID/e-mail). */
 sessions.post("/:id/checkin/attendee", async (c) => {
   const me = await requireOrganizer(c);
-  const session = await sessionOr404(c.req.param("id"), me.eventId);
+  const session = await sessionOr404(c, c.req.param("id"), me.eventId);
   const body = await parseJson(c, OrganizerCheckInInput);
   const parsed = parseTicketCode((body.ticket ?? body.attendeeId)!);
 
@@ -92,7 +94,7 @@ sessions.post("/:id/checkin/attendee", async (c) => {
 });
 
 sessions.get("/:id/feedback", async (c) => {
-  const session = await sessionOr404(c.req.param("id"));
+  const session = await sessionOr404(c, c.req.param("id"));
   const list = await data.listFeedback(session.id);
   const average = list.length ? list.reduce((s, f) => s + f.rating, 0) / list.length : null;
   const me = await currentAttendee(c);
@@ -119,14 +121,14 @@ sessions.get("/:id/feedback", async (c) => {
 
 sessions.post("/:id/feedback", async (c) => {
   const me = await requireAttendee(c);
-  const sessionId = (await sessionOr404(c.req.param("id"), me.eventId)).id;
+  const sessionId = (await sessionOr404(c, c.req.param("id"), me.eventId)).id;
   const body = await parseJson(c, FeedbackInput);
   const feedback = await data.addFeedback({ sessionId, attendeeId: me.id, ...body });
   return c.json({ feedback }, 201);
 });
 
 sessions.get("/:id/questions", async (c) => {
-  const session = await sessionOr404(c.req.param("id"));
+  const session = await sessionOr404(c, c.req.param("id"));
   const me = await currentAttendee(c);
   const questions = await data.listQuestions(session.id, me?.id);
   c.header("Cache-Control", "private, no-store");
@@ -135,7 +137,7 @@ sessions.get("/:id/questions", async (c) => {
 
 sessions.post("/:id/questions", async (c) => {
   const me = await requireAttendee(c);
-  const session = await sessionOr404(c.req.param("id"), me.eventId);
+  const session = await sessionOr404(c, c.req.param("id"), me.eventId);
   const { text } = await parseJson(c, QuestionInput);
   const question = await data.addQuestion({ sessionId: session.id, text, author: me.name });
   return c.json({ question }, 201);
@@ -143,7 +145,7 @@ sessions.post("/:id/questions", async (c) => {
 
 sessions.post("/:id/questions/:questionId/vote", async (c) => {
   const me = await requireAttendee(c);
-  const session = await sessionOr404(c.req.param("id"), me.eventId);
+  const session = await sessionOr404(c, c.req.param("id"), me.eventId);
   const question = await data.voteQuestion(session.id, c.req.param("questionId"), me.id);
   if (!question) throw new HttpError(404, "Question not found");
   return c.json({ question });
@@ -151,7 +153,7 @@ sessions.post("/:id/questions/:questionId/vote", async (c) => {
 
 sessions.patch("/:id/questions/:questionId/answered", async (c) => {
   const me = await requireOrganizer(c);
-  const session = await sessionOr404(c.req.param("id"), me.eventId);
+  const session = await sessionOr404(c, c.req.param("id"), me.eventId);
   const { answered } = await parseJson(c, QuestionAnsweredInput);
   const question = await data.setQuestionAnswered(session.id, c.req.param("questionId"), answered);
   if (!question) throw new HttpError(404, "Question not found");
@@ -160,7 +162,7 @@ sessions.patch("/:id/questions/:questionId/answered", async (c) => {
 
 /** Single session as .ics — "Add to calendar" for anyone. */
 sessions.get("/:id/ics", async (c) => {
-  const session = await sessionOr404(c.req.param("id"));
+  const session = await sessionOr404(c, c.req.param("id"));
   const event = (await data.listEvents()).find((e) => e.id === session.eventId)!;
   const rooms = await data.listRooms(event.id);
   const body = buildIcs({ calendarName: event.name, event, sessions: [session], rooms, baseUrl: publicBaseUrl(c) });

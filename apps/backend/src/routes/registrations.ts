@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { RegisterInput } from "@hacktel/shared";
 import { data } from "../data";
-import { HttpError, parseJson, requireAttendee } from "../lib/http";
+import { HttpError, canAccessEvent, parseJson, requireAttendee } from "../lib/http";
 import { publish } from "../lib/live";
 
 /** Personal agenda of the signed-in attendee: /api/me/registrations */
@@ -18,6 +18,8 @@ registrations.post("/", async (c) => {
   // Accounts are per event: sessions of other events do not exist for this attendee.
   const session = await data.getSession(sessionId);
   if (!session || session.eventId !== me.eventId) throw new HttpError(404, "Session not found");
+  const event = (await data.listEvents()).find((e) => e.id === session.eventId);
+  if (!event || !(await canAccessEvent(c, event))) throw new HttpError(404, "Session not found");
   const result = await data.register(me.id, sessionId);
   if (!result.ok) {
     throw result.reason === "not_found"

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { AdminCreateInput, AdminMagicLinkLoginInput, EventInput, EventUpdateInput, PersonInput, RoleInput } from "@hacktel/shared";
+import { AdminCreateInput, AdminMagicLinkLoginInput, EventInput, EventStatusInput, EventUpdateInput, PersonInput, RoleInput } from "@hacktel/shared";
 import { adminsReady, data } from "../data";
 import { ADMIN_COOKIE, HttpError, currentAdmin, eventOr404, parseJson, requireAdmin, toAdminMe, toPerson } from "../lib/http";
 import { endSession, requestMagicLink, safeNext, reserveSignInMail } from "../lib/magic-link";
@@ -100,14 +100,24 @@ admin.put("/events/:slug", async (c) => {
   await requireAdmin(c);
   const event = await eventOr404(c.req.param("slug"));
   // Full replace of the editable fields: optional ones left empty are cleared.
-  const { wifi, info, ...input } = await parseJson(c, EventUpdateInput);
+  const { wifi, info, status, ...input } = await parseJson(c, EventUpdateInput);
   const updated = await data.updateEvent(event.id, {
     ...input,
     venue: await withCoordinates(input.venue, event.venue),
-    // Older clients that do not send Wi-Fi / info keep the stored values; null clears the Wi-Fi.
+    // Older clients that do not send Wi-Fi / info / status keep the stored values; null clears the Wi-Fi.
     ...(wifi !== undefined ? { wifi: wifi ?? undefined } : {}),
     ...(info !== undefined ? { info } : {}),
+    ...(status !== undefined ? { status } : {}),
   });
+  publish(event.id, "event");
+  return c.json({ event: updated });
+});
+
+admin.patch("/events/:slug/status", async (c) => {
+  await requireAdmin(c);
+  const event = await eventOr404(c.req.param("slug"));
+  const { status } = await parseJson(c, EventStatusInput);
+  const updated = await data.updateEvent(event.id, { status });
   publish(event.id, "event");
   return c.json({ event: updated });
 });

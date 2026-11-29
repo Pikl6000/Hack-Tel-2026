@@ -9,7 +9,7 @@ import {
 import { checkPhoto, requireStickerPhoto } from "../ai/photo-check";
 import { createRateLimiter } from "../ai/rate-limit";
 import { data } from "../data";
-import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../lib/http";
+import { HttpError, canAccessEvent, eventOr404, getNow, parseJson, requireOrganizer, visibleEventOr404 } from "../lib/http";
 import { publish } from "../lib/live";
 import { WEBP, detectImageType, toWebpPhoto } from "../lib/images";
 import type { Photo, PhotoDto } from "@hacktel/shared";
@@ -57,10 +57,17 @@ function scheduleAnnouncementPublish(eventId: string, status: string | undefined
 
 export const events = new Hono();
 
-events.get("/", async (c) => c.json({ events: await data.listEvents() }));
+events.get("/", async (c) => {
+  const all = await data.listEvents();
+  const visible = [];
+  for (const event of all) {
+    if (await canAccessEvent(c, event)) visible.push(event);
+  }
+  return c.json({ events: visible });
+});
 
 events.get("/:slug", async (c) => {
-  const event = await eventOr404(c.req.param("slug"));
+  const event = await visibleEventOr404(c, c.req.param("slug"));
   const [rooms, tracks, speakers] = await Promise.all([
     data.listRooms(event.id),
     data.listTracks(event.id),
@@ -70,20 +77,20 @@ events.get("/:slug", async (c) => {
 });
 
 events.get("/:slug/sessions", async (c) => {
-  const event = await eventOr404(c.req.param("slug"));
+  const event = await visibleEventOr404(c, c.req.param("slug"));
   return c.json({ sessions: await data.listSessions(event.id) });
 });
 
 /** What's running now and what starts next. Respects the demo clock. */
 events.get("/:slug/now", async (c) => {
-  const event = await eventOr404(c.req.param("slug"));
+  const event = await visibleEventOr404(c, c.req.param("slug"));
   const { now } = getNow(c);
   const sessions = await data.listSessions(event.id);
   return c.json({ now: now.toISOString(), ...getNowNext(sessions, now) });
 });
 
 events.get("/:slug/announcements", async (c) => {
-  const event = await eventOr404(c.req.param("slug"));
+  const event = await visibleEventOr404(c, c.req.param("slug"));
   // Posts are stamped with the poster's (demo) clock. Attendees only see published ones whose
   // scheduled time has come; with the demo clock on, also hide posts created later on the clock
   // so a post made at "Day after" does not pin the banner when the clock is back at 10:40.
@@ -144,7 +151,7 @@ events.delete("/:slug/announcements/:id", async (c) => {
 });
 
 events.get("/:slug/photos", async (c) => {
-  const event = await eventOr404(c.req.param("slug"));
+  const event = await visibleEventOr404(c, c.req.param("slug"));
   // Only published photos are public; hidden/flagged/unchecked ones stay out of the public gallery.
   const photos = (await data.listPhotos(event.id)).filter((p) => !p.status || p.status === "published");
   return c.json({ photos: photos.map(photoDto) });

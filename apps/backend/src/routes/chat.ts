@@ -7,7 +7,7 @@ import { hydrateCards } from "../ai/cards";
 import { openSession, recordExchange } from "../ai/chat-sessions";
 import { createRateLimiter } from "../ai/rate-limit";
 import { toHttpError } from "../ai/structured";
-import { HttpError, getNow, parseJson, requireAttendee } from "../lib/http";
+import { HttpError, canAccessEvent, getNow, parseJson, requireAttendee } from "../lib/http";
 
 /**
  * AI assistant for participants (#23, docs/AI_CHAT.md).
@@ -27,7 +27,7 @@ chat.post("/", async (c) => {
   rateLimit(me.id);
 
   const event = (await data.listEvents()).find((e) => e.id === me.eventId);
-  if (!event) throw new HttpError(404, "Event not found");
+  if (!event || !(await canAccessEvent(c, event))) throw new HttpError(404, "Event not found");
 
   const session = await openSession(input.sessionId, { attendeeId: me.id, eventId: event.id });
   const { now, overridden } = getNow(c);

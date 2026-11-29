@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import type { z } from "zod";
 import type { Admin, Attendee, EventConfig } from "@hacktel/shared";
-import { data } from "../data";
+import { adminsReady, data } from "../data";
 import { hashToken } from "./tokens";
 
 export const SESSION_COOKIE = "ba_session";
@@ -89,6 +89,22 @@ export function publicBaseUrl(c: Context) {
 export async function eventOr404(slug: string) {
   const event = await data.getEvent(slug);
   if (!event) throw new HttpError(404, "Event not found");
+  return event;
+}
+
+/** True when the caller is allowed to see this event (non-draft, platform admin, or its organizer). */
+export async function canAccessEvent(c: Context, event: EventConfig): Promise<boolean> {
+  if ((event.status ?? "published") !== "draft") return true;
+  await adminsReady;
+  if (await currentAdmin(c)) return true;
+  const me = await currentAttendee(c);
+  return Boolean(me && me.role === "organizer" && me.eventId === event.id);
+}
+
+/** Like eventOr404, but hides draft events from everyone except admins and the event's organizers. */
+export async function visibleEventOr404(c: Context, slug: string) {
+  const event = await eventOr404(slug);
+  if (!(await canAccessEvent(c, event))) throw new HttpError(404, "Event not found");
   return event;
 }
 

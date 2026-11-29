@@ -3,8 +3,10 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, CalendarCog } from "lucide-react";
 import type { AdminEventResponse, EventResponse, PeopleResponse, SessionsResponse } from "@hacktel/shared";
 import { EventForm } from "@/components/admin/event-form";
+import { EventStatusToggle } from "@/components/admin/event-status-toggle";
 import { PeopleRoles } from "@/components/admin/people-roles";
 import { SetupChecklist } from "@/components/admin/setup-checklist";
+import { Badge } from "@/components/ui/badge";
 import { BackendError, api } from "@/lib/api";
 import { requireAdminPage } from "@/lib/admin-context";
 
@@ -36,7 +38,14 @@ export default async function AdminEventPage({ params }: { params: Promise<{ slu
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <span className="tf-overline">/e/{event.slug}</span>
-          <h1 className="text-[32px] leading-[38px] font-extrabold tracking-[-0.02em]">{event.name}</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-[32px] leading-[38px] font-extrabold tracking-[-0.02em]">{event.name}</h1>
+            {event.status === "draft" && (
+              <Badge variant="outline" className="border-tf-warning-line bg-tf-warning-bg text-tf-warning-text font-semibold">
+                Draft
+              </Badge>
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/admin/events/${event.slug}/program`} className="tf-btn tf-btn--primary">
@@ -50,6 +59,8 @@ export default async function AdminEventPage({ params }: { params: Promise<{ slu
           </Link>
         </div>
       </div>
+
+      <EventStatusToggle slug={event.slug} status={event.status ?? "published"} />
 
       <SetupChecklist slug={event.slug} rooms={rooms.length} sessions={sessions.length} organizers={organizers} />
 
