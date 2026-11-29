@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CalendarCog, QrCode, ScanLine, ShieldCheck, Star } from "lucide-react";
+import { CalendarCog, QrCode, ScanLine, ShieldCheck, Sparkles, Star } from "lucide-react";
 import { AdminSessionsTable } from "@/components/admin-sessions-table";
 import { AnnouncementForm } from "@/components/announcement-form";
 import { AnnouncementList } from "@/components/announcements/announcement-list";
@@ -45,6 +45,9 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
           <span className="text-sm text-tf-text-3 tabular-nums">Live data · updated {formatTime(now.toISOString(), event.timezone)}</span>
           <Link href={`/e/${slug}/admin/program`} className="tf-btn tf-btn--secondary">
             <CalendarCog aria-hidden /> Edit program
+          </Link>
+          <Link href={`/e/${slug}/admin/ai`} className="tf-btn tf-btn--secondary">
+            <Sparkles aria-hidden /> Edit with AI
           </Link>
           <Link href={`/e/${slug}/admin/scan`} className="tf-btn tf-btn--primary">
             <ScanLine aria-hidden />
