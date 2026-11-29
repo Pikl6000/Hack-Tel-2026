@@ -4,7 +4,7 @@ import { AdminSignOut } from "@/components/admin/admin-sign-out";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { loadAdmin } from "@/lib/admin-context";
 
-export const metadata: Metadata = { title: "Platform admin · Beyond the Agenda" };
+export const metadata: Metadata = { title: "Platform admin · Eventy" };
 export const dynamic = "force-dynamic";
 
 /** Shell for the platform admin: plain top bar (follows the theme), no event navigation. */

@@ -12,9 +12,9 @@ import "@fontsource-variable/inter/wght.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Beyond the Agenda",
-  applicationName: "Beyond the Agenda",
-  appleWebApp: { capable: true, title: "Agenda", statusBarStyle: "default" },
+  title: "Eventy",
+  applicationName: "Eventy",
+  appleWebApp: { capable: true, title: "Eventy", statusBarStyle: "default" },
   icons: { apple: "/icons/apple-touch-icon.png" },
   description: "Your event companion — agenda, live updates and memories. No app download.",
 };

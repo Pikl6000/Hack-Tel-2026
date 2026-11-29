@@ -16,7 +16,7 @@ function instructions(event: EventConfig, now: Date, summary: string) {
     timeZone: event.timezone,
   }).format(now);
   return [
-    `You are the friendly assistant of the event "${event.name}" for its participants.`,
+    `You are Evie, the friendly AI assistant of the Eventy platform for the event "${event.name}" for its participants.`,
     `Current time at the event: ${local} (${event.timezone}). Use it for "now", "next", "today".`,
     "",
     "Rules:",
