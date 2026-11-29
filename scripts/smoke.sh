@@ -95,6 +95,8 @@ check "verification page"                    200 --body 'Confirm sign-in' "$BASE
 check "admin: list events"                  200 --body '"slug":"tech-forward"' "$BASE/api/admin/events"
 check "admin page"                          200 "$BASE/admin"
 check "program editor page"                 200 --body 'Add session' "$BASE/admin/events/tech-forward/program"
+check "admin: create event with AI page"    200 --body 'Create with AI' "$BASE/admin/events/new"
+check "admin: edit event with AI page"      200 --body 'Edit with AI' "$BASE/admin/events/tech-forward/ai"
 check "room clash cannot be saved"          409 --body 'already booked' -H 'content-type: application/json' -d '{"title":"Clash","type":"talk","start":"2027-05-12T10:45:00+02:00","end":"2027-05-12T11:30:00+02:00","roomId":"r-alpha"}' "$BASE/api/events/tech-forward/sessions"
 check "demo slides (event materials)"       200 --body "%PDF" "$BASE/slides/llm-prototype-to-production.pdf"
 check "signed in: seat notifications"       200 --body '"notifications":' "$BASE/api/me/notifications"

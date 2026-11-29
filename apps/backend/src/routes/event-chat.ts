@@ -257,20 +257,37 @@ eventEditChat.post("/:slug/ai/event-chat/:sessionId/apply", async (c) => {
     else if (speakerKinds.get(key) === "changed") await data.updateSpeaker(key, speaker);
   }
   const savedById = new Map(current.saved.map((s) => [s.id, s]));
-  for (const { key, ...s } of sessions) {
-    const fields = {
-      ...s,
-      start: toEventZoneIso(s.start, tz),
-      end: toEventZoneIso(s.end, tz),
-      roomId: idOf(s.roomId),
-      trackId: s.trackId ? idOf(s.trackId) : undefined,
-      speakerIds: [...new Set(s.speakerIds.map(idOf))],
-    };
-    const saved = savedById.get(key);
-    if (saved) await data.updateSession(key, { ...persisted(saved), ...fields });
-    else await data.createSession({ ...fields, eventId: event.id });
-  }
+  // Removed sessions first, so their slots are free for the moved ones.
   for (const ch of removedSessions) await data.deleteSession(ch.key!);
+  // The final programme has no room conflicts (checkDraft), but the store checks
+  // every single write, so moving A into B's old slot before B has moved fails
+  // with 409. Write what fits, retry the rest, until nothing is left.
+  let pending = sessions;
+  while (pending.length) {
+    const blocked: typeof sessions = [];
+    let lastConflict: unknown;
+    for (const { key, ...s } of pending) {
+      const fields = {
+        ...s,
+        start: toEventZoneIso(s.start, tz),
+        end: toEventZoneIso(s.end, tz),
+        roomId: idOf(s.roomId),
+        trackId: s.trackId ? idOf(s.trackId) : undefined,
+        speakerIds: [...new Set(s.speakerIds.map(idOf))],
+      };
+      const saved = savedById.get(key);
+      try {
+        if (saved) await data.updateSession(key, { ...persisted(saved), ...fields });
+        else await data.createSession({ ...fields, eventId: event.id });
+      } catch (err) {
+        if (!(err instanceof HttpError && err.status === 409)) throw err;
+        blocked.push({ key, ...s });
+        lastConflict = err;
+      }
+    }
+    if (blocked.length === pending.length) throw lastConflict;
+    pending = blocked;
+  }
   for (const ch of changes.filter((x) => x.kind === "removed")) {
     if (ch.section === "speakers") await data.deleteSpeaker(ch.key!);
     if (ch.section === "tracks") await data.deleteTrack(ch.key!);
