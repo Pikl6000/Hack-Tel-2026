@@ -12,7 +12,7 @@ const slugify = (s: string) =>
   s
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);
@@ -25,8 +25,9 @@ export function DuplicateEventButton({ event }: { event: EventConfig }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const from = isoToZoned(event.start, event.timezone);
-  const [name, setName] = useState(`${event.name} (copy)`);
-  const [slug, setSlug] = useState(`${event.slug}-copy`);
+  // Prefills stay within the API limits (name 120, slug 60) even for long originals.
+  const [name, setName] = useState(`${event.name.slice(0, 120 - " (copy)".length).trimEnd()} (copy)`);
+  const [slug, setSlug] = useState(`${event.slug.slice(0, 60 - "-copy".length).replace(/-+$/, "")}-copy`);
   const [slugTouched, setSlugTouched] = useState(false);
   const [date, setDate] = useState(from.date);
   const [time, setTime] = useState(from.time);
@@ -39,6 +40,7 @@ export function DuplicateEventButton({ event }: { event: EventConfig }) {
   });
 
   async function submit() {
+    setErrors({});
     const local: Record<string, string> = {};
     if (!name.trim()) local.name = "Name the new event";
     if (!slug.trim()) local.slug = "Choose an address";
@@ -61,7 +63,11 @@ export function DuplicateEventButton({ event }: { event: EventConfig }) {
 
   return (
     <>
-      <button type="button" className="tf-btn tf-btn--ghost" onClick={() => setOpen(true)}>
+      <button type="button" className="tf-btn tf-btn--ghost" onClick={() => {
+          setErrors({});
+          setOpen(true);
+        }}
+      >
         <Copy aria-hidden /> Duplicate
       </button>
       {open && (
@@ -71,7 +77,7 @@ export function DuplicateEventButton({ event }: { event: EventConfig }) {
           title={`Duplicate ${event.name}`}
           description="Copies settings, practical info, rooms, tracks, speakers and the program as a new draft. Attendees, registrations, photos, slides and announcements are not copied."
           busy={busy}
-          saveLabel={busy ? "Duplicating…" : "Duplicate"}
+          saveLabel="Duplicate"
           onSubmit={submit}
         >
           <Field id="dup-name" label="Name" error={err("name")}>
