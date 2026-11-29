@@ -83,10 +83,12 @@ editor.post("/:slug/rooms", async (c) => {
 editor.put("/:slug/rooms/:id", async (c) => {
   const event = await editableEvent(c);
   const roomId = c.req.param("id");
-  if (!(await data.listRooms(event.id)).some((r) => r.id === roomId)) throw new HttpError(404, "Room not found");
+  const existing = (await data.listRooms(event.id)).find((r) => r.id === roomId);
+  if (!existing) throw new HttpError(404, "Room not found");
   const input = await parseJson(c, RoomInput);
   await checkRoom(event, input, roomId);
-  const room = await data.updateRoom(roomId, input);
+  // RoomInput does not expose description; keep the existing "how to find it" text.
+  const room = await data.updateRoom(roomId, { description: existing.description, ...input });
   publish(event.id, "sessions");
   return c.json({ room });
 });

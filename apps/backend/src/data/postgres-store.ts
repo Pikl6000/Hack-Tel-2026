@@ -745,18 +745,8 @@ export class PostgresStore implements DataAdapter {
       );
       const removed = delRes.rows[0];
       if (removed && removed.status !== "waitlist") {
-        const nextRes = await client.query(
-          `SELECT "id", "attendeeId", "sessionId"
-             FROM registrations
-            WHERE "sessionId" = $1 AND "status" = 'waitlist'
-            ORDER BY "createdAt" ASC, "id" ASC
-            LIMIT 1
-            FOR UPDATE`,
-          [sessionId],
-        );
-        if (nextRes.rows[0]) {
-          await this.promoteInTx(client, nextRes.rows[0]);
-        }
+        // Promote from waitlist (FIFO) only when going is now strictly below capacity.
+        await this.fillFromWaitlistInTx(client, sessionId);
       }
     });
   }
@@ -1799,6 +1789,15 @@ export class PostgresStore implements DataAdapter {
           admins
         CASCADE
       `);
+      // Also clear pgvector AI chunks when the vector table has been initialized.
+      await client.query(`
+        DO $$
+        BEGIN
+          IF to_regclass('public.ai_chunks') IS NOT NULL THEN
+            TRUNCATE TABLE ai_chunks;
+          END IF;
+        END $$;
+      `);
 
       const seedPath = findSeedSqlPath();
       if (seedPath) {
@@ -1812,8 +1811,12 @@ export class PostgresStore implements DataAdapter {
       }
     });
 
-    // Hydrate seeded photo bytes back into the data volume (best effort).
-    const { rows } = await this.query(`SELECT "storageKey" FROM photos WHERE "storageKey" IS NOT NULL`);
+    // Hydrate seeded photo and photo-marker bytes back into the data volume (best effort).
+    const { rows } = await this.query(`
+      SELECT "storageKey" FROM photos WHERE "storageKey" IS NOT NULL
+      UNION ALL
+      SELECT "storageKey" FROM photo_markers WHERE "storageKey" IS NOT NULL
+    `);
     for (const row of rows) {
       const key = row.storageKey as string;
       const buf = readSeedFile(key);

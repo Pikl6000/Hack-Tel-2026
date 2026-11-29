@@ -141,3 +141,8 @@ export async function ensureIndexed(eventId: string) {
   running.set(eventId, job);
   return job;
 }
+
+/** Forget index refresh timestamps (used after demo reset). */
+export function resetIndexCache() {
+  lastCheck.clear();
+}

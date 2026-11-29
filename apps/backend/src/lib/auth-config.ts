@@ -23,14 +23,21 @@ export function authMailLimits() {
 }
 
 export function signInBaseUrl() {
-  const configured = process.env.FRONTEND_URL?.trim() || undefined;
-  if (!configured && process.env.NODE_ENV === "production") {
+  const raw = process.env.FRONTEND_URL?.trim() || undefined;
+  if (!raw && process.env.NODE_ENV === "production") {
     throw new HttpError(503, "E-mail sign-in is not configured. Contact the organizer.");
   }
+  // FRONTEND_URL allows comma-separated CORS origins (env.ts); validate every entry and use the first as public base URL.
+  const origins = raw ? raw.split(",").map((s) => s.trim()) : ["http://localhost:3000"];
   try {
-    const url = new URL(configured ?? "http://localhost:3000");
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new Error();
-    return url;
+    let primary: URL | undefined;
+    for (const entry of origins) {
+      const url = new URL(entry);
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new Error();
+      primary ??= url;
+    }
+    if (!primary) throw new Error();
+    return primary;
   } catch {
     throw new HttpError(503, "E-mail sign-in is not configured. Contact the organizer.");
   }
