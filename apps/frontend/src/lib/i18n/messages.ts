@@ -253,6 +253,13 @@ export const en = {
   "photos.confirmDelete": "Confirm delete photo",
   "photos.deleting": "Deleting…",
   "photos.deleteQ": "Delete?",
+  "photos.hidden": "Hidden",
+  "photos.hiddenBadge": "Hidden",
+  "photos.hide": "Hide photo from gallery",
+  "photos.approve": "Approve and show photo",
+  "photos.hiddenToast": "Photo hidden from gallery",
+  "photos.approvedToast": "Photo approved and visible in gallery",
+  "photos.moderateFailed": "Could not update photo visibility",
 
   // live Q&A
   "qa.title": "Live Q&A",
@@ -673,6 +680,13 @@ export const sk: Record<MessageKey, string> = {
   "photos.confirmDelete": "Potvrdiť zmazanie fotky",
   "photos.deleting": "Maže sa…",
   "photos.deleteQ": "Zmazať?",
+  "photos.hidden": "Skryté",
+  "photos.hiddenBadge": "Skrytá",
+  "photos.hide": "Skryť fotku z galérie",
+  "photos.approve": "Schváliť a zobraziť fotku",
+  "photos.hiddenToast": "Fotka je skrytá z galérie",
+  "photos.approvedToast": "Fotka je schválená a viditeľná v galérii",
+  "photos.moderateFailed": "Viditeľnosť fotky sa nepodarilo zmeniť",
 
   "qa.title": "Živé Q&A",
   "qa.intro": "Položte speakrom otázku alebo hlasujte za tú, na ktorú chcete odpoveď.",

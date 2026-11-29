@@ -117,3 +117,113 @@ test("seed files are only read from inside the seed folder", async () => {
   assert.equal(readSeedFile("../seed/files/photos/ev-techforward-2027/ph-1.jpg"), undefined);
   assert.equal(readSeedFile("/etc/hosts"), undefined);
 });
+
+test("magic bytes check rejects GIF and SVG spoofed as JPEG on photos and markers", async () => {
+  const { detectImageType } = await import("../src/lib/images");
+  const { resetPhotoUploadRateLimit } = await import("../src/routes/events");
+  resetPhotoUploadRateLimit();
+  const petra = await authenticatedCookie("petra@techforward.example");
+
+  // Real GIF89a header disguised with Content-Type: image/jpeg (sharp would decode GIF if unchecked).
+  const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+  assert.equal(detectImageType(gif), null);
+  const spoofGif = await upload(petra, new Blob([new Uint8Array(gif)], { type: "image/jpeg" }), "anim.jpg");
+  assert.equal(spoofGif.status, 400);
+
+  // SVG disguised as PNG
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>');
+  assert.equal(detectImageType(svg), null);
+  const spoofSvg = await upload(petra, new Blob([new Uint8Array(svg)], { type: "image/png" }), "x.png");
+  assert.equal(spoofSvg.status, 400);
+
+  // Marker upload also verifies magic bytes, not just Content-Type
+  const markerForm = new FormData();
+  markerForm.set("file", new File([new Uint8Array(gif)], "sticker.jpg", { type: "image/jpeg" }));
+  const badMarker = await app.request("/api/events/tech-forward/photo-markers", {
+    method: "POST",
+    headers: { cookie: petra },
+    body: markerForm,
+  });
+  assert.equal(badMarker.status, 400);
+
+  // Real JPEG / PNG / WebP magic bytes are detected properly
+  const jpg = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#e20074" } }).jpeg().toBuffer();
+  const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#e20074" } }).png().toBuffer();
+  const webp = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#e20074" } }).webp().toBuffer();
+  assert.equal(detectImageType(jpg), "image/jpeg");
+  assert.equal(detectImageType(png), "image/png");
+  assert.equal(detectImageType(webp), "image/webp");
+});
+
+test("photo upload rate limit stops spam uploads with 429", async () => {
+  const { PHOTO_UPLOAD_LIMIT, resetPhotoUploadRateLimit } = await import("../src/routes/events");
+  resetPhotoUploadRateLimit();
+  const petra = await authenticatedCookie("petra@techforward.example");
+  const tinyPng = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#123456" } }).png().toBuffer();
+  const createdIds: string[] = [];
+
+  for (let i = 0; i < PHOTO_UPLOAD_LIMIT; i++) {
+    const res = await upload(petra, new Blob([new Uint8Array(tinyPng)], { type: "image/png" }), `p-${i}.png`);
+    assert.equal(res.status, 201, `upload ${i + 1} should succeed`);
+    const body = (await res.json()) as { photo: { id: string } };
+    createdIds.push(body.photo.id);
+  }
+
+  // Next upload in the same window is blocked with 429
+  const limited = await upload(petra, new Blob([new Uint8Array(tinyPng)], { type: "image/png" }), "spam.png");
+  assert.equal(limited.status, 429);
+
+  // Clean up uploaded test photos and reset limiter
+  for (const id of createdIds) {
+    await app.request(`/api/photos/${id}`, { method: "DELETE", headers: { cookie: petra } });
+  }
+  resetPhotoUploadRateLimit();
+});
+
+test("organizer can hide and approve photos; hidden photo disappears from public gallery", async () => {
+  const petra = await authenticatedCookie("petra@techforward.example");
+  const jana = await authenticatedCookie("jana@techforward.example");
+
+  const moderate = (id: string, body: unknown, cookie?: string) =>
+    app.request(`/api/photos/${id}/moderation`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify(body),
+    });
+
+  // Auth and validation checks
+  assert.equal((await moderate("ph-1", { action: "hide" })).status, 401);
+  assert.equal((await moderate("ph-1", { action: "hide" }, jana)).status, 403);
+  assert.equal((await moderate("ph-missing", { action: "hide" }, petra)).status, 404);
+  assert.equal((await moderate("ph-1", { action: "invalid" }, petra)).status, 422);
+  assert.equal((await app.request("/api/events/tech-forward/photos/all", { headers: { cookie: jana } })).status, 403);
+
+  // Hide ph-1 -> disappears from public gallery and GET /api/photos/ph-1 returns 404 for attendees
+  const hideRes = await moderate("ph-1", { action: "hide" }, petra);
+  assert.equal(hideRes.status, 200);
+  const hiddenBody = (await hideRes.json()) as { photo: { status?: string } };
+  assert.equal(hiddenBody.photo.status, "flagged");
+
+  const publicAfterHide = (await (await app.request("/api/events/tech-forward/photos")).json()) as { photos: { id: string }[] };
+  assert.ok(!publicAfterHide.photos.some((p) => p.id === "ph-1"), "hidden photo must not appear in public gallery");
+  assert.equal((await app.request("/api/photos/ph-1")).status, 404, "anonymous cannot fetch hidden photo bytes");
+  assert.equal((await app.request("/api/photos/ph-1", { headers: { cookie: jana } })).status, 404, "attendee cannot fetch hidden photo bytes");
+
+  // Organizer still sees it in /photos/all and can fetch its bytes (private, no-store)
+  const orgAll = (await (await app.request("/api/events/tech-forward/photos/all", { headers: { cookie: petra } })).json()) as {
+    photos: { id: string; status?: string }[];
+  };
+  assert.equal(orgAll.photos.find((p) => p.id === "ph-1")?.status, "flagged");
+  const orgBytes = await app.request("/api/photos/ph-1", { headers: { cookie: petra } });
+  assert.equal(orgBytes.status, 200);
+  assert.equal(orgBytes.headers.get("cache-control"), "private, no-store");
+
+  // Approve ph-1 -> reappears in public gallery and bytes are public again
+  const approveRes = await moderate("ph-1", { action: "approve" }, petra);
+  assert.equal(approveRes.status, 200);
+  assert.equal(((await approveRes.json()) as { photo: { status?: string } }).photo.status, "published");
+
+  const publicAfterApprove = (await (await app.request("/api/events/tech-forward/photos")).json()) as { photos: { id: string }[] };
+  assert.ok(publicAfterApprove.photos.some((p) => p.id === "ph-1"), "approved photo reappears in public gallery");
+  assert.equal((await app.request("/api/photos/ph-1")).status, 200);
+});

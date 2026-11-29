@@ -583,3 +583,7 @@ export const AdminMagicLinkLoginInput = AdminLoginInput.extend({ next: z.string(
 
 /** Event fields of a draft that is filled in step by step: every field optional, start < end checked by `checkDraft`. */
 export const EventDraftFields = EventFields.partial();
+
+/* ---------- Photo moderation (#29) ---------- */
+
+export const PhotoModerationInput = z.object({ action: z.enum(["hide", "approve"]) });
