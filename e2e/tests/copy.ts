@@ -53,6 +53,7 @@ export const COPY = {
     deleteButton: "Delete photo",
     confirmDeleteButton: "Confirm delete photo",
     deletedToast: "Photo deleted",
+    eventAlbum: "Whole event",
   },
   adminSetup: {
     useFormLink: "Use the form",

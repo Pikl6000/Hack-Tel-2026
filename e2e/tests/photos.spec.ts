@@ -9,6 +9,9 @@ test("organizer: share a photo in the gallery and delete it again", async ({ pag
 
   await signIn(page, "organizer", eventPath("/gallery"));
   await expect(page.getByRole("heading", { level: 1, name: COPY.photos.heading })).toBeVisible();
+  // The gallery lists albums; open the whole-event album and upload into it.
+  await page.getByRole("link", { name: new RegExp(COPY.photos.eventAlbum) }).click();
+  await expect(page.getByRole("heading", { level: 1, name: COPY.photos.eventAlbum })).toBeVisible();
 
   try {
     await page.getByRole("button", { name: COPY.photos.shareButton }).click();
@@ -35,7 +38,15 @@ test("organizer: share a photo in the gallery and delete it again", async ({ pag
     await expect(dialog).toBeHidden();
     const photo = page.getByRole("figure").filter({ has: page.getByRole("img", { name: caption }) });
     await expect(photo).toBeVisible();
-    await expect(photo).toContainText(COPY.photos.byUploader("Petra"));
+
+    // A click opens the photo in the viewer in the same window; caption and uploader live there.
+    await photo.getByRole("link").click();
+    const viewer = page.getByRole("dialog", { name: caption });
+    await expect(viewer).toBeVisible();
+    await expect(viewer).toContainText(COPY.photos.byUploader("Petra"));
+    await expect(page).toHaveURL(/[?&]photo=/);
+    await page.keyboard.press("Escape");
+    await expect(viewer).toBeHidden();
 
     // Clean up through the UI, which also covers the organizer's two-step delete.
     await photo.getByRole("button", { name: COPY.photos.deleteButton }).click();
