@@ -100,6 +100,8 @@ describe("NO PHOTO sticker check", () => {
         const url = new URL(rq.url!, "http://x");
         if (url.pathname.startsWith("/drive/files/") && !url.searchParams.has("alt")) {
           // Google API errors for the server's key (#151), answered for any folder.
+          // A proxy error page that echoes the whole URL, key included.
+          if (url.pathname.endsWith("/ECHO_FOLDER_1")) return void res.writeHead(502).end(`<html><body>Bad gateway for ${rq.url}</body></html>`);
           const keyError = DRIVE_KEY_ERRORS[url.pathname.split("/").pop()!];
           if (keyError) return void res.writeHead(keyError[0]).end(JSON.stringify(keyError[1]));
           // Folder metadata: only the shared test folders exist.
@@ -428,10 +430,25 @@ describe("NO PHOTO sticker check", () => {
       const lines = logged.mock.calls.map((c) => String(c.arguments[0]));
       assert.ok(lines.some((l) => l.includes("Google Drive answered 403") && l.includes("SERVICE_DISABLED")), "Google's answer is logged");
       assert.ok(lines.some((l) => l.includes("Google Drive answered 400") && l.includes("API_KEY_INVALID")));
-      assert.ok(lines.every((l) => !l.includes("drive-key")), "the key itself is never logged");
+      assert.equal((await start("ECHO_FOLDER_1"))[0], 503);
+      const all = logged.mock.calls.map((c) => String(c.arguments[0]));
+      assert.ok(all.some((l) => l.includes("Google Drive answered 502") && l.includes("[GOOGLE_API_KEY]")), "an echoed key is redacted");
+      assert.ok(all.every((l) => !l.includes("drive-key")), "the key itself is never logged");
     } finally {
       delete process.env.GOOGLE_API_KEY;
     }
+  });
+
+  it("maps Google's per-file download limit and odd error bodies without hiding the status (#151)", async () => {
+    const { driveError } = await import("../src/lib/photo-sources");
+    const limit = driveError(403, googleError(403, "downloadQuotaExceeded", "The download quota for this file has been exceeded."), "file");
+    assert.equal(limit.status, 503);
+    assert.match(limit.message, /download limit/);
+    // A proxy / WAF answer that is JSON but not Google's shape.
+    const odd = driveError(403, { error: { errors: "nope", details: { reason: "x" } } } as never, "folder");
+    assert.equal(odd.status, 422);
+    assert.equal(driveError(500, { error: "upstream" } as never, "folder").status, 503);
+    assert.equal(driveError(404, null, "file").status, 422);
   });
 
   it("fails the import with a clear error when a Drive photo may not be downloaded (#151)", async (t) => {

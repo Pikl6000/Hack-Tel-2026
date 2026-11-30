@@ -45,6 +45,9 @@ export async function startImport(
       startedBy: organizer.id,
       startedAt: new Date().toISOString(),
     });
+    // Skipped files per reason, counted in memory and written together with the next progress
+    // update (after a download, an imported photo, the end or a failure), not once per file.
+    const skipped = { photosSkippedExisting: 0, photosSkippedUnsupported: 0, photosSkippedTooLarge: 0 };
     void (async () => {
       try {
         // Already in the event: imported before (externalId), or a seeded photo from the same
@@ -54,33 +57,31 @@ export async function startImport(
         );
         const check = Boolean(event.photoCheckEnabled);
         const imported: Photo[] = [];
-        const skipped = { photosSkippedExisting: 0, photosSkippedUnsupported: 0, photosSkippedTooLarge: 0 };
-        const skip = async (reason: keyof typeof skipped) => {
-          skipped[reason]++;
-          await data.updatePhotoImport(imp.id, { [reason]: skipped[reason] });
-        };
         for (const file of files) {
+          // Skips without a download cost nothing, so they wait for the next write.
           if (known.has(file.externalId)) {
-            await skip("photosSkippedExisting");
+            skipped.photosSkippedExisting++;
             continue;
           }
           if (!IMPORT_TYPES.includes(file.contentType)) {
-            await skip("photosSkippedUnsupported");
+            skipped.photosSkippedUnsupported++;
             continue;
           }
           if (file.size > MAX_IMPORT_BYTES) {
-            await skip("photosSkippedTooLarge");
+            skipped.photosSkippedTooLarge++;
             continue;
           }
           const bytes = await source.download(file);
           if (bytes.length > MAX_IMPORT_BYTES) {
-            await skip("photosSkippedTooLarge");
+            skipped.photosSkippedTooLarge++;
+            await data.updatePhotoImport(imp.id, { ...skipped });
             continue;
           }
           // Stored as WebP like uploads (lib/images.ts); files that are not real images are skipped.
           const image = await toWebpPhoto(bytes).catch(() => null);
           if (!image) {
-            await skip("photosSkippedUnsupported");
+            skipped.photosSkippedUnsupported++;
+            await data.updatePhotoImport(imp.id, { ...skipped });
             continue;
           }
           imported.push(
@@ -98,8 +99,9 @@ export async function startImport(
               externalId: file.externalId,
             }),
           );
-          await data.updatePhotoImport(imp.id, { photosImported: imported.length });
+          await data.updatePhotoImport(imp.id, { photosImported: imported.length, ...skipped });
         }
+        await data.updatePhotoImport(imp.id, { ...skipped });
         if (check && imported.length) {
           await runChecks(event.id, imported, (run) =>
             data.updatePhotoImport(imp.id, { photosChecked: run.checked, photosFlagged: run.flagged }).then(() => undefined),
@@ -110,6 +112,7 @@ export async function startImport(
       } catch (err) {
         console.error("[photos] import failed:", err);
         await data.updatePhotoImport(imp.id, {
+          ...skipped,
           status: "failed",
           error: err instanceof HttpError ? err.message : "The import failed",
           finishedAt: new Date().toISOString(),

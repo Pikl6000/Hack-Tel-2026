@@ -240,8 +240,8 @@ One run of "import photos from a folder link" (O-23). The admin pastes a folder 
 | sourceUrl | string | folder link (or local path) |
 | status | `import_status` | running, done, failed |
 | photosFound, photosImported, photosFlagged | int | progress counters for the admin UI |
-| **photosChecked** (N) | int | optional | photos of this import the sticker check has finished (#89) |
-| **photosSkippedExisting**, **photosSkippedUnsupported**, **photosSkippedTooLarge** (N) | int | optional | files skipped because the event already has them, because they are not JPEG / PNG / WebP (or not a readable image), or because they are larger than 10 MB (#151) |
+| **photosChecked** (N) | int, optional | photos of this import the sticker check has finished (#89) |
+| **photosSkippedExisting**, **photosSkippedUnsupported**, **photosSkippedTooLarge** (N) | int, optional | files skipped because the event already has them, because they are not JPEG / PNG / WebP (or not a readable image), or because they are larger than 10 MB (#151) |
 | error | string, optional | |
 | startedBy | string | organizer / admin id |
 | startedAt, finishedAt | timestamp | |

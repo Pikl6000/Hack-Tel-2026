@@ -106,6 +106,9 @@ const QUOTA = new Set([
   "RESOURCE_EXHAUSTED",
 ]);
 
+/** Drive's per-file download limit (a popular file), not the key's quota. */
+const DOWNLOAD_QUOTA = new Set(["downloadQuotaExceeded"]);
+
 /**
  * Turns a failed Drive API answer into an error the organizer can act on (#151):
  * a bad or restricted GOOGLE_API_KEY, the Drive API not enabled, the quota, or
@@ -113,9 +116,14 @@ const QUOTA = new Set([
  * The organizer sees our message; Google's own answer goes to the server log.
  */
 export function driveError(status: number, body: DriveErrorBody | null, target: "folder" | "file"): HttpError {
-  const reasons = [...(body?.error?.errors ?? []), ...(body?.error?.details ?? [])].map((e) => e.reason ?? "");
-  if (body?.error?.status) reasons.push(body.error.status);
-  const message = body?.error?.message ?? "";
+  // Any JSON may come back (a proxy, a WAF), so read the Google shape defensively.
+  const error = body && typeof body === "object" && body.error && typeof body.error === "object" ? body.error : undefined;
+  const list = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []);
+  const reasons = [...list(error?.errors), ...list(error?.details)].map((e) =>
+    e && typeof e === "object" && typeof (e as { reason?: unknown }).reason === "string" ? (e as { reason: string }).reason : "",
+  );
+  if (typeof error?.status === "string") reasons.push(error.status);
+  const message = typeof error?.message === "string" ? error.message : "";
   const has = (set: Set<string>) => reasons.some((r) => set.has(r));
 
   if (has(API_DISABLED)) {
@@ -123,6 +131,9 @@ export function driveError(status: number, body: DriveErrorBody | null, target: 
   }
   if (has(KEY_RESTRICTED)) {
     return new HttpError(503, "The server's GOOGLE_API_KEY is restricted and may not call the Google Drive API: allow the Drive API (and this server) in the key's restrictions");
+  }
+  if (has(DOWNLOAD_QUOTA)) {
+    return new HttpError(503, "Google Drive's download limit for a photo in the folder was reached: try again later");
   }
   if (status === 429 || has(QUOTA)) {
     return new HttpError(503, "Google Drive quota or rate limit reached for the server's GOOGLE_API_KEY: try again later");
@@ -155,7 +166,8 @@ function driveSource(folderId: string): PhotoSource {
         // not JSON
       }
       // Google's answer (never the key: the URL is logged without its query).
-      const logged = body ? JSON.stringify(body) : text.replace(/\s+/g, " ");
+      // Never log the key, even if a proxy's error page echoes the whole URL.
+      const logged = (body ? JSON.stringify(body) : text.replace(/\s+/g, " ")).replaceAll(encodeURIComponent(key), "[GOOGLE_API_KEY]").replaceAll(key, "[GOOGLE_API_KEY]");
       console.error(`[photos] Google Drive answered ${res.status} for ${pathAndQuery.split("?")[0]}: ${logged.slice(0, 2000)}`);
       throw driveError(res.status, body, target);
     }

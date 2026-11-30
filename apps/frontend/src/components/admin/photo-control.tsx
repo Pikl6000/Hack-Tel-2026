@@ -28,7 +28,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 function skippedSummary(imp: PhotoImport): string {
   const parts = [
     imp.photosSkippedExisting ? `${imp.photosSkippedExisting} already imported` : "",
-    imp.photosSkippedUnsupported ? `${imp.photosSkippedUnsupported} not JPEG, PNG or WebP (e.g. HEIC)` : "",
+    imp.photosSkippedUnsupported ? `${imp.photosSkippedUnsupported} unsupported format or unreadable (e.g. HEIC)` : "",
     imp.photosSkippedTooLarge ? `${imp.photosSkippedTooLarge} larger than 10 MB` : "",
   ].filter(Boolean);
   return parts.join(" · ");
@@ -314,17 +314,19 @@ function ImportSection({
   // initialImport with the finished import and stops the poller (#151).
   const seenRunningRef = useRef(new Set<string>());
   const announcedRef = useRef(new Set<string>());
-  useEffect(() => {
-    if (!imp) return;
-    if (imp.status === "running") {
-      seenRunningRef.current.add(imp.id);
-      return;
-    }
-    if (!seenRunningRef.current.has(imp.id) || announcedRef.current.has(imp.id)) return;
-    announcedRef.current.add(imp.id);
-    announceImport(imp);
+  const impRef = useRef(imp);
+  const announceOnce = useCallback((finished: PhotoImport) => {
+    if (!seenRunningRef.current.has(finished.id) || announcedRef.current.has(finished.id)) return;
+    announcedRef.current.add(finished.id);
+    announceImport(finished);
     void onFinishedRef.current();
-  }, [imp]);
+  }, []);
+  useEffect(() => {
+    impRef.current = imp;
+    if (!imp) return;
+    if (imp.status === "running") seenRunningRef.current.add(imp.id);
+    else announceOnce(imp);
+  }, [imp, announceOnce]);
 
   useEffect(() => {
     if (!runningId) return;
@@ -360,7 +362,11 @@ function ImportSection({
           sessionId: album === EVENT_ALBUM ? undefined : album,
         }),
       );
-      setImp(next);
+      seenRunningRef.current.add(next.id);
+      // The SSE refresh may already have shown this import as finished: keep that, and announce it.
+      const current = impRef.current;
+      if (current?.id === next.id && current.status !== "running") announceOnce(current);
+      else setImp(next);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "The import could not start");
     } finally {
@@ -372,8 +378,13 @@ function ImportSection({
   const found = imp?.photosFound ?? 0;
   const imported = imp?.photosImported ?? 0;
   const checked = imp?.photosChecked ?? 0;
+  const skipped = (imp?.photosSkippedExisting ?? 0) + (imp?.photosSkippedUnsupported ?? 0) + (imp?.photosSkippedTooLarge ?? 0);
   // Download is the first half of the bar, the AI check the second (when the control is on).
-  const progress = !imp || found === 0 ? 0 : checkOn ? Math.round(((imported + checked) / (2 * found)) * 100) : Math.round((imported / found) * 100);
+  // Skipped files are done in both halves: they are neither downloaded nor checked.
+  const progress =
+    !imp || found === 0
+      ? 0
+      : Math.min(100, checkOn ? Math.round(((imported + checked + 2 * skipped) / (2 * found)) * 100) : Math.round(((imported + skipped) / found) * 100));
 
   return (
     <section className="tf-card flex flex-col gap-4 p-6" aria-labelledby="import-title">
