@@ -203,9 +203,19 @@ describe(
       assert.equal(await store.getPhotoFile(photo.id), null);
       assert.ok((await store.listPhotos(EVENT_ID)).some((p) => p.id === photo.id && p.status === "discarded"), "record stays");
 
-      const done = await store.updatePhotoImport(imp.id, { status: "done", photosImported: 1, photosChecked: 1, photosFlagged: 1, finishedAt: new Date().toISOString() });
+      const done = await store.updatePhotoImport(imp.id, {
+        status: "done",
+        photosImported: 1,
+        photosChecked: 1,
+        photosFlagged: 1,
+        photosSkippedExisting: 2,
+        photosSkippedUnsupported: 3,
+        photosSkippedTooLarge: 4,
+        finishedAt: new Date().toISOString(),
+      });
       assert.equal(done?.status, "done");
       assert.equal(done?.photosChecked, 1);
+      assert.deepEqual([done?.photosSkippedExisting, done?.photosSkippedUnsupported, done?.photosSkippedTooLarge], [2, 3, 4]);
       assert.equal((await store.getPhotoImport(imp.id))?.photosFlagged, 1);
       assert.equal((await store.listPhotoImports(EVENT_ID))[0]?.id, imp.id, "newest import first");
     });

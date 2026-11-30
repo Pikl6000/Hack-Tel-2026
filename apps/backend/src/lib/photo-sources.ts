@@ -24,6 +24,16 @@ export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 200;
 
 const EXT_TYPES: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
+/** Other images are listed too (like Drive's `mimeType contains 'image/'`), so the import can report them as skipped (#151). */
+const OTHER_IMAGE_TYPES: Record<string, string> = {
+  ".heic": "image/heic",
+  ".heif": "image/heif",
+  ".gif": "image/gif",
+  ".tif": "image/tiff",
+  ".tiff": "image/tiff",
+  ".bmp": "image/bmp",
+  ".avif": "image/avif",
+};
 
 function localRoots() {
   return [
@@ -47,7 +57,8 @@ async function localSource(name: string): Promise<PhotoSource> {
             const entries = await fs.readdir(dir, { withFileTypes: true });
             const files: SourceFile[] = [];
             for (const e of entries) {
-              const type = EXT_TYPES[path.extname(e.name).toLowerCase()];
+              const ext = path.extname(e.name).toLowerCase();
+              const type = EXT_TYPES[ext] ?? OTHER_IMAGE_TYPES[ext];
               if (!e.isFile() || !type) continue;
               files.push({ externalId: `local:${name}/${e.name}`, name: e.name, contentType: type, size: (await fs.stat(path.join(dir, e.name))).size });
             }
@@ -70,16 +81,83 @@ export function driveFolderId(url: string): string | null {
   return m ? m[1] : null;
 }
 
+type DriveErrorBody = {
+  error?: { code?: number; message?: string; status?: string; errors?: { reason?: string }[]; details?: { reason?: string }[] };
+};
+
+/** Drive / Google API error reasons that mean the server's GOOGLE_API_KEY (or its project) is the problem, not the folder. */
+const KEY_INVALID = new Set(["keyInvalid", "API_KEY_INVALID"]);
+const API_DISABLED = new Set(["accessNotConfigured", "SERVICE_DISABLED"]);
+const KEY_RESTRICTED = new Set([
+  "ipRefererBlocked",
+  "API_KEY_HTTP_REFERRER_BLOCKED",
+  "API_KEY_IP_ADDRESS_BLOCKED",
+  "API_KEY_ANDROID_APP_BLOCKED",
+  "API_KEY_IOS_APP_BLOCKED",
+  "API_KEY_SERVICE_BLOCKED",
+]);
+const QUOTA = new Set([
+  "dailyLimitExceeded",
+  "userRateLimitExceeded",
+  "rateLimitExceeded",
+  "quotaExceeded",
+  "dailyLimitExceededUnreg",
+  "RATE_LIMIT_EXCEEDED",
+  "RESOURCE_EXHAUSTED",
+]);
+
+/**
+ * Turns a failed Drive API answer into an error the organizer can act on (#151):
+ * a bad or restricted GOOGLE_API_KEY, the Drive API not enabled, the quota, or
+ * (only then) a folder / file that is not shared as "Anyone with the link".
+ * The organizer sees our message; Google's own answer goes to the server log.
+ */
+export function driveError(status: number, body: DriveErrorBody | null, target: "folder" | "file"): HttpError {
+  const reasons = [...(body?.error?.errors ?? []), ...(body?.error?.details ?? [])].map((e) => e.reason ?? "");
+  if (body?.error?.status) reasons.push(body.error.status);
+  const message = body?.error?.message ?? "";
+  const has = (set: Set<string>) => reasons.some((r) => set.has(r));
+
+  if (has(API_DISABLED)) {
+    return new HttpError(503, "The Google Drive API is not enabled for the server's GOOGLE_API_KEY project: enable it in Google Cloud Console");
+  }
+  if (has(KEY_RESTRICTED)) {
+    return new HttpError(503, "The server's GOOGLE_API_KEY is restricted and may not call the Google Drive API: allow the Drive API (and this server) in the key's restrictions");
+  }
+  if (status === 429 || has(QUOTA)) {
+    return new HttpError(503, "Google Drive quota or rate limit reached for the server's GOOGLE_API_KEY: try again later");
+  }
+  if ((status === 400 || status === 401 || status === 403) && (has(KEY_INVALID) || /api key/i.test(message))) {
+    return new HttpError(503, "Google Drive rejected the server's GOOGLE_API_KEY: check that the key is valid");
+  }
+  if (status === 403 || status === 404) {
+    return target === "folder"
+      ? new HttpError(422, "The Drive folder is not reachable: check the link and share the folder as \"Anyone with the link\"")
+      : new HttpError(422, "A photo in the Drive folder could not be downloaded: share the files as \"Anyone with the link\" and allow viewers to download");
+  }
+  return new HttpError(503, `Google Drive answered ${status}`);
+}
+
 function driveSource(folderId: string): PhotoSource {
   const key = process.env.GOOGLE_API_KEY;
   if (!key) throw new HttpError(503, "Google Drive import needs GOOGLE_API_KEY on the server");
   const api = (process.env.GOOGLE_DRIVE_API_URL ?? "https://www.googleapis.com/drive/v3").replace(/\/$/, "");
-  const call = async (url: string) => {
-    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-    if (res.status === 404 || res.status === 403) {
-      throw new HttpError(422, "The Drive folder is not reachable: share it as \"Anyone with the link\"");
+  const call = async (pathAndQuery: string, target: "folder" | "file") => {
+    const res = await fetch(`${api}${pathAndQuery}${pathAndQuery.includes("?") ? "&" : "?"}key=${encodeURIComponent(key)}`, {
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      let body: DriveErrorBody | null = null;
+      try {
+        body = JSON.parse(text) as DriveErrorBody;
+      } catch {
+        // not JSON
+      }
+      // Google's answer (never the key: the URL is logged without its query).
+      console.error(`[photos] Google Drive answered ${res.status} for ${pathAndQuery.split("?")[0]}: ${text.slice(0, 2000)}`);
+      throw driveError(res.status, body, target);
     }
-    if (!res.ok) throw new HttpError(503, `Google Drive answered ${res.status}`);
     return res;
   };
   return {
@@ -87,21 +165,21 @@ function driveSource(folderId: string): PhotoSource {
     async list() {
       // A private folder is not an error for files.list (it just returns nothing), so check
       // the folder itself first: without "Anyone with the link" Drive answers 404 here.
-      const folder = (await (await call(`${api}/files/${encodeURIComponent(folderId)}?fields=mimeType&supportsAllDrives=true&key=${key}`)).json()) as { mimeType?: string };
+      const folder = (await (await call(`/files/${encodeURIComponent(folderId)}?fields=mimeType&supportsAllDrives=true`, "folder")).json()) as { mimeType?: string };
       if (folder.mimeType !== "application/vnd.google-apps.folder") throw new HttpError(422, "The link is not a Google Drive folder");
       const files: SourceFile[] = [];
       let pageToken = "";
       do {
         const q = encodeURIComponent(`'${folderId}' in parents and trashed = false and mimeType contains 'image/'`);
-        const url = `${api}/files?q=${q}&fields=nextPageToken,files(id,name,mimeType,size)&pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true&key=${key}${pageToken ? `&pageToken=${pageToken}` : ""}`;
-        const body = (await (await call(url)).json()) as { nextPageToken?: string; files: { id: string; name: string; mimeType: string; size?: string }[] };
+        const url = `/files?q=${q}&fields=nextPageToken,files(id,name,mimeType,size)&pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`;
+        const body = (await (await call(url, "folder")).json()) as { nextPageToken?: string; files: { id: string; name: string; mimeType: string; size?: string }[] };
         for (const f of body.files) files.push({ externalId: f.id, name: f.name, contentType: f.mimeType, size: Number(f.size ?? 0) });
         pageToken = body.nextPageToken ?? "";
       } while (pageToken && files.length < MAX_FILES);
       return files.slice(0, MAX_FILES);
     },
     async download(file) {
-      const res = await call(`${api}/files/${encodeURIComponent(file.externalId)}?alt=media&supportsAllDrives=true&key=${key}`);
+      const res = await call(`/files/${encodeURIComponent(file.externalId)}?alt=media&supportsAllDrives=true`, "file");
       return Buffer.from(await res.arrayBuffer());
     },
   };

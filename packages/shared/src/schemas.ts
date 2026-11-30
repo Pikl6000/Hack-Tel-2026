@@ -482,6 +482,12 @@ export const PhotoImportSchema = z.object({
   finishedAt: z.string().optional(),
   /** Photos of this import the sticker check has finished (#89). */
   photosChecked: z.number().int().nonnegative().optional(),
+  /** Files skipped because the event already has them (same externalId) (#151). */
+  photosSkippedExisting: z.number().int().nonnegative().optional(),
+  /** Files skipped as not JPEG / PNG / WebP, or not a readable image, e.g. HEIC (#151). */
+  photosSkippedUnsupported: z.number().int().nonnegative().optional(),
+  /** Files skipped as larger than 10 MB (#151). */
+  photosSkippedTooLarge: z.number().int().nonnegative().optional(),
 });
 export type PhotoImport = z.infer<typeof PhotoImportSchema>;
 

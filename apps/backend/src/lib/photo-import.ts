@@ -12,7 +12,9 @@ import { IMPORT_TYPES, MAX_IMPORT_BYTES, openPhotoSource } from "./photo-sources
  * The folder is opened and listed right away, so a bad link fails with a clear
  * error; downloading (and the sticker check, when the event's photo control is
  * on) then runs in the background and updates the import's counters.
- * Files already imported into the event (same externalId) are skipped.
+ * Files already imported into the event (same externalId) are skipped, and so are
+ * files that are not JPEG / PNG / WebP (or not a readable image) and files over
+ * 10 MB; the import counts each reason so the organizer sees why (#151).
  */
 const running = new Set<string>();
 
@@ -37,6 +39,9 @@ export async function startImport(
       photosImported: 0,
       photosFlagged: 0,
       photosChecked: 0,
+      photosSkippedExisting: 0,
+      photosSkippedUnsupported: 0,
+      photosSkippedTooLarge: 0,
       startedBy: organizer.id,
       startedAt: new Date().toISOString(),
     });
@@ -49,14 +54,35 @@ export async function startImport(
         );
         const check = Boolean(event.photoCheckEnabled);
         const imported: Photo[] = [];
+        const skipped = { photosSkippedExisting: 0, photosSkippedUnsupported: 0, photosSkippedTooLarge: 0 };
+        const skip = async (reason: keyof typeof skipped) => {
+          skipped[reason]++;
+          await data.updatePhotoImport(imp.id, { [reason]: skipped[reason] });
+        };
         for (const file of files) {
-          if (known.has(file.externalId) || !IMPORT_TYPES.includes(file.contentType)) continue;
-          if (file.size > MAX_IMPORT_BYTES) continue;
+          if (known.has(file.externalId)) {
+            await skip("photosSkippedExisting");
+            continue;
+          }
+          if (!IMPORT_TYPES.includes(file.contentType)) {
+            await skip("photosSkippedUnsupported");
+            continue;
+          }
+          if (file.size > MAX_IMPORT_BYTES) {
+            await skip("photosSkippedTooLarge");
+            continue;
+          }
           const bytes = await source.download(file);
-          if (bytes.length > MAX_IMPORT_BYTES) continue;
+          if (bytes.length > MAX_IMPORT_BYTES) {
+            await skip("photosSkippedTooLarge");
+            continue;
+          }
           // Stored as WebP like uploads (lib/images.ts); files that are not real images are skipped.
           const image = await toWebpPhoto(bytes).catch(() => null);
-          if (!image) continue;
+          if (!image) {
+            await skip("photosSkippedUnsupported");
+            continue;
+          }
           imported.push(
             await data.addPhoto({
               eventId: event.id,

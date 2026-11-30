@@ -24,6 +24,31 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+/** Why files of an import were skipped (#151), e.g. "14 already imported · 3 not JPEG, PNG or WebP". */
+function skippedSummary(imp: PhotoImport): string {
+  const parts = [
+    imp.photosSkippedExisting ? `${imp.photosSkippedExisting} already imported` : "",
+    imp.photosSkippedUnsupported ? `${imp.photosSkippedUnsupported} not JPEG, PNG or WebP (e.g. HEIC)` : "",
+    imp.photosSkippedTooLarge ? `${imp.photosSkippedTooLarge} larger than 10 MB` : "",
+  ].filter(Boolean);
+  return parts.join(" · ");
+}
+
+function announceImport(imp: PhotoImport) {
+  if (imp.status === "failed") {
+    toast.error(imp.error ?? "The import failed");
+    return;
+  }
+  const skipped = skippedSummary(imp);
+  const description = skipped ? `Skipped: ${skipped}` : undefined;
+  if (imp.photosImported === 0) {
+    toast.info(imp.photosFound === 0 ? "No photos found in the folder" : "No new photos imported", { description });
+  } else {
+    const plural = imp.photosImported === 1 ? "photo" : "photos";
+    toast.success(`${imp.photosImported} ${plural} imported${imp.photosFlagged ? `, ${imp.photosFlagged} held for review` : ""}`, { description });
+  }
+}
+
 const jsonInit = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { "content-type": "application/json" },
@@ -284,6 +309,23 @@ function ImportSection({
     setImp(initialImport);
   }, [initialImport]);
 
+  // Announce the end of an import once, whoever saw it first: the poller below, or a
+  // router.refresh() after the SSE "photos" event (LiveUpdates) that replaces
+  // initialImport with the finished import and stops the poller (#151).
+  const seenRunningRef = useRef(new Set<string>());
+  const announcedRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (!imp) return;
+    if (imp.status === "running") {
+      seenRunningRef.current.add(imp.id);
+      return;
+    }
+    if (!seenRunningRef.current.has(imp.id) || announcedRef.current.has(imp.id)) return;
+    announcedRef.current.add(imp.id);
+    announceImport(imp);
+    void onFinishedRef.current();
+  }, [imp]);
+
   useEffect(() => {
     if (!runningId) return;
     let cancelled = false;
@@ -294,18 +336,8 @@ function ImportSection({
       try {
         const { import: next } = await call<{ import: PhotoImport }>(`${base}/photo-imports/${runningId}`);
         if (cancelled) return;
+        if (next.status !== "running") clearInterval(timer);
         setImp(next);
-        if (next.status !== "running") {
-          clearInterval(timer);
-          if (next.status === "done") {
-            toast.success(
-              next.photosImported === 0
-                ? "No new photos in the folder"
-                : `${next.photosImported} photos imported${next.photosFlagged ? `, ${next.photosFlagged} held for review` : ""}`,
-            );
-          } else toast.error(next.error ?? "The import failed");
-          await onFinishedRef.current();
-        }
       } catch {
         /* keep polling */
       } finally {
@@ -415,6 +447,7 @@ function ImportSection({
             {found} found · {imported} imported{checkOn || checked ? ` · ${checked} checked` : ""} · {imp.photosFlagged} held for review
             {imp.error ? ` · ${imp.error}` : ""}
           </p>
+          {skippedSummary(imp) && <p className="text-sm text-tf-text-3 tabular-nums">Skipped: {skippedSummary(imp)}</p>}
         </div>
       )}
     </section>

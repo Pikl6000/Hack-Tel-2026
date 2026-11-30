@@ -235,6 +235,9 @@ CREATE TABLE photo_imports (
   "photosImported" int NOT NULL DEFAULT 0,
   "photosFlagged"  int NOT NULL DEFAULT 0,
   "photosChecked"  int CHECK ("photosChecked" >= 0),   -- photos the sticker check has finished (#89)
+  "photosSkippedExisting"    int CHECK ("photosSkippedExisting" >= 0),    -- skipped: already in the event (#151)
+  "photosSkippedUnsupported" int CHECK ("photosSkippedUnsupported" >= 0), -- skipped: not JPEG/PNG/WebP or unreadable (#151)
+  "photosSkippedTooLarge"    int CHECK ("photosSkippedTooLarge" >= 0),    -- skipped: larger than 10 MB (#151)
   "error"          varchar,
   "startedBy"      varchar NOT NULL,
   "startedAt"      timestamptz NOT NULL DEFAULT now(),
