@@ -71,3 +71,76 @@ test("attendee: cannot share photos", async ({ page }) => {
   });
   expect(res.status()).toBe(403);
 });
+
+test.describe("photo import in-flight lock", () => {
+  // Production builds register /sw.js, whose fetch handler bypasses page.route().
+  test.use({ serviceWorkers: "block" });
+
+  test("organizer: photo import locks target album and folder controls while POST is in flight", async ({ page }) => {
+    await signIn(page, "organizer", eventPath("/admin/photos?album=s-3"));
+
+    const albumSelect = page.getByLabel(COPY.photos.targetAlbumLabel);
+    const folderInput = page.getByLabel(COPY.photos.folderLinkLabel);
+    const importButton = page.getByRole("button", { name: COPY.photos.importButton });
+
+    await expect(albumSelect).toBeEnabled();
+    await folderInput.fill("https://drive.google.com/drive/folders/e2e-lock-test");
+
+    let releasePost!: () => void;
+    const postHeld = new Promise<void>((resolve) => {
+      releasePost = resolve;
+    });
+    let postArrived!: () => void;
+    const waitForPost = new Promise<void>((resolve) => {
+      postArrived = resolve;
+    });
+    let sentBody: { sourceUrl?: string; sessionId?: string } | null = null;
+
+    await page.route(`**/api/events/${SLUG}/photo-imports`, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      sentBody = route.request().postDataJSON() as { sourceUrl?: string; sessionId?: string };
+      postArrived();
+      await postHeld;
+      await route.fulfill({
+        status: 202,
+        contentType: "application/json",
+        body: JSON.stringify({
+          import: {
+            id: "imp-e2e-lock",
+            eventId: "ev-techforward-2027",
+            sourceUrl: sentBody.sourceUrl ?? "",
+            status: "done",
+            photosFound: 0,
+            photosImported: 0,
+            photosChecked: 0,
+            photosFlagged: 0,
+            startedAt: new Date().toISOString(),
+            finishedAt: new Date().toISOString(),
+          },
+        }),
+      });
+    });
+
+    await importButton.click();
+    await waitForPost;
+
+    const importingButton = page.getByRole("button", { name: COPY.photos.importingButton });
+    await expect(albumSelect).toBeDisabled();
+    await expect(folderInput).toBeDisabled();
+    await expect(importingButton).toBeDisabled();
+    await expect(importingButton).toHaveAttribute("aria-busy", "true");
+
+    releasePost();
+
+    await expect(albumSelect).toBeEnabled();
+    await expect(folderInput).toBeEnabled();
+    await expect(importButton).toBeEnabled();
+    expect(sentBody).toEqual({
+      sourceUrl: "https://drive.google.com/drive/folders/e2e-lock-test",
+      sessionId: "s-3",
+    });
+  });
+});

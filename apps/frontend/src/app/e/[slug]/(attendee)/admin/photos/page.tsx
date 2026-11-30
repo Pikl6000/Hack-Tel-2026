@@ -9,9 +9,16 @@ import { api } from "@/lib/api";
 import { loadEventAccess } from "@/lib/event-context";
 
 /** Organizer & platform admin: "additional photo control" for the NO PHOTO sticker (#89, docs/PHOTO_CHECK.md). */
-export default async function AdminPhotosPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function AdminPhotosPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ album?: string | string[] }>;
+}) {
   const { slug } = await params;
-  const { event, me, isOrganizer } = await loadEventAccess(slug);
+  const { album } = await searchParams;
+  const { event, sessions, rooms, me, isOrganizer } = await loadEventAccess(slug);
   if (!isOrganizer) {
     if (!me) redirect(`/e/${slug}/login?next=${encodeURIComponent(`/e/${slug}/admin/photos`)}`);
     return <OrganizerOnly slug={slug} eventName={event.name} name={me.name} email={me.email} role={me.role} next={`/e/${slug}/admin/photos`} />;
@@ -21,6 +28,10 @@ export default async function AdminPhotosPage({ params }: { params: Promise<{ sl
     api<PhotoReviewResponse>(`/api/events/${slug}/photos/review`),
     api<{ imports: PhotoImport[] }>(`/api/events/${slug}/photo-imports`),
   ]);
+  const roomName = new Map(rooms.map((room) => [room.id, room.name]));
+  const albumSessions = sessions.map(({ id, title, start, roomId }) => ({ id, title, start, room: roomName.get(roomId) }));
+  const rawAlbum = typeof album === "string" ? album : undefined;
+  const initialAlbum = rawAlbum && albumSessions.some((s) => s.id === rawAlbum) ? rawAlbum : "event";
 
   return (
     <div className="tf-container flex flex-col gap-6 py-6 min-[900px]:py-8">
@@ -46,6 +57,8 @@ export default async function AdminPhotosPage({ params }: { params: Promise<{ sl
       <PhotoControl
         slug={slug}
         timezone={event.timezone}
+        sessions={albumSessions}
+        initialAlbum={initialAlbum}
         initialSettings={settings}
         initialReview={review.photos}
         initialImport={imports.imports[0] ?? null}

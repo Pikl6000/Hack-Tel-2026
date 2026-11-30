@@ -281,7 +281,17 @@ function AlbumView({
                 </Link>
               )}
             </div>
-            {canUpload && <PhotoUpload slug={slug} sessionId={uploadSessionId} variant="gallery" />}
+            {canUpload && (
+              <div className="flex flex-wrap items-center gap-2 min-[900px]:gap-3">
+                <Link
+                  href={`/e/${encodeURIComponent(slug)}/admin/photos${uploadSessionId ? `?album=${encodeURIComponent(uploadSessionId)}` : ""}`}
+                  className="tf-btn tf-btn--secondary"
+                >
+                  <ShieldCheck aria-hidden /> {t("top.photoControl")}
+                </Link>
+                <PhotoUpload slug={slug} sessionId={uploadSessionId} variant="gallery" />
+              </div>
+            )}
           </div>
         </div>
       </header>

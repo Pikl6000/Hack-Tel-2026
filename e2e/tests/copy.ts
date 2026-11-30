@@ -54,6 +54,10 @@ export const COPY = {
     confirmDeleteButton: "Confirm delete photo",
     deletedToast: "Photo deleted",
     eventAlbum: "Whole event",
+    targetAlbumLabel: "Target album",
+    folderLinkLabel: "Folder link",
+    importButton: "Import photos",
+    importingButton: "Importing…",
   },
   adminSetup: {
     useFormLink: "Use the form",

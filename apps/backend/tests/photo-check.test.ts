@@ -284,4 +284,72 @@ describe("NO PHOTO sticker check", () => {
     assert.notEqual(body.photo.status, "pending_check");
     assert.ok((await galleryIds()).includes(body.photo.id));
   });
+
+  it("imports photos into a target session album and rejects unknown or cross-event sessionId (#150)", async () => {
+    fs.mkdirSync(path.join(importDir, "album-test"));
+    fs.writeFileSync(path.join(importDir, "album-test", "a1.jpg"), await jpeg("keynote shot"));
+
+    // Unknown session -> 404
+    const missing = await req("POST", "/events/tech-forward/photo-imports", organizer, {
+      sourceUrl: "local:album-test",
+      sessionId: "s-does-not-exist",
+    });
+    assert.equal(missing.status, 404);
+
+    // Cross-event session -> 404
+    const { data } = await import("../src/data");
+    const otherEvent = await data.createEvent({
+      slug: "other-import-event",
+      name: "Other Event",
+      tagline: "Other",
+      description: "Other",
+      start: "2027-06-01T09:00:00+02:00",
+      end: "2027-06-01T17:00:00+02:00",
+      timezone: "Europe/Bratislava",
+      venue: { name: "Hall", address: "Main 1" },
+      info: [],
+      brandColor: "#e20074",
+      languages: ["EN"],
+      status: "published",
+    });
+    const otherRoom = await data.createRoom({ eventId: otherEvent.id, name: "Room X", capacity: 30 });
+    const otherSession = await data.createSession({
+      eventId: otherEvent.id,
+      title: "Other Talk",
+      description: "Desc",
+      type: "talk",
+      start: "2027-06-01T10:00:00+02:00",
+      end: "2027-06-01T11:00:00+02:00",
+      roomId: otherRoom.id,
+      speakerIds: [],
+      language: "EN",
+      plenary: false,
+    });
+    const cross = await req("POST", "/events/tech-forward/photo-imports", organizer, {
+      sourceUrl: "local:album-test",
+      sessionId: otherSession.id,
+    });
+    assert.equal(cross.status, 404);
+
+    // Valid session of the same event -> imported photos get that sessionId
+    const start = await req("POST", "/events/tech-forward/photo-imports", organizer, {
+      sourceUrl: "local:album-test",
+      sessionId: "s-3",
+    });
+    assert.equal(start.status, 202);
+    const { import: imp } = (await start.json()) as { import: PhotoImport };
+    const done = await until(
+      async () => ((await (await req("GET", `/events/tech-forward/photo-imports/${imp.id}`, organizer)).json()) as { import: PhotoImport }).import,
+      (i) => i.status !== "running",
+    );
+    assert.equal(done.status, "done");
+    assert.equal(done.photosImported, 1);
+
+    const gallery = (await (await req("GET", "/events/tech-forward/photos")).json()) as {
+      photos: { id: string; importId?: string; sessionId?: string }[];
+    };
+    const importedPhoto = gallery.photos.find((p) => p.importId === imp.id);
+    assert.ok(importedPhoto);
+    assert.equal(importedPhoto.sessionId, "s-3");
+  });
 });
