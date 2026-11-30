@@ -336,6 +336,7 @@ function ImportSection({
     }
   }
 
+  const busy = running || starting;
   const found = imp?.photosFound ?? 0;
   const imported = imp?.photosImported ?? 0;
   const checked = imp?.photosChecked ?? 0;
@@ -358,7 +359,7 @@ function ImportSection({
           Target album
         </Label>
         <div className="flex flex-wrap items-center gap-3">
-          <Select value={album} onValueChange={(value) => value && setAlbum(value)} disabled={running}>
+          <Select value={album} onValueChange={(value) => value && setAlbum(value)} disabled={busy}>
             <SelectTrigger id={albumId} className="h-11 w-full max-w-xl rounded-[12px] border-tf-line-strong bg-tf-surface px-3.5 text-sm font-semibold">
               <SelectValue placeholder="Choose an album">{selectedSession ? sessionLabel(selectedSession) : "Whole event"}</SelectValue>
             </SelectTrigger>
@@ -395,15 +396,15 @@ function ImportSection({
           onChange={(e) => setSourceUrl(e.target.value)}
           placeholder="https://drive.google.com/drive/folders/…"
           className="min-h-11 flex-1"
-          disabled={running}
+          disabled={busy}
         />
-        <button type="button" className="tf-btn tf-btn--primary" onClick={start} disabled={running || starting || !sourceUrl.trim()} aria-busy={starting}>
-          <CloudDownload aria-hidden /> {running ? "Importing…" : "Import photos"}
+        <button type="button" className="tf-btn tf-btn--primary" onClick={start} disabled={busy || !sourceUrl.trim()} aria-busy={busy}>
+          <CloudDownload aria-hidden /> {busy ? "Importing…" : "Import photos"}
         </button>
       </div>
       {demoLocalFolder && (
         <p className="text-xs text-tf-text-3">
-          Demo without Google: <button type="button" className="tf-link min-h-0 text-xs" onClick={() => setSourceUrl(demoLocalFolder)}>{demoLocalFolder}</button>
+          Demo without Google: <button type="button" className="tf-link min-h-0 text-xs" disabled={busy} onClick={() => setSourceUrl(demoLocalFolder)}>{demoLocalFolder}</button>
         </p>
       )}
       {imp && (
