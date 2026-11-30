@@ -2,12 +2,12 @@ import { Hono, type Context } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { PhotoModerationInput, arePhotosExpired, type PhotoDto } from "@hacktel/shared";
-import { bootstrapAdmins, data } from "../data";
+import { adminsReady, bootstrapAdmins, data } from "../data";
 import { resetChatSessions } from "../ai/chat-sessions";
 import { resetEventChats } from "../ai/event-chat";
 import { resetIndexCache } from "../ai/indexer";
 import { resetCheckRuns } from "../ai/photo-check";
-import { ADMIN_COOKIE, CLOCK_COOKIE, HttpError, SESSION_COOKIE, canAccessEvent, currentAdmin, currentAttendee, getNow, parseJson, publicBaseUrl, requireOrganizer } from "../lib/http";
+import { ADMIN_COOKIE, CLOCK_COOKIE, HttpError, SESSION_COOKIE, canAccessEvent, currentAdmin, currentAttendee, currentAttendeeForEvent, getNow, parseJson, publicBaseUrl, requireOrganizerOrAdmin } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
 import { publish, publishAll } from "../lib/live";
 import { expireEventPhotos } from "../lib/photo-retention";
@@ -32,8 +32,9 @@ photos.get("/:id", async (c) => {
   const status = file.photo.status ?? "published";
   if (status !== "published") {
     if (status === "discarded" || status === "expired") throw new HttpError(404, "Photo not found");
-    const me = await currentAttendee(c);
-    const isOrganizer = me?.role === "organizer" && me.eventId === file.photo.eventId;
+    await adminsReady;
+    const me = await currentAttendeeForEvent(c, file.photo.eventId);
+    const isOrganizer = me?.role === "organizer";
     if (!isOrganizer && !(await currentAdmin(c))) throw new HttpError(404, "Photo not found");
   }
   const isDraftEvent = (event.status ?? "published") === "draft";
@@ -44,19 +45,38 @@ photos.get("/:id", async (c) => {
   });
 });
 
+async function findPhotoEventId(photoId: string): Promise<string | null> {
+  const found = await data.getPhotoFile(photoId, "thumb");
+  if (found) return found.photo.eventId;
+  for (const event of await data.listEvents()) {
+    if ((await data.listPhotos(event.id)).some((p) => p.id === photoId)) return event.id;
+  }
+  return null;
+}
+
 /**
  * Who may moderate or delete a photo: an organizer (scoped to their own event) or a platform
  * admin (scoped to the photo's event, #141). An admin asking about an unknown photo gets 404.
  */
 async function requirePhotoManager(c: Context, photoId: string) {
+  await adminsReady;
   const admin = await currentAdmin(c);
   if (admin) {
-    const found = await data.getPhotoFile(photoId, "thumb");
-    if (!found) throw new HttpError(404, "Photo not found");
-    return { id: admin.id, eventId: found.photo.eventId };
+    const eventId = await findPhotoEventId(photoId);
+    if (!eventId) throw new HttpError(404, "Photo not found");
+    return { id: admin.id, eventId };
   }
-  const me = await requireOrganizer(c);
-  return { id: me.id, eventId: me.eventId };
+  const base = await currentAttendee(c);
+  if (!base) throw new HttpError(401, "Not signed in");
+  const eventId = await findPhotoEventId(photoId);
+  if (!eventId) {
+    if (base.role !== "organizer") throw new HttpError(403, "Organizers only");
+    throw new HttpError(404, "Photo not found");
+  }
+  const me = await currentAttendeeForEvent(c, eventId);
+  if (me?.role === "organizer") return { id: me.id, eventId: me.eventId };
+  if (base.role === "organizer") throw new HttpError(404, "Photo not found");
+  throw new HttpError(403, "Organizers only");
 }
 
 /** Organizer moderation: hide a photo from the public gallery or approve/restore it (#29). */
@@ -138,8 +158,8 @@ demo.post("/clock", async (c) => {
 });
 
 demo.post("/reset", async (c) => {
-  // Destructive: wipe the whole store. Only an organizer may do it.
-  await requireOrganizer(c);
+  // Destructive: wipe the whole store. Only an organizer or platform admin may do it.
+  await requireOrganizerOrAdmin(c);
   if (!data.reset) throw new HttpError(400, "Reset is not supported by this data provider");
   await data.reset();
   resetChatSessions();

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Info, LayoutDashboard, LayoutGrid, LogOut, Menu, Ticket, Users } from "lucide-react";
+import { Info, LayoutDashboard, LayoutGrid, LogIn, LogOut, Menu, ShieldCheck, Ticket, Users } from "lucide-react";
 import { LanguageSwitch, useT } from "@/components/i18n";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TopNav } from "@/components/nav-link";
@@ -12,18 +12,21 @@ import { initials } from "./track";
 
 type Props = {
   base: string;
+  slug: string;
   eventName: string;
   /** Event logo; falls back to the event's initials. */
   logoUrl?: string;
   me: { name: string; role: string } | null;
+  admin?: { name: string; email: string } | null;
 };
 
 /** Sticky TF top bar: logo slot + event name, desktop nav, ticket + account menu (or Sign in + "More" menu). */
-export function TopBar({ base, eventName, logoUrl, me }: Props) {
+export function TopBar({ base, slug, eventName, logoUrl, me, admin = null }: Props) {
   const path = usePathname();
   const logo = initials(eventName) || "TF";
   const onLogin = path.startsWith(`${base}/login`);
   const { t } = useT();
+  const signedIn = me !== null || admin !== null;
 
   return (
     // z-30: above page-level floating UI (e.g. the "Share a photo" FAB), so the open menu is never covered.
@@ -43,29 +46,19 @@ export function TopBar({ base, eventName, logoUrl, me }: Props) {
         <TopNav base={base} />
         <div className="tf-topbar__actions shrink-0">
           {me ? (
-            <>
-              <Link href={`${base}/my`} className="tf-iconbtn tf-iconbtn--labelled" aria-label={t("top.myTicket")}>
-                <Ticket aria-hidden />
-                <span className="tf-iconbtn__label">{t("top.myTicket")}</span>
-              </Link>
-              {/* Icon only where the bar has room; below that the switch lives in the menu. */}
-              <ThemeToggle className="hidden min-[1100px]:inline-flex" />
-              <LanguageSwitch className="hidden min-[900px]:inline-flex" />
-              <SiteMenu base={base} me={me} />
-            </>
-          ) : (
-            <>
-              {!onLogin && (
-                <Link href={`${base}/login`} className="tf-btn tf-btn--primary">
-                  {t("top.signIn")}
-                </Link>
-              )}
-              {/* Icon only where the bar has room; below that the switch lives in the menu. */}
-              <ThemeToggle className="hidden min-[1100px]:inline-flex" />
-              <LanguageSwitch className="hidden min-[900px]:inline-flex" />
-              <SiteMenu base={base} me={null} />
-            </>
-          )}
+            <Link href={`${base}/my`} className="tf-iconbtn tf-iconbtn--labelled" aria-label={t("top.myTicket")}>
+              <Ticket aria-hidden />
+              <span className="tf-iconbtn__label">{t("top.myTicket")}</span>
+            </Link>
+          ) : !signedIn && !onLogin ? (
+            <Link href={`${base}/login`} className="tf-btn tf-btn--primary">
+              {t("top.signIn")}
+            </Link>
+          ) : null}
+          {/* Icon only where the bar has room; below that the switch lives in the menu. */}
+          <ThemeToggle className="hidden min-[1100px]:inline-flex" />
+          <LanguageSwitch className="hidden min-[900px]:inline-flex" />
+          <SiteMenu base={base} slug={slug} me={me} admin={admin} />
         </div>
       </div>
     </header>
@@ -73,16 +66,28 @@ export function TopBar({ base, eventName, logoUrl, me }: Props) {
 }
 
 /**
- * Secondary destinations (Speakers, Practical info, Organizer) and Sign out.
- * Signed in: the avatar opens it. Signed out: a "More" icon button, so the
- * public pages stay reachable without an account.
+ * Secondary destinations (Speakers, Practical info, Organizer, Platform admin) and Sign out.
+ * Signed in (attendee or platform admin): the avatar opens it. Signed out: a "More" icon button,
+ * so the public pages stay reachable without an account.
  */
-function SiteMenu({ base, me }: { base: string; me: { name: string; role: string } | null }) {
+function SiteMenu({
+  base,
+  slug,
+  me,
+  admin,
+}: {
+  base: string;
+  slug: string;
+  me: { name: string; role: string } | null;
+  admin: { name: string; email: string } | null;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
   const path = usePathname();
+  const displayName = me?.name ?? admin?.name ?? null;
+  const canOrganize = me?.role === "organizer" || admin !== null;
 
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
@@ -108,7 +113,7 @@ function SiteMenu({ base, me }: { base: string; me: { name: string; role: string
 
   return (
     <div ref={ref} className="relative">
-      {me ? (
+      {displayName ? (
         <button
           ref={triggerRef}
           type="button"
@@ -118,8 +123,8 @@ function SiteMenu({ base, me }: { base: string; me: { name: string; role: string
           className="flex size-11 items-center justify-center rounded-full"
         >
           {/* The visible initials start the accessible name ("JH, account: Jana Horváthová"), WCAG 2.5.3. */}
-          <span className="tf-avatar tf-avatar--me">{initials(me.name)}</span>
-          <span className="sr-only">, {t("top.account")}: {me.name}</span>
+          <span className="tf-avatar tf-avatar--me">{initials(displayName)}</span>
+          <span className="sr-only">, {t("top.account")}: {displayName}</span>
         </button>
       ) : (
         <button
@@ -140,16 +145,34 @@ function SiteMenu({ base, me }: { base: string; me: { name: string; role: string
           className="absolute right-0 top-[52px] z-40 w-64 rounded-[16px] border border-tf-line bg-tf-surface p-2 text-tf-text"
           style={{ boxShadow: "var(--shadow-toast)" }}
         >
-          {me && (
+          {displayName && (
             <div className="px-3 pt-2 pb-3">
-              <p className="font-bold">{me.name}</p>
-              <p className="text-[13px] text-tf-text-3">{me.role === "organizer" ? t("top.role.organizer") : t("top.role.attendee")}</p>
+              <p className="font-bold">{displayName}</p>
+              <p className="text-[13px] text-tf-text-3">
+                {me
+                  ? me.role === "organizer"
+                    ? t("top.role.organizer")
+                    : admin
+                      ? `${t("top.role.attendee")} · ${t("top.role.admin")}`
+                      : t("top.role.attendee")
+                  : t("top.role.admin")}
+              </p>
             </div>
           )}
-          <div className={cn(me && "border-t border-tf-line pt-2")}>
-            {me?.role === "organizer" && (
-              <Link role="menuitem" href={`${base}/admin`} className={item}>
-                <LayoutDashboard aria-hidden /> {t("top.organizer")}
+          <div className={cn(displayName && "border-t border-tf-line pt-2")}>
+            {canOrganize && (
+              <>
+                <Link role="menuitem" href={`${base}/admin`} className={item}>
+                  <LayoutDashboard aria-hidden /> {t("top.organizer")}
+                </Link>
+                <Link role="menuitem" href={`${base}/admin/photos`} className={item}>
+                  <ShieldCheck aria-hidden /> {t("top.photoControl")}
+                </Link>
+              </>
+            )}
+            {admin && (
+              <Link role="menuitem" href={`/admin/events/${encodeURIComponent(slug)}`} className={item}>
+                <ShieldCheck aria-hidden /> {t("top.platformAdmin")}
               </Link>
             )}
             <Link role="menuitem" href={`${base}/speakers`} className={item}>
@@ -164,13 +187,21 @@ function SiteMenu({ base, me }: { base: string; me: { name: string; role: string
             </Link>
             <LanguageSwitch variant="menu" className={cn(item, "w-full")} onSwitched={() => setOpen(false)} />
             <ThemeToggle variant="menu" className={cn(item, "w-full")} onSwitched={() => setOpen(false)} />
-            {me && (
+            {!me && admin && (
+              <Link role="menuitem" href={`${base}/login`} className={item}>
+                <LogIn aria-hidden /> {t("top.signInAttendee")}
+              </Link>
+            )}
+            {(me || admin) && (
               <button
                 role="menuitem"
                 type="button"
                 className={cn(item, "w-full")}
                 onClick={async () => {
-                  await fetch("/api/auth/logout", { method: "POST" });
+                  const logouts: Promise<unknown>[] = [];
+                  if (me) logouts.push(fetch("/api/auth/logout", { method: "POST" }));
+                  if (admin) logouts.push(fetch("/api/admin/logout", { method: "POST" }));
+                  await Promise.all(logouts);
                   setOpen(false);
                   router.refresh();
                 }}

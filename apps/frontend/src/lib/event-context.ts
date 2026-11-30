@@ -13,6 +13,7 @@ import type {
   SessionsResponse,
 } from "@hacktel/shared";
 import { BackendError, api } from "@/lib/api";
+import { loadAdmin } from "@/lib/admin-context";
 
 const loadEventDetails = cache(async (slug: string) => {
   try {
@@ -29,15 +30,18 @@ const loadSessions = cache(async (slug: string) =>
 
 /** Everything a page needs about the event, fetched from the backend once per request. */
 export const loadEvent = cache(async (slug: string) => {
+  const encoded = encodeURIComponent(slug);
   const eventRes = await loadEventDetails(slug);
   const [sessions, { attendee }, clock] = await Promise.all([
     loadSessions(slug),
-    api<MeResponse>("/api/me"),
+    api<MeResponse>(`/api/me?eventSlug=${encoded}`),
     api<ClockResponse>("/api/demo/clock"),
   ]);
-  // Accounts are per event: someone signed in to another event is signed out here.
+  // Accounts are per event: the backend also resolves the same verified e-mail across events.
   const me = attendee?.eventId === eventRes.event.id ? attendee : null;
-  const registrations = me ? (await api<RegistrationsResponse>("/api/me/registrations")).registrations : [];
+  const registrations = me
+    ? (await api<RegistrationsResponse>(`/api/me/registrations?eventSlug=${encoded}`)).registrations
+    : [];
   return {
     ...eventRes,
     sessions,
@@ -46,6 +50,13 @@ export const loadEvent = cache(async (slug: string) => {
     now: new Date(clock.now),
     clockOverridden: clock.overridden,
   };
+});
+
+/** Event context plus platform admin state (`isOrganizer` is true for event organizers and platform admins). */
+export const loadEventAccess = cache(async (slug: string) => {
+  const [ctx, admin] = await Promise.all([loadEvent(slug), loadAdmin()]);
+  const isOrganizer = (ctx.me?.role === "organizer" && ctx.me.eventId === ctx.event.id) || admin !== null;
+  return { ...ctx, admin, isOrganizer };
 });
 
 export const loadAnnouncements = cache(async (slug: string) =>

@@ -13,7 +13,7 @@ export default async function LoginPage({
   searchParams: Promise<{ next?: string }>;
 }) {
   const { slug } = await params;
-  const { event } = await loadEvent(slug);
+  const { event, me } = await loadEvent(slug);
   const { t, locale } = await getT();
   const raw = (await searchParams).next;
   const next = raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : `/e/${slug}/my`;
@@ -47,6 +47,14 @@ export default async function LoginPage({
       >
         <div className="flex w-full max-w-[420px] flex-1 flex-col min-[900px]:flex-none">
           <h2 className="mb-4 hidden text-[28px] leading-[34px] font-extrabold tracking-[-0.02em] min-[900px]:block">{t("login.title")}</h2>
+          {me && (
+            <p
+              role="status"
+              className="mb-4 rounded-[12px] border border-tf-line bg-tf-sunken px-3.5 py-2.5 text-sm text-tf-text-2"
+            >
+              Signed in as <strong className="text-tf-text">{me.name}</strong> ({me.email} · {me.role}). Enter another e-mail below to switch accounts.
+            </p>
+          )}
           {next.includes("checkin=1") && (
             <p
               role="status"

@@ -6,13 +6,17 @@ import { AdminSessionsTable } from "@/components/admin-sessions-table";
 import { AnnouncementForm } from "@/components/announcement-form";
 import { AnnouncementList } from "@/components/announcements/announcement-list";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { loadAllAnnouncements, loadEvent, loadEventFeedback } from "@/lib/event-context";
+import { OrganizerOnly } from "@/components/admin/organizer-only";
+import { loadAllAnnouncements, loadEventAccess, loadEventFeedback } from "@/lib/event-context";
 import { formatTime } from "@hacktel/shared";
 
 export default async function AdminPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { event, sessions, rooms, me, now } = await loadEvent(slug);
-  if (me?.role !== "organizer" || me.eventId !== event.id) redirect(`/e/${slug}/login?next=/e/${slug}/admin`);
+  const { event, sessions, rooms, me, isOrganizer, now } = await loadEventAccess(slug);
+  if (!isOrganizer) {
+    if (!me) redirect(`/e/${slug}/login?next=${encodeURIComponent(`/e/${slug}/admin`)}`);
+    return <OrganizerOnly slug={slug} eventName={event.name} name={me.name} email={me.email} role={me.role} next={`/e/${slug}/admin`} />;
+  }
 
   const [feedback, announcements] = await Promise.all([loadEventFeedback(slug), loadAllAnnouncements(slug)]);
   const feedbackCountBySession = new Map(feedback.sessions.map((f) => [f.sessionId, f.count]));

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, QrCode } from "lucide-react";
+import { OrganizerOnly } from "@/components/admin/organizer-only";
 import { OrganizerScanner } from "@/components/organizer-scanner";
-import { loadEvent } from "@/lib/event-context";
+import { loadEventAccess } from "@/lib/event-context";
 
 export default async function AdminScanPage({
   params,
@@ -13,10 +14,11 @@ export default async function AdminScanPage({
 }) {
   const { slug } = await params;
   const { sessionId } = await searchParams;
-  const { event, sessions, rooms, me, now } = await loadEvent(slug);
-  if (me?.role !== "organizer" || me.eventId !== event.id) {
+  const { event, sessions, rooms, me, isOrganizer, now } = await loadEventAccess(slug);
+  if (!isOrganizer) {
     const scanPath = sessionId ? `/e/${slug}/admin/scan?sessionId=${encodeURIComponent(sessionId)}` : `/e/${slug}/admin/scan`;
-    redirect(`/e/${slug}/login?next=${encodeURIComponent(scanPath)}`);
+    if (!me) redirect(`/e/${slug}/login?next=${encodeURIComponent(scanPath)}`);
+    return <OrganizerOnly slug={slug} eventName={event.name} name={me.name} email={me.email} role={me.role} next={scanPath} />;
   }
 
   const checkInSessions = sessions.filter((s) => s.type !== "break");

@@ -1,15 +1,14 @@
 import { FileText } from "lucide-react";
 import { MaterialList } from "@/components/materials/material-list";
-import { loadEvent, loadMaterials } from "@/lib/event-context";
+import { loadEventAccess, loadMaterials } from "@/lib/event-context";
 import { getT } from "@/lib/i18n/server";
 
 /** Attendee overview of every file of the event (#125, O-24 / P-26). */
 export default async function MaterialsPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { event, sessions, me } = await loadEvent(slug);
+  const { sessions, isOrganizer } = await loadEventAccess(slug);
   const [materials, tr] = await Promise.all([loadMaterials(slug), getT()]);
   const { t } = tr;
-  const isOrganizer = me?.role === "organizer" && me.eventId === event.id;
   const sessionTitles = Object.fromEntries(sessions.map((s) => [s.id, s.title]));
 
   return (

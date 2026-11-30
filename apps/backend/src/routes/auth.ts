@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { MagicLinkLoginInput, MagicLinkVerifyInput, type CalendarRotateResponse, type MagicLinkVerifiedResponse } from "@hacktel/shared";
 import { data } from "../data";
-import { HttpError, SESSION_COOKIE, authNow, canAccessEvent, currentAttendee, eventOr404, parseJson, requireAttendee, toMe } from "../lib/http";
+import { HttpError, SESSION_COOKIE, authNow, canAccessEvent, currentAttendee, currentAttendeeForEvent, eventOr404, parseJson, requireAttendee, toMe } from "../lib/http";
 
 import { endSession, issueSession, requestMagicLink, safeNext, reserveSignInMail, requireSignInConfirmation } from "../lib/magic-link";
 import { hashToken } from "../lib/tokens";
@@ -55,13 +55,29 @@ auth.post("/logout", (c) => endSession(c, SESSION_COOKIE));
 export const me = new Hono();
 
 me.get("/", async (c) => {
+  const slug = c.req.query("eventSlug");
+  if (slug) {
+    const event = await data.getEvent(slug);
+    if (!event) return c.json({ attendee: null });
+    const a = await currentAttendeeForEvent(c, event.id);
+    return c.json({ attendee: a ? toMe(a) : null });
+  }
   const a = await currentAttendee(c);
   return c.json({ attendee: a ? toMe(a) : null });
 });
 
 /** Rotate the attendee's dedicated calendar feed token; the previous link stops working immediately (#30). */
 me.post("/calendar/rotate", async (c) => {
-  const a = await requireAttendee(c);
+  const base = await requireAttendee(c);
+  const slug = c.req.query("eventSlug");
+  let a = base;
+  if (slug) {
+    const event = await data.getEvent(slug);
+    if (!event) throw new HttpError(404, "Event not found");
+    const resolved = await currentAttendeeForEvent(c, event.id);
+    if (!resolved) throw new HttpError(404, "Attendee not found");
+    a = resolved;
+  }
   const nextToken = await data.rotateCalendarToken(a.id);
   if (!nextToken) throw new HttpError(404, "Attendee not found");
   return c.json({ calendarPath: `/api/calendar/${nextToken}.ics` } satisfies CalendarRotateResponse);

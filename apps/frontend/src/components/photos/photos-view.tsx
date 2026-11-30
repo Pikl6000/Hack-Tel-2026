@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useT } from "@/components/i18n";
-import { ArrowLeft, Camera, EyeOff, Images } from "lucide-react";
+import { ArrowLeft, Camera, EyeOff, Images, ShieldCheck } from "lucide-react";
 import { formatDate, type PhotoDto } from "@hacktel/shared";
 import { DeletePhotoButton } from "@/components/delete-photo-button";
 import { ModeratePhotoButton } from "@/components/moderate-photo-button";
@@ -154,6 +154,11 @@ function AlbumList({
             {hiddenCount > 0 && (
               <Link href={`${base}?album=${HIDDEN_ALBUM}`} className="tf-btn tf-btn--ghost">
                 <EyeOff aria-hidden /> {t("photos.hidden")} ({hiddenCount})
+              </Link>
+            )}
+            {isOrganizer && (
+              <Link href={`/e/${encodeURIComponent(slug)}/admin/photos`} className="tf-btn tf-btn--secondary">
+                <ShieldCheck aria-hidden /> {t("top.photoControl")}
               </Link>
             )}
             {isOrganizer && !expired && <PhotoUpload slug={slug} variant="gallery" />}

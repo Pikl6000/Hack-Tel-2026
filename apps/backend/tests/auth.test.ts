@@ -263,3 +263,102 @@ test("a deleted admin cannot verify an outstanding link", async () => {
   assert.equal(res.status, 401);
   assert.equal(res.headers.get("set-cookie"), null);
 });
+
+test("session cookie omits Secure on plain-HTTP production proxy requests and sets Secure on HTTPS", async () => {
+  const originalEnv = process.env.NODE_ENV;
+  const originalUrl = process.env.FRONTEND_URL;
+  process.env.NODE_ENV = "production";
+  process.env.FRONTEND_URL = "http://localhost:3000";
+  try {
+    assert.equal((await post("/auth/login", { email: "jana@techforward.example" })).status, 202);
+    const httpVerify = await app.request("http://api.test/api/auth/verify", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-proto": "http", origin: "http://localhost:3000" },
+      body: JSON.stringify({ token: token() }),
+    });
+    assert.equal(httpVerify.status, 200);
+    assert.doesNotMatch(httpVerify.headers.get("set-cookie")!, /;\s*Secure/i);
+
+    process.env.FRONTEND_URL = "https://events.example";
+    assert.equal((await post("/auth/login", { email: "jana@techforward.example" })).status, 202);
+    const httpsVerify = await app.request("http://api.test/api/auth/verify", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-proto": "https", origin: "https://events.example" },
+      body: JSON.stringify({ token: token() }),
+    });
+    assert.equal(httpsVerify.status, 200);
+    assert.match(httpsVerify.headers.get("set-cookie")!, /;\s*Secure/i);
+
+    // HTTPS public origin behind a TLS terminator whose internal hop to Next.js is plain HTTP (x-forwarded-proto: http).
+    assert.equal((await post("/auth/login", { email: "jana@techforward.example" })).status, 202);
+    const httpsBehindHttpHop = await app.request("http://api.test/api/auth/verify", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-proto": "http", origin: "https://events.example" },
+      body: JSON.stringify({ token: token() }),
+    });
+    assert.equal(httpsBehindHttpHop.status, 200);
+    assert.match(httpsBehindHttpHop.headers.get("set-cookie")!, /;\s*Secure/i);
+  } finally {
+    process.env.FRONTEND_URL = originalUrl;
+    if (originalEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = originalEnv;
+  }
+});
+
+test("verified e-mail stays signed in across multiple events without leaking organizer role", async () => {
+  const { data } = await import("../src/data");
+  const second = await data.createEvent({
+    slug: "second-conf",
+    name: "Second Conf",
+    tagline: "Second",
+    description: "Second event",
+    start: "2027-06-01T09:00:00+02:00",
+    end: "2027-06-01T17:00:00+02:00",
+    timezone: "Europe/Bratislava",
+    venue: { name: "Hall", address: "Main 1" },
+    info: [],
+    brandColor: "#e20074",
+    languages: ["EN"],
+    status: "published",
+  });
+  await data.createAttendee({
+    eventId: second.id,
+    email: "petra@techforward.example",
+    name: "Petra Šimková",
+    country: "Slovakia",
+    isExternal: false,
+    role: "attendee",
+  });
+
+  // Sign in on the second event (as attendee) — must still remain signed in as organizer on tech-forward!
+  assert.equal((await post("/auth/login", { email: "petra@techforward.example", eventSlug: "second-conf" })).status, 202);
+  const verified = await post("/auth/verify", { token: token() });
+  assert.equal(verified.status, 200);
+  const session = cookie(verified);
+
+  const meSecond = await (await app.request("http://api.test/api/me?eventSlug=second-conf", { headers: { cookie: session } })).json();
+  assert.equal(meSecond.attendee.eventId, second.id);
+  assert.equal(meSecond.attendee.role, "attendee");
+
+  const meFirst = await (await app.request("http://api.test/api/me?eventSlug=tech-forward", { headers: { cookie: session } })).json();
+  assert.equal(meFirst.attendee.eventId, "ev-techforward-2027");
+  assert.equal(meFirst.attendee.role, "organizer");
+
+  // Organizer role stays scoped per event: allowed on tech-forward, forbidden on second-conf.
+  const firstCheck = await app.request("http://api.test/api/events/tech-forward/photo-check", { headers: { cookie: session } });
+  assert.equal(firstCheck.status, 200);
+  const secondCheck = await app.request("http://api.test/api/events/second-conf/photo-check", { headers: { cookie: session } });
+  assert.equal(secondCheck.status, 403);
+});
+
+test("platform admin can manage event photo control, imports, announcements and feedback", async () => {
+  assert.equal((await post("/admin/login", { email: "admin@techforward.example" })).status, 202);
+  const verified = await post("/auth/verify", { token: token() });
+  assert.equal(verified.status, 200);
+  const adminSession = cookie(verified);
+
+  assert.equal((await app.request("http://api.test/api/events/tech-forward/photo-check", { headers: { cookie: adminSession } })).status, 200);
+  assert.equal((await app.request("http://api.test/api/events/tech-forward/photo-imports", { headers: { cookie: adminSession } })).status, 200);
+  assert.equal((await app.request("http://api.test/api/events/tech-forward/photos/review", { headers: { cookie: adminSession } })).status, 200);
+  assert.equal((await app.request("http://api.test/api/events/tech-forward/announcements/all", { headers: { cookie: adminSession } })).status, 200);
+  assert.equal((await app.request("http://api.test/api/events/tech-forward/feedback", { headers: { cookie: adminSession } })).status, 200);
+});

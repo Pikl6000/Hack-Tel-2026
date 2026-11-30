@@ -7,7 +7,7 @@ import { LivePill, TrackBadge, TypeBadge } from "@/components/tf/badges";
 import { EmptyState } from "@/components/tf/empty-state";
 import { trackKey } from "@/components/tf/track";
 import { Time, TimeRange } from "@/components/tz";
-import { loadEvent } from "@/lib/event-context";
+import { loadEventAccess } from "@/lib/event-context";
 import { eventPhase, formatIn, formatTime, getNowNext, minutesBetween, tzLabel } from "@hacktel/shared";
 import type { SessionWithStats } from "@hacktel/shared";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ import { floorName } from "@/lib/i18n";
 
 export default async function NowPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { event, sessions, rooms, tracks, me, now, registrations, clockOverridden: overridden } = await loadEvent(slug);
+  const { event, sessions, rooms, tracks, me, now, registrations, clockOverridden: overridden, isOrganizer } = await loadEventAccess(slug);
   const { current, next } = getNowNext(sessions, now);
   const phase = eventPhase(event, now);
   const roomById = new Map(rooms.map((r) => [r.id, r]));
@@ -73,7 +73,7 @@ export default async function NowPage({ params }: { params: Promise<{ slug: stri
             {phase === "during" && !current.length && <EmptyState icon={<Clock />} title={t("now.between")}>{t("now.betweenText")}</EmptyState>}
             {next.length > 0 && <section className="space-y-4"><h2 className="text-[22px] font-extrabold tracking-tight min-[900px]:text-[28px]">{t("now.upNext")} <span className="text-base font-medium text-tf-text-3">· {t("now.inTime", { time: formatIn(minutesBetween(now, new Date(next[0].start)), locale) })}</span></h2><div className="grid gap-4 min-[600px]:grid-cols-2 min-[1100px]:grid-cols-3">{next.map((s) => card(s, false))}</div></section>}
             {phase === "before" && !next.length && <EmptyState icon={<CalendarDays />} title={t("now.onItsWay")} action={<Link href={`/e/${slug}/agenda`} className="tf-btn tf-btn--secondary">{t("now.viewAgenda")}</Link>}>{t("now.onItsWayText")}</EmptyState>}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-tf-line pt-5"><div className="flex flex-wrap items-center gap-4"><Link href={`/e/${slug}/agenda`} className="tf-link text-sm">{t("now.fullAgenda")}</Link><Link href={`/e/${slug}/display`} className="tf-btn tf-btn--inverse"><Monitor aria-hidden /> {t("now.tv")}</Link></div><DemoClock day={new Intl.DateTimeFormat("en-CA", { timeZone: event.timezone }).format(new Date(event.start))} current={now.toISOString()} overridden={overridden} timeZone={event.timezone} canReset={me?.role === "organizer"} /></div>
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-tf-line pt-5"><div className="flex flex-wrap items-center gap-4"><Link href={`/e/${slug}/agenda`} className="tf-link text-sm">{t("now.fullAgenda")}</Link><Link href={`/e/${slug}/display`} className="tf-btn tf-btn--inverse"><Monitor aria-hidden /> {t("now.tv")}</Link></div><DemoClock day={new Intl.DateTimeFormat("en-CA", { timeZone: event.timezone }).format(new Date(event.start))} current={now.toISOString()} overridden={overridden} timeZone={event.timezone} canReset={isOrganizer} /></div>
             {!me && <p className="text-sm text-tf-text-3"><Link href={`/e/${slug}/login?next=${encodeURIComponent(`/e/${slug}/now`)}`} className="tf-link">{t("common.signIn")}</Link> {t("now.signInHint")}</p>}
           </div>
         </div>
