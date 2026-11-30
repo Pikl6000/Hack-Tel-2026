@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Images } from "lucide-react";
+import { ArrowUpRight, CloudDownload, Images } from "lucide-react";
 import { formatTime, type PhotoDto } from "@hacktel/shared";
 import { PhotoUpload } from "@/components/photo-upload";
 import { Label } from "@/components/ui/label";
@@ -47,9 +47,14 @@ export function EventPhotos({ slug, timezone, sessions, photos }: {
             {photos.length} {photos.length === 1 ? "photo" : "photos"} in {albums} {albums === 1 ? "album" : "albums"}. Photos appear in the event gallery, grouped by session.
           </p>
         </div>
-        <Link href={gallery} className="tf-btn tf-btn--ghost">
-          <ArrowUpRight aria-hidden /> Open gallery
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={`/e/${encodeURIComponent(slug)}/admin/photos`} className="tf-btn tf-btn--secondary">
+            <CloudDownload aria-hidden /> Photo control &amp; Drive import
+          </Link>
+          <Link href={gallery} className="tf-btn tf-btn--ghost">
+            <ArrowUpRight aria-hidden /> Open gallery
+          </Link>
+        </div>
       </div>
 
       <div className="flex flex-col gap-2">

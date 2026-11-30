@@ -22,7 +22,7 @@ export function AssistantLauncher({ slug, eventName, userKey }: { slug: string; 
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const chat = useChat<ChatResponse, ChatCardView[]>({
-    endpoint: "/api/chat",
+    endpoint: `/api/chat?eventSlug=${encodeURIComponent(slug)}`,
     storageKey: `ba_chat:${slug}:${userKey ?? "anon"}`,
     toExtra: (r) => r.cards,
   });

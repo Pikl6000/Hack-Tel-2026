@@ -10,7 +10,7 @@ import { Time, TimeRange, TzToggle } from "@/components/tz";
 import { cn } from "@/lib/utils";
 import { getT } from "@/lib/i18n/server";
 import { floorName, type Translator } from "@/lib/i18n";
-import { loadAnnouncements, loadEvent, loadMaterials } from "@/lib/event-context";
+import { loadAnnouncements, loadEventAccess, loadMaterials } from "@/lib/event-context";
 import { eventPhase, formatDate, formatIn, formatTime, getNowNext, minutesBetween } from "@hacktel/shared";
 import type { Announcement, SessionWithStats } from "@hacktel/shared";
 
@@ -18,7 +18,7 @@ type Row = { s: SessionWithStats; live?: boolean; when?: string; sub: string };
 
 export default async function EventHome({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { event, sessions, rooms, tracks, me, now, registrations, clockOverridden } = await loadEvent(slug);
+  const { event, sessions, rooms, tracks, me, now, registrations, clockOverridden, isOrganizer } = await loadEventAccess(slug);
   const [announcements, materials] = await Promise.all([loadAnnouncements(slug), loadMaterials(slug)]);
   const tr = await getT();
   const { t, tn, locale } = tr;
@@ -251,7 +251,7 @@ export default async function EventHome({ params }: { params: Promise<{ slug: st
 
         <div className="mt-10 flex flex-col items-start gap-3 border-t border-tf-line pt-6 min-[900px]:flex-row min-[900px]:flex-wrap min-[900px]:items-center min-[900px]:justify-between">
           <TzToggle at={event.start} />
-          <DemoClock day={new Intl.DateTimeFormat("en-CA", { timeZone: event.timezone }).format(new Date(event.start))} current={now.toISOString()} overridden={clockOverridden} timeZone={event.timezone} canReset={me?.role === "organizer"} />
+          <DemoClock day={new Intl.DateTimeFormat("en-CA", { timeZone: event.timezone }).format(new Date(event.start))} current={now.toISOString()} overridden={clockOverridden} timeZone={event.timezone} canReset={isOrganizer} />
         </div>
       </div>
     </>

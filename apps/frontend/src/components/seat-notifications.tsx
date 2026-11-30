@@ -13,14 +13,15 @@ import { TimeRange } from "@/components/tz";
  * "A seat opened up" banner: shown on the next visit after the attendee was
  * moved from a waitlist into a session. Closing it hides it for good.
  */
-export function SeatNotifications({ base }: { base: string }) {
+export function SeatNotifications({ base, slug }: { base: string; slug: string }) {
   const pathname = usePathname();
   const [items, setItems] = useState<NotificationDto[]>([]);
   const { t } = useT();
+  const query = `?eventSlug=${encodeURIComponent(slug)}`;
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/me/notifications", { cache: "no-store" })
+    fetch(`/api/me/notifications${query}`, { cache: "no-store" })
       .then((res) => (res.ok ? (res.json() as Promise<NotificationsResponse>) : null))
       .then((body) => {
         if (!cancelled && body) setItems(body.notifications);
@@ -31,13 +32,13 @@ export function SeatNotifications({ base }: { base: string }) {
     return () => {
       cancelled = true;
     };
-  }, [pathname]);
+  }, [pathname, query]);
 
   async function dismiss(id: string) {
     const previous = items;
     setItems((list) => list.filter((n) => n.id !== id));
     try {
-      const res = await fetch(`/api/me/notifications/${encodeURIComponent(id)}/dismiss`, { method: "POST" });
+      const res = await fetch(`/api/me/notifications/${encodeURIComponent(id)}/dismiss${query}`, { method: "POST" });
       if (!res.ok) throw new Error();
     } catch {
       setItems(previous);

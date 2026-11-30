@@ -12,7 +12,7 @@ import {
 import { checkPhoto, requireStickerPhoto } from "../ai/photo-check";
 import { createRateLimiter } from "../ai/rate-limit";
 import { data } from "../data";
-import { HttpError, canAccessEvent, eventOr404, getNow, parseJson, requireEventEditor, requireOrganizer, visibleEventOr404 } from "../lib/http";
+import { HttpError, canAccessEvent, eventOr404, getNow, parseJson, requireEventEditor, visibleEventOr404 } from "../lib/http";
 import { publish } from "../lib/live";
 import { expireEventPhotos } from "../lib/photo-retention";
 import { WEBP, detectImageType, toWebpPhoto } from "../lib/images";
@@ -107,18 +107,16 @@ events.get("/:slug/announcements", async (c) => {
   return c.json({ announcements });
 });
 
-/** Organizer view: drafts, scheduled and pinned ones included. */
+/** Organizer (or platform admin) view: drafts, scheduled and pinned ones included. */
 events.get("/:slug/announcements/all", async (c) => {
-  const me = await requireOrganizer(c);
   const event = await eventOr404(c.req.param("slug"));
-  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  await requireEventEditor(c, event);
   return c.json({ announcements: await data.listAllAnnouncements(event.id) });
 });
 
 events.post("/:slug/announcements", async (c) => {
-  const me = await requireOrganizer(c);
   const event = await eventOr404(c.req.param("slug"));
-  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  const me = await requireEventEditor(c, event);
   const body = await parseJson(c, AnnouncementInput);
   assertPublishAt(body.status, body.publishAt);
   // Stamp with the (demo) clock so a post at 10:40 on the event day is the newest one and shows as the banner.
@@ -131,9 +129,8 @@ events.post("/:slug/announcements", async (c) => {
 });
 
 events.put("/:slug/announcements/:id", async (c) => {
-  const me = await requireOrganizer(c);
   const event = await eventOr404(c.req.param("slug"));
-  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  await requireEventEditor(c, event);
   const body = await parseJson(c, AnnouncementUpdateInput);
   const existing = (await data.listAllAnnouncements(event.id)).find((a) => a.id === c.req.param("id"));
   if (!existing) throw new HttpError(404, "Announcement not found");
@@ -146,9 +143,8 @@ events.put("/:slug/announcements/:id", async (c) => {
 });
 
 events.delete("/:slug/announcements/:id", async (c) => {
-  const me = await requireOrganizer(c);
   const event = await eventOr404(c.req.param("slug"));
-  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  await requireEventEditor(c, event);
   if (!(await data.deleteAnnouncement(c.req.param("id"), event.id))) throw new HttpError(404, "Announcement not found");
   publish(event.id, "announcement");
   return c.json({ ok: true });
@@ -231,11 +227,10 @@ events.post("/:slug/photos", async (c) => {
   return c.json({ photo: photoDto(checked), check: outcome }, 201);
 });
 
-/** Organizer-only aggregated feedback summary for all sessions in an event. */
+/** Organizer (or platform admin) aggregated feedback summary for all sessions in an event. */
 events.get("/:slug/feedback", async (c) => {
-  const me = await requireOrganizer(c);
   const event = await eventOr404(c.req.param("slug"));
-  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  await requireEventEditor(c, event);
 
   const [eventSessions, allFeedback] = await Promise.all([
     data.listSessions(event.id),

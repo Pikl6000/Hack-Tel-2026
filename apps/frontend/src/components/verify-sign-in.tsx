@@ -2,14 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useT } from "@/components/i18n";
 
 /** Marker for the "incomplete link" error, translated at render time. */
 const INCOMPLETE = "__incomplete__";
 
 export function VerifySignIn() {
-  const router = useRouter();
   const [token, setToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -35,8 +33,8 @@ export function VerifySignIn() {
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? t("verify.failedNew"));
       setToken(null);
-      router.replace(body.next);
-      router.refresh();
+      // Full navigation avoids stale Next.js Router Cache redirects back to /login.
+      window.location.assign(body.next);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("verify.failed"));
       setBusy(false);

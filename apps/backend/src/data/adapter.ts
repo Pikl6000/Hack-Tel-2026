@@ -55,7 +55,8 @@ export type PhotoVariant = "full" | "thumb";
 /** A PDF / PPTX uploaded by an organizer (#125). The bytes go to the file volume, the row keeps the key. */
 export type NewMaterial = {
   eventId: string;
-  uploader: Attendee;
+  /** An organizer of the event or a platform admin. */
+  uploader: Pick<Attendee, "id" | "name">;
   sessionId?: string;
   kind: Material["kind"];
   title: string;

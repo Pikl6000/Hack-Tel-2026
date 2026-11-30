@@ -43,6 +43,18 @@ export async function currentAttendee(c: Context): Promise<Attendee | null> {
   return session?.kind === "attendee" ? data.getAttendeeById(session.id) : null;
 }
 
+/**
+ * Resolves the signed-in attendee for a specific event.
+ * If the session cookie belongs to another event, looks up the attendee with the
+ * same verified e-mail in `eventId` so switching events never signs the user out.
+ */
+export async function currentAttendeeForEvent(c: Context, eventId: string): Promise<Attendee | null> {
+  const me = await currentAttendee(c);
+  if (!me) return null;
+  if (me.eventId === eventId) return me;
+  return data.getAttendeeByEmail(eventId, me.email);
+}
+
 export async function requireAttendee(c: Context) {
   const me = await currentAttendee(c);
   if (!me) throw new HttpError(401, "Not signed in");
@@ -53,6 +65,15 @@ export async function requireOrganizer(c: Context) {
   const me = await requireAttendee(c);
   if (me.role !== "organizer") throw new HttpError(403, "Organizers only");
   return me;
+}
+
+/** Platform admin or any event organizer (for non-event-scoped organizer tools like /api/ai/usage). */
+export async function requireOrganizerOrAdmin(c: Context) {
+  await adminsReady;
+  const admin = await currentAdmin(c);
+  if (admin) return { id: admin.id, name: admin.name };
+  const me = await requireOrganizer(c);
+  return { id: me.id, name: me.name };
 }
 
 /**
@@ -98,8 +119,8 @@ export async function canAccessEvent(c: Context, event: EventConfig): Promise<bo
   if ((event.status ?? "published") !== "draft") return true;
   await adminsReady;
   if (await currentAdmin(c)) return true;
-  const me = await currentAttendee(c);
-  return Boolean(me && me.role === "organizer" && me.eventId === event.id);
+  const me = await currentAttendeeForEvent(c, event.id);
+  return Boolean(me && me.role === "organizer");
 }
 
 /** Like eventOr404, but hides draft events from everyone except admins and the event's organizers. */
@@ -142,14 +163,16 @@ export function toPerson(a: Attendee) {
 }
 
 /**
- * Who may edit an event's program: a platform admin, or an organizer of that
- * event. Returns a display name for the actor.
+ * Who may manage an event (program, photos, materials, announcements, check-in):
+ * a platform admin, or an organizer of that event.
  */
 export async function requireEventEditor(c: Context, event: EventConfig) {
+  await adminsReady;
   const admin = await currentAdmin(c);
   if (admin) return { id: admin.id, name: admin.name };
-  const me = await currentAttendee(c);
-  if (!me) throw new HttpError(401, "Not signed in");
-  if (me.role !== "organizer" || me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  const baseMe = await currentAttendee(c);
+  if (!baseMe) throw new HttpError(401, "Not signed in");
+  const me = baseMe.eventId === event.id ? baseMe : await data.getAttendeeByEmail(event.id, baseMe.email);
+  if (!me || me.role !== "organizer") throw new HttpError(403, "Organizers only");
   return { id: me.id, name: me.name };
 }

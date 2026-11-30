@@ -1,14 +1,18 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, Sparkles } from "lucide-react";
+import { OrganizerOnly } from "@/components/admin/organizer-only";
 import { ProgramEditor } from "@/components/admin/program-editor";
-import { loadEvent } from "@/lib/event-context";
+import { loadEventAccess } from "@/lib/event-context";
 
-/** The event's organizers edit rooms, tracks, speakers and sessions here. */
+/** The event's organizers and platform admins edit rooms, tracks, speakers and sessions here. */
 export default async function OrganizerProgramPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { event, rooms, tracks, speakers, sessions, me } = await loadEvent(slug);
-  if (me?.role !== "organizer" || me.eventId !== event.id) redirect(`/e/${slug}/login?next=/e/${slug}/admin/program`);
+  const { event, rooms, tracks, speakers, sessions, me, isOrganizer } = await loadEventAccess(slug);
+  if (!isOrganizer) {
+    if (!me) redirect(`/e/${slug}/login?next=${encodeURIComponent(`/e/${slug}/admin/program`)}`);
+    return <OrganizerOnly slug={slug} eventName={event.name} name={me.name} email={me.email} role={me.role} next={`/e/${slug}/admin/program`} />;
+  }
 
   return (
     <div className="tf-container flex flex-col gap-5 py-6 min-[900px]:py-8">

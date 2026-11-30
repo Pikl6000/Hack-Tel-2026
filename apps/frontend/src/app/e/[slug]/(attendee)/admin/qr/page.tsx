@@ -3,17 +3,19 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import QRCode from "qrcode";
 import { ArrowLeft, MapPin, ScanLine } from "lucide-react";
+import { OrganizerOnly } from "@/components/admin/organizer-only";
 import { PrintButton } from "@/components/print-button";
 import { TrackBadge } from "@/components/tf/badges";
 import { initials } from "@/components/tf/track";
-import { loadEvent } from "@/lib/event-context";
+import { loadEventAccess } from "@/lib/event-context";
 import { formatDate, formatRange } from "@hacktel/shared";
 
 export default async function AdminDoorQrPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { event, sessions, rooms, tracks, me } = await loadEvent(slug);
-  if (me?.role !== "organizer" || me.eventId !== event.id) {
-    redirect(`/e/${slug}/login?next=${encodeURIComponent(`/e/${slug}/admin/qr`)}`);
+  const { event, sessions, rooms, tracks, me, isOrganizer } = await loadEventAccess(slug);
+  if (!isOrganizer) {
+    if (!me) redirect(`/e/${slug}/login?next=${encodeURIComponent(`/e/${slug}/admin/qr`)}`);
+    return <OrganizerOnly slug={slug} eventName={event.name} name={me.name} email={me.email} role={me.role} next={`/e/${slug}/admin/qr`} />;
   }
 
   const h = await headers();

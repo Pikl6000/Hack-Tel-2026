@@ -2,13 +2,18 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { EventAiChat } from "@/components/admin/event-ai-chat";
-import { loadEvent } from "@/lib/event-context";
+import { OrganizerOnly } from "@/components/admin/organizer-only";
+import { loadEventAccess } from "@/lib/event-context";
 
-/** "Edit with AI" for the event's organizers (#97). Creating events stays with the platform admin. */
+/** "Edit with AI" for the event's organizers and platform admins (#97). Creating events stays with the platform admin. */
 export default async function OrganizerEventAiPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { event, me } = await loadEvent(slug);
-  if (me?.role !== "organizer" || me.eventId !== event.id) redirect(`/e/${slug}/login?next=/e/${slug}/admin/ai`);
+  const { event, me, admin, isOrganizer } = await loadEventAccess(slug);
+  if (!isOrganizer) {
+    if (!me) redirect(`/e/${slug}/login?next=${encodeURIComponent(`/e/${slug}/admin/ai`)}`);
+    return <OrganizerOnly slug={slug} eventName={event.name} name={me.name} email={me.email} role={me.role} next={`/e/${slug}/admin/ai`} />;
+  }
+  const userKey = me?.id ?? `admin:${admin!.id}`;
 
   return (
     <div className="tf-container flex flex-col gap-3 py-4 min-[900px]:py-5">
@@ -18,7 +23,7 @@ export default async function OrganizerEventAiPage({ params }: { params: Promise
         </Link>
         <h1 className="truncate text-[26px] leading-[32px] font-extrabold tracking-[-0.02em]">Edit {event.name} with AI</h1>
       </div>
-      <EventAiChat mode="edit" slug={slug} userKey={me.id} formHref={`/e/${slug}/admin/program`} doneHref={`/e/${slug}/admin/program`} withBottomNav />
+      <EventAiChat mode="edit" slug={slug} userKey={userKey} formHref={`/e/${slug}/admin/program`} doneHref={`/e/${slug}/admin/program`} withBottomNav />
     </div>
   );
 }

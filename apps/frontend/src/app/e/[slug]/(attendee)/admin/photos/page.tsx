@@ -2,17 +2,19 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { DEFAULT_PHOTO_RETENTION_DAYS, type PhotoCheckSettingsResponse, type PhotoImport, type PhotoReviewResponse } from "@hacktel/shared";
+import { OrganizerOnly } from "@/components/admin/organizer-only";
 import { PhotoControl } from "@/components/admin/photo-control";
 import { PhotoRetentionCard } from "@/components/admin/photo-retention-card";
 import { api } from "@/lib/api";
-import { loadEvent } from "@/lib/event-context";
+import { loadEventAccess } from "@/lib/event-context";
 
-/** Organizer: "additional photo control" for the NO PHOTO sticker (#89, docs/PHOTO_CHECK.md). */
+/** Organizer & platform admin: "additional photo control" for the NO PHOTO sticker (#89, docs/PHOTO_CHECK.md). */
 export default async function AdminPhotosPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { event, me } = await loadEvent(slug);
-  if (me?.role !== "organizer" || me.eventId !== event.id) {
-    redirect(`/e/${slug}/login?next=${encodeURIComponent(`/e/${slug}/admin/photos`)}`);
+  const { event, me, isOrganizer } = await loadEventAccess(slug);
+  if (!isOrganizer) {
+    if (!me) redirect(`/e/${slug}/login?next=${encodeURIComponent(`/e/${slug}/admin/photos`)}`);
+    return <OrganizerOnly slug={slug} eventName={event.name} name={me.name} email={me.email} role={me.role} next={`/e/${slug}/admin/photos`} />;
   }
   const [settings, review, imports] = await Promise.all([
     api<PhotoCheckSettingsResponse>(`/api/events/${slug}/photo-check`),

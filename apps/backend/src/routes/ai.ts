@@ -3,7 +3,7 @@ import { AiTalkIdeaSchema, AiTestInput, type AiTestResponse, type AiUsageRespons
 import { createRateLimiter } from "../ai/rate-limit";
 import { generateStructured } from "../ai/structured";
 import { usageReport } from "../ai/usage";
-import { parseJson, requireOrganizer } from "../lib/http";
+import { parseJson, requireOrganizerOrAdmin } from "../lib/http";
 
 /**
  * AI endpoints for organizers (#21, docs/AI_CHAT.md "AI infrastructure").
@@ -16,7 +16,7 @@ export const ai = new Hono();
 const limit = createRateLimiter(10, 60_000);
 
 ai.post("/test", async (c) => {
-  const me = await requireOrganizer(c);
+  const me = await requireOrganizerOrAdmin(c);
   const { topic } = await parseJson(c, AiTestInput);
   limit(me.id);
   const r = await generateStructured({
@@ -31,6 +31,6 @@ ai.post("/test", async (c) => {
 });
 
 ai.get("/usage", async (c) => {
-  await requireOrganizer(c);
+  await requireOrganizerOrAdmin(c);
   return c.json(usageReport() satisfies AiUsageResponse);
 });

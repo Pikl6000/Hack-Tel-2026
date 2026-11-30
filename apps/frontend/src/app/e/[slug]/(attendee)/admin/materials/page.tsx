@@ -1,16 +1,18 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { OrganizerOnly } from "@/components/admin/organizer-only";
 import { MaterialList, MaterialUpload } from "@/components/materials/material-list";
-import { loadEvent, loadMaterials } from "@/lib/event-context";
+import { loadEventAccess, loadMaterials } from "@/lib/event-context";
 import { getT } from "@/lib/i18n/server";
 
-/** Organizer: event-wide presentations and materials of the event (#125, O-24 / P-26). */
+/** Organizer & platform admin: event-wide presentations and materials of the event (#125, O-24 / P-26). */
 export default async function AdminMaterialsPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { event, sessions, me } = await loadEvent(slug);
-  if (me?.role !== "organizer" || me.eventId !== event.id) {
-    redirect(`/e/${slug}/login?next=${encodeURIComponent(`/e/${slug}/admin/materials`)}`);
+  const { event, sessions, me, isOrganizer } = await loadEventAccess(slug);
+  if (!isOrganizer) {
+    if (!me) redirect(`/e/${slug}/login?next=${encodeURIComponent(`/e/${slug}/admin/materials`)}`);
+    return <OrganizerOnly slug={slug} eventName={event.name} name={me.name} email={me.email} role={me.role} next={`/e/${slug}/admin/materials`} />;
   }
   const [materials, tr] = await Promise.all([loadMaterials(slug), getT()]);
   const { t } = tr;

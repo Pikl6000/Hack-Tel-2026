@@ -12,10 +12,12 @@ import { useT } from "@/components/i18n";
  * or rotate the dedicated calendar token (two-click confirm so it works in iframes).
  */
 export function CalendarSyncCard({
+  slug,
   initialPath,
   host,
   proto,
 }: {
+  slug: string;
   initialPath: string;
   host: string;
   proto: string;
@@ -42,7 +44,7 @@ export function CalendarSyncCard({
   async function rotate() {
     setBusy(true);
     try {
-      const res = await fetch("/api/me/calendar/rotate", { method: "POST" });
+      const res = await fetch(`/api/me/calendar/rotate?eventSlug=${encodeURIComponent(slug)}`, { method: "POST" });
       const body = (await res.json().catch(() => ({}))) as Partial<CalendarRotateResponse> & { error?: string };
       if (!res.ok || !body.calendarPath) {
         throw new Error(body.error || t("my.rotateFailed"));

@@ -57,9 +57,8 @@ export default async function SessionPage({
     loadPhotos(slug).then((all) => all.filter((p) => p.sessionId === s.id)),
     loadMaterials(slug).then((all) => all.filter((m) => m.sessionId === s.id)),
   ]);
-  const isOrganizer = me?.role === "organizer" && me.eventId === event.id;
-  // Platform admins may add and delete session photos too (#141).
-  const canManagePhotos = isOrganizer || (await loadAdmin()) !== null;
+  const isOrganizer = (me?.role === "organizer" && me.eventId === event.id) || (await loadAdmin()) !== null;
+  const canManagePhotos = isOrganizer;
   const tr = await getT();
   const { t } = tr;
   const parallel = sessions.filter((other) => other.id !== s.id && other.start === s.start && other.type !== "break");

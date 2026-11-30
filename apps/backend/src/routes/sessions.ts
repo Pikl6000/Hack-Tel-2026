@@ -14,8 +14,8 @@ import {
 } from "@hacktel/shared";
 import { createRateLimiter } from "../ai/rate-limit";
 import { summarizeSessionSlides } from "../ai/slides-summary";
-import { data } from "../data";
-import { HttpError, canAccessEvent, currentAttendee, parseJson, publicBaseUrl, requireAttendee, requireOrganizer } from "../lib/http";
+import { adminsReady, data } from "../data";
+import { HttpError, canAccessEvent, currentAdmin, currentAttendee, currentAttendeeForEvent, parseJson, publicBaseUrl, requireAttendee } from "../lib/http";
 import { buildIcs, icsResponse } from "../lib/ics";
 import { publish } from "../lib/live";
 
@@ -46,19 +46,47 @@ async function checkInOrThrow(attendeeId: string, sessionId: string, who: "self"
   throw new HttpError(409, "Session is full – no free seats", { reason: "full" });
 }
 
+/** Require the caller to be a platform admin or an organizer of the session's event. */
+async function requireSessionOrganizerOrAdmin(c: Context, id: string) {
+  await adminsReady;
+  const admin = await currentAdmin(c);
+  if (admin) return sessionOr404(c, id);
+  const base = await requireAttendee(c);
+  const s = await data.getSession(id);
+  if (!s) {
+    if (base.role !== "organizer") throw new HttpError(403, "Organizers only");
+    throw new HttpError(404, "Session not found");
+  }
+  const event = (await data.listEvents()).find((e) => e.id === s.eventId);
+  if (!event || !(await canAccessEvent(c, event))) throw new HttpError(404, "Session not found");
+  const me = await currentAttendeeForEvent(c, s.eventId);
+  if (me?.role !== "organizer") {
+    if (base.role === "organizer") throw new HttpError(404, "Session not found");
+    throw new HttpError(403, "Organizers only");
+  }
+  return s;
+}
+
+/** Resolve the signed-in attendee inside the session's event (401 unauth, 404 unknown/other event). */
+async function attendeeForSession(c: Context, id: string) {
+  await requireAttendee(c);
+  const session = await sessionOr404(c, id);
+  const me = await currentAttendeeForEvent(c, session.eventId);
+  if (!me) throw new HttpError(404, "Session not found");
+  return { me, session };
+}
+
 /** Called when an attendee scans the QR code at the room door. */
 sessions.post("/:id/checkin", async (c) => {
-  const me = await requireAttendee(c);
-  await sessionOr404(c, c.req.param("id"), me.eventId);
-  const reg = await checkInOrThrow(me.id, c.req.param("id"), "self");
+  const { me, session } = await attendeeForSession(c, c.req.param("id"));
+  const reg = await checkInOrThrow(me.id, session.id, "self");
   publish(me.eventId, "sessions");
   return c.json({ registration: reg });
 });
 
-/** Called by an organizer scanning an attendee's ticket QR (or entering ID/e-mail). */
+/** Called by an organizer or platform admin scanning an attendee's ticket QR (or entering ID/e-mail). */
 sessions.post("/:id/checkin/attendee", async (c) => {
-  const me = await requireOrganizer(c);
-  const session = await sessionOr404(c, c.req.param("id"), me.eventId);
+  const session = await requireSessionOrganizerOrAdmin(c, c.req.param("id"));
   const body = await parseJson(c, OrganizerCheckInInput);
   const parsed = parseTicketCode((body.ticket ?? body.attendeeId)!);
 
@@ -113,8 +141,10 @@ sessions.get("/:id/feedback", async (c) => {
   const session = await sessionOr404(c, c.req.param("id"));
   const list = await data.listFeedback(session.id);
   const average = list.length ? list.reduce((s, f) => s + f.rating, 0) / list.length : null;
-  const me = await currentAttendee(c);
-  if (me?.role !== "organizer" || me.eventId !== session.eventId) {
+  await adminsReady;
+  const me = await currentAttendeeForEvent(c, session.eventId);
+  const canSeeDetails = me?.role === "organizer" || Boolean(await currentAdmin(c));
+  if (!canSeeDetails) {
     return c.json({ count: list.length, average } satisfies FeedbackSummary);
   }
   const distribution: RatingDistribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
@@ -136,40 +166,36 @@ sessions.get("/:id/feedback", async (c) => {
 });
 
 sessions.post("/:id/feedback", async (c) => {
-  const me = await requireAttendee(c);
-  const sessionId = (await sessionOr404(c, c.req.param("id"), me.eventId)).id;
+  const { me, session } = await attendeeForSession(c, c.req.param("id"));
   const body = await parseJson(c, FeedbackInput);
-  const feedback = await data.addFeedback({ sessionId, attendeeId: me.id, ...body });
+  const feedback = await data.addFeedback({ sessionId: session.id, attendeeId: me.id, ...body });
   return c.json({ feedback }, 201);
 });
 
 sessions.get("/:id/questions", async (c) => {
   const session = await sessionOr404(c, c.req.param("id"));
-  const me = await currentAttendee(c);
+  const me = await currentAttendeeForEvent(c, session.eventId);
   const questions = await data.listQuestions(session.id, me?.id);
   c.header("Cache-Control", "private, no-store");
   return c.json({ questions });
 });
 
 sessions.post("/:id/questions", async (c) => {
-  const me = await requireAttendee(c);
-  const session = await sessionOr404(c, c.req.param("id"), me.eventId);
+  const { me, session } = await attendeeForSession(c, c.req.param("id"));
   const { text } = await parseJson(c, QuestionInput);
   const question = await data.addQuestion({ sessionId: session.id, text, author: me.name });
   return c.json({ question }, 201);
 });
 
 sessions.post("/:id/questions/:questionId/vote", async (c) => {
-  const me = await requireAttendee(c);
-  const session = await sessionOr404(c, c.req.param("id"), me.eventId);
+  const { me, session } = await attendeeForSession(c, c.req.param("id"));
   const question = await data.voteQuestion(session.id, c.req.param("questionId"), me.id);
   if (!question) throw new HttpError(404, "Question not found");
   return c.json({ question });
 });
 
 sessions.patch("/:id/questions/:questionId/answered", async (c) => {
-  const me = await requireOrganizer(c);
-  const session = await sessionOr404(c, c.req.param("id"), me.eventId);
+  const session = await requireSessionOrganizerOrAdmin(c, c.req.param("id"));
   const { answered } = await parseJson(c, QuestionAnsweredInput);
   const question = await data.setQuestionAnswered(session.id, c.req.param("questionId"), answered);
   if (!question) throw new HttpError(404, "Question not found");
@@ -189,8 +215,7 @@ const summaryRateLimit = createRateLimiter(10, 60_000, "Too many slide summaries
 
 /** On-demand AI summary of a session's presentation slides (`P-26a`, never stored). */
 sessions.post("/:id/slides-summary", async (c) => {
-  const me = await requireAttendee(c);
-  const session = await sessionOr404(c, c.req.param("id"), me.eventId);
+  const { me, session } = await attendeeForSession(c, c.req.param("id"));
   const raw = await c.req.text();
   let locale: "en" | "sk" = "en";
   if (raw.trim()) {

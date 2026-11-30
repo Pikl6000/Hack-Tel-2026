@@ -16,9 +16,9 @@ import {
   type PhotoReviewResponse,
   photosAvailableUntil,
 } from "@hacktel/shared";
-import { data } from "../data";
+import { adminsReady, data } from "../data";
 import { checkPhoto, checkRunStatus, requireStickerPhoto, runChecks } from "../ai/photo-check";
-import { HttpError, eventOr404, getNow, parseJson, requireOrganizer } from "../lib/http";
+import { HttpError, currentAdmin, currentAttendee, currentAttendeeForEvent, eventOr404, getNow, parseJson, requireEventEditor } from "../lib/http";
 import { detectImageType } from "../lib/images";
 import { publish } from "../lib/live";
 import { startImport } from "../lib/photo-import";
@@ -37,18 +37,57 @@ const markerDto = (m: PhotoMarker) => ({ ...m, url: `/api/photo-markers/${m.id}/
 const photoDto = (p: Photo): PhotoDto => ({ ...p, url: `/api/photos/${p.id}`, thumbUrl: `/api/photos/${p.id}?size=thumb` });
 
 async function organizerOf(c: Context) {
-  const me = await requireOrganizer(c);
   const event = await eventOr404(c.req.param("slug")!);
-  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  const me = await requireEventEditor(c, event);
   return { me, event };
 }
 
-/** Organizer of the event the photo belongs to; 404 for photos of other events. */
+/** Platform admin or organizer of the event the photo belongs to; 404 for photos of other events. */
 async function organizerOfPhoto(c: Context) {
-  const me = await requireOrganizer(c);
-  const photo = (await data.listPhotos(me.eventId)).find((p) => p.id === c.req.param("id"));
-  if (!photo) throw new HttpError(404, "Photo not found");
-  return { me, photo };
+  await adminsReady;
+  const photoId = c.req.param("id")!;
+  const admin = await currentAdmin(c);
+  if (admin) {
+    for (const event of await data.listEvents()) {
+      const photo = (await data.listPhotos(event.id)).find((p) => p.id === photoId);
+      if (photo) return { me: { id: admin.id, name: admin.name }, photo };
+    }
+    throw new HttpError(404, "Photo not found");
+  }
+  const base = await currentAttendee(c);
+  if (!base) throw new HttpError(401, "Not signed in");
+  for (const event of await data.listEvents()) {
+    const photo = (await data.listPhotos(event.id)).find((p) => p.id === photoId);
+    if (!photo) continue;
+    const me = await currentAttendeeForEvent(c, event.id);
+    if (me?.role === "organizer") return { me, photo };
+    if (base.role === "organizer") throw new HttpError(404, "Photo not found");
+    throw new HttpError(403, "Organizers only");
+  }
+  if (base.role !== "organizer") throw new HttpError(403, "Organizers only");
+  throw new HttpError(404, "Photo not found");
+}
+
+/** Platform admin or organizer of the event a sticker marker belongs to. */
+async function organizerOfMarker(c: Context) {
+  await adminsReady;
+  const markerId = c.req.param("id")!;
+  const file = await data.getPhotoMarkerFile(markerId);
+  const admin = await currentAdmin(c);
+  if (admin) {
+    if (!file) throw new HttpError(404, "Sticker photo not found");
+    return { eventId: file.marker.eventId, file };
+  }
+  const base = await currentAttendee(c);
+  if (!base) throw new HttpError(401, "Not signed in");
+  if (!file) {
+    if (base.role !== "organizer") throw new HttpError(403, "Organizers only");
+    throw new HttpError(404, "Sticker photo not found");
+  }
+  const me = await currentAttendeeForEvent(c, file.marker.eventId);
+  if (me?.role === "organizer") return { eventId: file.marker.eventId, file };
+  if (base.role === "organizer") throw new HttpError(404, "Sticker photo not found");
+  throw new HttpError(403, "Organizers only");
 }
 
 async function settings(eventId: string, enabled: boolean): Promise<PhotoCheckSettingsResponse> {
@@ -112,17 +151,15 @@ photoCheck.post("/events/:slug/photo-markers", async (c) => {
 });
 
 photoCheck.patch("/photo-markers/:id", async (c) => {
-  const me = await requireOrganizer(c);
+  const { eventId } = await organizerOfMarker(c);
   const patch = await parseJson(c, PhotoMarkerUpdateInput);
-  const marker = await data.updatePhotoMarker(c.req.param("id"), me.eventId, patch);
+  const marker = await data.updatePhotoMarker(c.req.param("id"), eventId, patch);
   if (!marker) throw new HttpError(404, "Sticker photo not found");
   return c.json({ marker: markerDto(marker) });
 });
 
 photoCheck.get("/photo-markers/:id/image", async (c) => {
-  const me = await requireOrganizer(c);
-  const file = await data.getPhotoMarkerFile(c.req.param("id"));
-  if (!file || file.marker.eventId !== me.eventId) throw new HttpError(404, "Sticker photo not found");
+  const { file } = await organizerOfMarker(c);
   return c.body(new Uint8Array(file.data), 200, { "Content-Type": file.marker.contentType, "Cache-Control": "private, max-age=300" });
 });
 

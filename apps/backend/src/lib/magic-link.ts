@@ -48,18 +48,37 @@ export async function requestMagicLink(c: Context, identity: AuthIdentity, email
   return c.json({ sent: true, expiresInMinutes: MAGIC_LINK_MINUTES } satisfies MagicLinkSentResponse, 202);
 }
 
+/**
+ * True when the browser talks to the app over HTTPS.
+ * Avoids setting `Secure` on plain-HTTP local/Docker runs (even with NODE_ENV=production),
+ * where Safari and LAN IP browsers drop `Secure` cookies and cause login loops.
+ */
+function isHttpsCookie(c: Context): boolean {
+  const forwarded = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  if (forwarded === "https") return true;
+  if (forwarded === "http") return false;
+  const origin = c.req.header("origin");
+  if (origin?.startsWith("https://")) return true;
+  if (origin?.startsWith("http://")) return false;
+  try {
+    return signInBaseUrl().protocol === "https:";
+  } catch {
+    return process.env.NODE_ENV === "production";
+  }
+}
+
 export async function issueSession(c: Context, identity: AuthIdentity) {
   const token = newToken();
   const now = authNow();
   await data.createAuthSession({ kind: identity.kind, id: identity.id, hash: hashToken(token), expiresAt: now + AUTH_SESSION_SECONDS * 1000 }, now);
   setCookie(c, identity.kind === "admin" ? ADMIN_COOKIE : SESSION_COOKIE, token, {
-    httpOnly: true, sameSite: "Lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: AUTH_SESSION_SECONDS,
+    httpOnly: true, sameSite: "Lax", secure: isHttpsCookie(c), path: "/", maxAge: AUTH_SESSION_SECONDS,
   });
 }
 
 export async function endSession(c: Context, cookie: string) {
   const token = getCookie(c, cookie);
   if (token) await data.deleteAuthSession(hashToken(token));
-  deleteCookie(c, cookie, { path: "/" });
+  deleteCookie(c, cookie, { path: "/", secure: isHttpsCookie(c) });
   return c.json({ ok: true });
 }

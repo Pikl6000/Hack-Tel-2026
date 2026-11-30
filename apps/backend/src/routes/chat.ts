@@ -7,7 +7,7 @@ import { hydrateCards } from "../ai/cards";
 import { openSession, recordExchange } from "../ai/chat-sessions";
 import { createRateLimiter } from "../ai/rate-limit";
 import { toHttpError } from "../ai/structured";
-import { HttpError, canAccessEvent, getNow, parseJson, requireAttendee } from "../lib/http";
+import { HttpError, canAccessEvent, currentAttendeeForEvent, getNow, parseJson, requireAttendee } from "../lib/http";
 
 /**
  * AI assistant for participants (#23, docs/AI_CHAT.md).
@@ -21,7 +21,16 @@ export const chat = new Hono();
 const rateLimit = createRateLimiter(20, 60_000, "Too many questions, please wait a moment");
 
 chat.post("/", async (c) => {
-  const me = await requireAttendee(c);
+  const base = await requireAttendee(c);
+  const slug = c.req.query("eventSlug");
+  let me = base;
+  if (slug) {
+    const target = await data.getEvent(slug);
+    if (!target) throw new HttpError(404, "Event not found");
+    const resolved = await currentAttendeeForEvent(c, target.id);
+    if (!resolved) throw new HttpError(401, "Not signed in to this event");
+    me = resolved;
+  }
   if (!aiEnabled()) throw new HttpError(503, "The assistant is not available right now");
   const input = await parseJson(c, ChatInput);
   rateLimit(me.id);

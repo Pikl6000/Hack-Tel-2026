@@ -107,7 +107,7 @@ export default async function MyDayPage({ params }: { params: Promise<{ slug: st
     </section>
   );
 
-  const calendar = <CalendarSyncCard initialPath={feedPath} host={host} proto={proto} />;
+  const calendar = <CalendarSyncCard slug={slug} initialPath={feedPath} host={host} proto={proto} />;
 
   return (
     <div className="tf-container flex flex-col gap-5 py-5 min-[900px]:gap-7 min-[900px]:pt-10 min-[900px]:pb-16">

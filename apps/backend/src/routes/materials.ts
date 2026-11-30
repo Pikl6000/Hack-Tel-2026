@@ -8,13 +8,16 @@ import {
   type MaterialResponse,
   type MaterialsResponse,
 } from "@hacktel/shared";
-import { data } from "../data";
+import { adminsReady, data } from "../data";
 import {
   HttpError,
   canAccessEvent,
+  currentAdmin,
+  currentAttendee,
+  currentAttendeeForEvent,
   eventOr404,
   getNow,
-  requireOrganizer,
+  requireEventEditor,
   visibleEventOr404,
 } from "../lib/http";
 import { publish } from "../lib/live";
@@ -49,9 +52,8 @@ eventMaterials.get("/:slug/materials", async (c) => {
 });
 
 eventMaterials.post("/:slug/materials", async (c) => {
-  const me = await requireOrganizer(c);
   const event = await eventOr404(c.req.param("slug"));
-  if (me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  const me = await requireEventEditor(c, event);
 
   const form = await c.req.formData().catch(() => null);
   const file = form?.get("file");
@@ -118,10 +120,31 @@ materials.get("/:id/file", async (c) => {
   });
 });
 
-/** Organizer deletes a presentation; the row and the bytes go together. */
+/** Organizer or platform admin deletes a presentation; the row and the bytes go together. */
 materials.delete("/:id", async (c) => {
-  const me = await requireOrganizer(c);
-  if (!(await data.deleteMaterial(c.req.param("id"), me.eventId))) throw new HttpError(404, "Material not found");
-  publish(me.eventId, "materials");
+  await adminsReady;
+  const materialId = c.req.param("id");
+  const material = await data.getMaterial(materialId);
+  const admin = await currentAdmin(c);
+  if (admin) {
+    if (!material || !(await data.deleteMaterial(materialId, material.eventId))) {
+      throw new HttpError(404, "Material not found");
+    }
+    publish(material.eventId, "materials");
+    return c.json({ ok: true });
+  }
+  const base = await currentAttendee(c);
+  if (!base) throw new HttpError(401, "Not signed in");
+  if (!material) {
+    if (base.role !== "organizer") throw new HttpError(403, "Organizers only");
+    throw new HttpError(404, "Material not found");
+  }
+  const me = await currentAttendeeForEvent(c, material.eventId);
+  if (me?.role !== "organizer") {
+    if (base.role === "organizer") throw new HttpError(404, "Material not found");
+    throw new HttpError(403, "Organizers only");
+  }
+  if (!(await data.deleteMaterial(materialId, material.eventId))) throw new HttpError(404, "Material not found");
+  publish(material.eventId, "materials");
   return c.json({ ok: true });
 });

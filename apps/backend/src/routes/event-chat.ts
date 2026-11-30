@@ -26,7 +26,7 @@ import { createRateLimiter } from "../ai/rate-limit";
 import { toHttpError } from "../ai/structured";
 import { withCoordinates } from "../lib/geocode";
 import { planSessionWrites } from "../lib/session-write-order";
-import { HttpError, currentAdmin, currentAttendee, eventOr404, getNow, parseJson, requireAdmin } from "../lib/http";
+import { HttpError, currentAdmin, currentAttendee, currentAttendeeForEvent, eventOr404, getNow, parseJson, requireAdmin } from "../lib/http";
 import { publish } from "../lib/live";
 
 /**
@@ -129,9 +129,10 @@ async function editor(c: Context, event: EventConfig) {
   await adminsReady;
   const admin = await currentAdmin(c);
   if (admin) return `admin:${admin.id}`;
-  const me = await currentAttendee(c);
-  if (!me) throw new HttpError(401, "Not signed in");
-  if (me.role !== "organizer" || me.eventId !== event.id) throw new HttpError(403, "Organizers only");
+  const base = await currentAttendee(c);
+  if (!base) throw new HttpError(401, "Not signed in");
+  const me = await currentAttendeeForEvent(c, event.id);
+  if (!me || me.role !== "organizer") throw new HttpError(403, "Organizers only");
   return `attendee:${me.id}`;
 }
 
