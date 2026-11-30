@@ -48,7 +48,7 @@ export function EventPhotos({ slug, timezone, sessions, photos }: {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href={`/e/${encodeURIComponent(slug)}/admin/photos`} className="tf-btn tf-btn--secondary">
+          <Link href={`/e/${encodeURIComponent(slug)}/admin/photos?album=${encodeURIComponent(album)}`} className="tf-btn tf-btn--secondary">
             <CloudDownload aria-hidden /> Photo control &amp; Drive import
           </Link>
           <Link href={gallery} className="tf-btn tf-btn--ghost">

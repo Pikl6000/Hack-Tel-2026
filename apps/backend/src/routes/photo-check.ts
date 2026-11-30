@@ -170,9 +170,13 @@ photoCheck.post("/events/:slug/photo-imports", async (c) => {
   const input = await parseJson(c, PhotoImportInput);
   const sourceUrl = input.sourceUrl ?? event.photoSourceUrl;
   if (!sourceUrl) throw new HttpError(422, "Paste the link of the photo folder first");
+  if (input.sessionId) {
+    const session = await data.getSession(input.sessionId);
+    if (!session || session.eventId !== event.id) throw new HttpError(404, "Session not found");
+  }
   await requireStickerPhoto(event);
   if (input.sourceUrl && input.sourceUrl !== event.photoSourceUrl) await data.updateEvent(event.id, { photoSourceUrl: input.sourceUrl });
-  const imp = await startImport(event, me, sourceUrl, getNow(c).now);
+  const imp = await startImport(event, me, sourceUrl, getNow(c).now, input.sessionId);
   return c.json({ import: imp } satisfies PhotoImportResponse, 202);
 });
 

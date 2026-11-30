@@ -1,16 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check, CloudDownload, ImagePlus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
-import type { PhotoCheckRun, PhotoCheckSettingsResponse, PhotoImport, PhotoMarkerDto, PhotoReviewResponse } from "@hacktel/shared";
+import { Check, CloudDownload, ImagePlus, Images, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { formatTime, type PhotoCheckRun, type PhotoCheckSettingsResponse, type PhotoImport, type PhotoMarkerDto, type PhotoReviewResponse } from "@hacktel/shared";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { PhotoLightbox, usePhotoLightbox } from "@/components/photos/photo-lightbox";
 
 type ReviewPhoto = PhotoReviewResponse["photos"][number];
+type AlbumSession = { id: string; title: string; start: string; room?: string };
+const EVENT_ALBUM = "event";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -32,6 +37,8 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
 export function PhotoControl({
   slug,
   timezone,
+  sessions,
+  initialAlbum = EVENT_ALBUM,
   initialSettings,
   initialReview,
   initialImport,
@@ -40,6 +47,8 @@ export function PhotoControl({
 }: {
   slug: string;
   timezone: string;
+  sessions: AlbumSession[];
+  initialAlbum?: string;
   initialSettings: PhotoCheckSettingsResponse;
   initialReview: ReviewPhoto[];
   initialImport: PhotoImport | null;
@@ -134,7 +143,11 @@ export function PhotoControl({
       </section>
 
       <ImportSection
+        slug={slug}
         base={base}
+        timezone={timezone}
+        sessions={sessions}
+        initialAlbum={initialAlbum}
         initialImport={initialImport}
         initialSourceUrl={initialSourceUrl}
         demoLocalFolder={demoLocalFolder}
@@ -231,14 +244,22 @@ function MarkerSection({
 /* ---------- import from a folder ---------- */
 
 function ImportSection({
+  slug,
   base,
+  timezone,
+  sessions,
+  initialAlbum,
   initialImport,
   initialSourceUrl,
   demoLocalFolder,
   checkOn,
   onFinished,
 }: {
+  slug: string;
   base: string;
+  timezone: string;
+  sessions: AlbumSession[];
+  initialAlbum: string;
   initialImport: PhotoImport | null;
   initialSourceUrl: string;
   demoLocalFolder?: string;
@@ -246,6 +267,8 @@ function ImportSection({
   onFinished: () => Promise<void>;
 }) {
   const linkId = useId();
+  const albumId = useId();
+  const [album, setAlbum] = useState(initialAlbum);
   const [sourceUrl, setSourceUrl] = useState(initialSourceUrl);
   const [imp, setImp] = useState<PhotoImport | null>(initialImport);
   const [starting, setStarting] = useState(false);
@@ -253,6 +276,9 @@ function ImportSection({
   onFinishedRef.current = onFinished;
   const running = imp?.status === "running";
   const runningId = running ? imp.id : null;
+  const orderedSessions = [...sessions].sort((a, b) => a.start.localeCompare(b.start));
+  const selectedSession = orderedSessions.find((s) => s.id === album);
+  const sessionLabel = (s: AlbumSession) => `${formatTime(s.start, timezone)} · ${s.title}`;
 
   useEffect(() => {
     setImp(initialImport);
@@ -295,7 +321,13 @@ function ImportSection({
   async function start() {
     setStarting(true);
     try {
-      const { import: next } = await call<{ import: PhotoImport }>(`${base}/photo-imports`, jsonInit("POST", { sourceUrl: sourceUrl.trim() || undefined }));
+      const { import: next } = await call<{ import: PhotoImport }>(
+        `${base}/photo-imports`,
+        jsonInit("POST", {
+          sourceUrl: sourceUrl.trim() || undefined,
+          sessionId: album === EVENT_ALBUM ? undefined : album,
+        }),
+      );
       setImp(next);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "The import could not start");
@@ -320,6 +352,40 @@ function ImportSection({
           Paste a Google Drive folder shared as &ldquo;Anyone with the link&rdquo;. Photos already imported are skipped.
           {checkOn ? " Each new photo is checked for the sticker." : ""}
         </p>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={albumId} className="text-sm font-bold text-tf-text">
+          Target album
+        </Label>
+        <div className="flex flex-wrap items-center gap-3">
+          <Select value={album} onValueChange={(value) => value && setAlbum(value)} disabled={running}>
+            <SelectTrigger id={albumId} className="h-11 w-full max-w-xl rounded-[12px] border-tf-line-strong bg-tf-surface px-3.5 text-sm font-semibold">
+              <SelectValue placeholder="Choose an album">{selectedSession ? sessionLabel(selectedSession) : "Whole event"}</SelectValue>
+            </SelectTrigger>
+            <SelectContent className="max-h-80">
+              <SelectItem value={EVENT_ALBUM}>
+                <span className="flex flex-col py-0.5">
+                  <span className="font-semibold">Whole event</span>
+                  <span className="text-xs text-tf-text-3">Moments not tied to a session</span>
+                </span>
+              </SelectItem>
+              {orderedSessions.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  <span className="flex flex-col py-0.5">
+                    <span className="font-semibold">{s.title}</span>
+                    <span className="text-xs text-tf-text-3 tabular-nums">
+                      {formatTime(s.start, timezone)}
+                      {s.room ? ` · ${s.room}` : ""}
+                    </span>
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Link href={`/e/${encodeURIComponent(slug)}/gallery?album=${encodeURIComponent(album)}`} className="tf-link text-sm">
+            <Images className="mr-1 size-4" aria-hidden /> Open album
+          </Link>
+        </div>
       </div>
       <div className="flex flex-col gap-2 min-[700px]:flex-row">
         <label htmlFor={linkId} className="sr-only">Folder link</label>

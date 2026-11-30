@@ -20,6 +20,8 @@ export const PhotoMarkerUpdateInput = z
 /** `sourceUrl`: a shared Google Drive folder link, or `local:<folder>` for demo photos on the server. */
 export const PhotoImportInput = z.object({
   sourceUrl: z.string().trim().min(3).max(500).optional(),
+  /** Optional target session album; omitted = whole-event album. */
+  sessionId: z.string().trim().min(1).max(80).optional(),
 });
 
 export const PhotoReviewInput = z.object({ decision: z.enum(["keep", "delete"]) });

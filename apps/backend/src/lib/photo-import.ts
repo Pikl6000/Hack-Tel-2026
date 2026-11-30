@@ -16,7 +16,13 @@ import { IMPORT_TYPES, MAX_IMPORT_BYTES, openPhotoSource } from "./photo-sources
  */
 const running = new Set<string>();
 
-export async function startImport(event: EventConfig, organizer: Pick<Attendee, "id" | "name">, sourceUrl: string, now: Date): Promise<PhotoImport> {
+export async function startImport(
+  event: EventConfig,
+  organizer: Pick<Attendee, "id" | "name">,
+  sourceUrl: string,
+  now: Date,
+  sessionId?: string,
+): Promise<PhotoImport> {
   if (running.has(event.id)) throw new HttpError(409, "An import is already running for this event");
   running.add(event.id);
   try {
@@ -54,6 +60,7 @@ export async function startImport(event: EventConfig, organizer: Pick<Attendee, 
           imported.push(
             await data.addPhoto({
               eventId: event.id,
+              ...(sessionId && { sessionId }),
               uploader: organizer,
               contentType: WEBP,
               data: image,
