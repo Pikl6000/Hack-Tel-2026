@@ -192,27 +192,16 @@ function SiteMenu({
                 <LogIn aria-hidden /> {t("top.signInAttendee")}
               </Link>
             )}
-            {me && (
+            {(me || admin) && (
               <button
                 role="menuitem"
                 type="button"
                 className={cn(item, "w-full")}
                 onClick={async () => {
-                  await fetch("/api/auth/logout", { method: "POST" });
-                  setOpen(false);
-                  router.refresh();
-                }}
-              >
-                <LogOut aria-hidden /> {t("top.signOut")}
-              </button>
-            )}
-            {!me && admin && (
-              <button
-                role="menuitem"
-                type="button"
-                className={cn(item, "w-full")}
-                onClick={async () => {
-                  await fetch("/api/admin/logout", { method: "POST" });
+                  const logouts: Promise<unknown>[] = [];
+                  if (me) logouts.push(fetch("/api/auth/logout", { method: "POST" }));
+                  if (admin) logouts.push(fetch("/api/admin/logout", { method: "POST" }));
+                  await Promise.all(logouts);
                   setOpen(false);
                   router.refresh();
                 }}

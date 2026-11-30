@@ -288,6 +288,16 @@ test("session cookie omits Secure on plain-HTTP production proxy requests and se
     });
     assert.equal(httpsVerify.status, 200);
     assert.match(httpsVerify.headers.get("set-cookie")!, /;\s*Secure/i);
+
+    // HTTPS public origin behind a TLS terminator whose internal hop to Next.js is plain HTTP (x-forwarded-proto: http).
+    assert.equal((await post("/auth/login", { email: "jana@techforward.example" })).status, 202);
+    const httpsBehindHttpHop = await app.request("http://api.test/api/auth/verify", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-proto": "http", origin: "https://events.example" },
+      body: JSON.stringify({ token: token() }),
+    });
+    assert.equal(httpsBehindHttpHop.status, 200);
+    assert.match(httpsBehindHttpHop.headers.get("set-cookie")!, /;\s*Secure/i);
   } finally {
     process.env.FRONTEND_URL = originalUrl;
     if (originalEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = originalEnv;

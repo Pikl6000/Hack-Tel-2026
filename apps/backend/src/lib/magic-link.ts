@@ -49,22 +49,21 @@ export async function requestMagicLink(c: Context, identity: AuthIdentity, email
 }
 
 /**
- * True when the browser talks to the app over HTTPS.
- * Avoids setting `Secure` on plain-HTTP local/Docker runs (even with NODE_ENV=production),
- * where Safari and LAN IP browsers drop `Secure` cookies and cause login loops.
+ * True when the public app is served over HTTPS.
+ * Keeps `Secure` whenever `FRONTEND_URL`, the browser `Origin`, or `X-Forwarded-Proto` is HTTPS
+ * (even when an internal proxy hop between TLS terminator and Next.js uses plain HTTP),
+ * while allowing plain-HTTP local / Docker runs without dropping the cookie in Safari or LAN browsers.
  */
 function isHttpsCookie(c: Context): boolean {
-  const forwarded = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
-  if (forwarded === "https") return true;
-  if (forwarded === "http") return false;
-  const origin = c.req.header("origin");
-  if (origin?.startsWith("https://")) return true;
-  if (origin?.startsWith("http://")) return false;
   try {
-    return signInBaseUrl().protocol === "https:";
+    if (signInBaseUrl().protocol === "https:") return true;
   } catch {
     return process.env.NODE_ENV === "production";
   }
+  const origin = c.req.header("origin");
+  if (origin?.startsWith("https://")) return true;
+  const forwarded = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  return forwarded === "https";
 }
 
 export async function issueSession(c: Context, identity: AuthIdentity) {

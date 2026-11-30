@@ -20,8 +20,8 @@ async function proxy(req: NextRequest, { params }: { params: Promise<{ path: str
   req.headers.forEach((value, key) => {
     if (!DROP_REQUEST.has(key)) headers.set(key, value);
   });
-  headers.set("x-forwarded-host", req.headers.get("host") ?? url.host);
-  headers.set("x-forwarded-proto", url.protocol.replace(":", ""));
+  headers.set("x-forwarded-host", req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? url.host);
+  headers.set("x-forwarded-proto", req.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", ""));
 
   let res: Response;
   try {
