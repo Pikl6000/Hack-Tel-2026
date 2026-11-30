@@ -44,9 +44,9 @@ All for the signed-in organizer of the event (401 / 403 otherwise; photos and st
 | POST | `/api/events/:slug/photo-markers` | multipart `file` (JPEG/PNG/WebP ≤ 10 MB), `label?` | 201 `{ marker }` |
 | PATCH | `/api/photo-markers/:id` | `{ active?, label? }` | `{ marker }` |
 | GET | `/api/photo-markers/:id/image` | – | the image |
-| POST | `/api/events/:slug/photo-imports` | `{ sourceUrl? }` (Drive folder link or `local:<folder>`; default: the event's `photoSourceUrl`) | 202 `{ import }`; 422 bad or private link, 404 unknown local folder, 409 an import is running or no sticker photo yet (`sticker_required`), 503 Drive without `GOOGLE_API_KEY` |
+| POST | `/api/events/:slug/photo-imports` | `{ sourceUrl? }` (Drive folder link or `local:<folder>`; default: the event's `photoSourceUrl`) | 202 `{ import }`; 422 bad or private link, 404 unknown local folder, 409 an import is running or no sticker photo yet (`sticker_required`), 503 Drive without `GOOGLE_API_KEY`, or Google rejected the key (invalid, restricted, Drive API not enabled, quota); Google's own answer is logged by the backend (#151) |
 | GET | `/api/events/:slug/photo-imports` | – | `{ imports }`, newest first |
-| GET | `/api/events/:slug/photo-imports/:id` | – | `{ import }`: `status` (`running` / `done` / `failed`), `photosFound`, `photosImported`, `photosChecked`, `photosFlagged`, `error?` |
+| GET | `/api/events/:slug/photo-imports/:id` | – | `{ import }`: `status` (`running` / `done` / `failed`), `photosFound`, `photosImported`, `photosChecked`, `photosFlagged`, skipped files per reason `photosSkippedExisting` (already in the event), `photosSkippedUnsupported` (not JPEG / PNG / WebP, e.g. HEIC, or not a readable image), `photosSkippedTooLarge` (> 10 MB), `error?` |
 | POST | `/api/events/:slug/photo-checks` | – | 202, progress `{ running, total, checked, published, flagged, failed, error? }` of a background check of all `pending_check` photos |
 | GET | `/api/events/:slug/photo-checks` | – | the same progress |
 | POST | `/api/photos/:id/recheck` | – | `{ photo, error? }` (checked now) |
@@ -70,7 +70,7 @@ Changed existing endpoints: `GET /api/events/:slug/photos` (gallery) returns onl
 Organizer page **`/e/[slug]/admin/photos` "Photo control"** (button in Event control), `apps/frontend/src/components/admin/photo-control.tsx`:
 - the **Additional photo control** switch;
 - when on: the **sticker photo** placeholder (upload, thumbnail, switch per photo). It may stay empty; the first photo upload or import then asks for it. Uploading one starts a check of photos that were waiting;
-- **Import photos from a folder**: the folder link (remembered per event, with a one-click `local:ev-techforward-2027` demo link) and a progress bar polling the import (found · imported · checked · held for review);
+- **Import photos from a folder**: the folder link (remembered per event, with a one-click `local:ev-techforward-2027` demo link) and a progress bar polling the import (found · imported · checked · held for review, plus why files were skipped). The result toast appears once per import, also when the SSE refresh sees the finished import before the poller (#151);
 - **Review queue**: flagged and unchecked photos with the probability, **Publish** / **Delete**, **Check again** for unchecked ones and **Check N waiting** for all of them.
 
 The gallery upload dialog asks for the sticker photo when the event has none yet (then uploads the photo right away), and says "waiting for the photo check" instead of "Photo shared" when the photo was held. Uses the shadcn `Switch` and `Progress` primitives (new in `components/ui`).

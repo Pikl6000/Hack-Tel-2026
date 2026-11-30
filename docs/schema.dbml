@@ -396,6 +396,9 @@ Table photo_imports {        // [new] one photo import run from an external fold
   photosImported int [not null, default: 0]
   photosFlagged int [not null, default: 0]
   photosChecked int [note: 'photos of this import the sticker check has finished (#89)']
+  photosSkippedExisting int [note: 'skipped: already in the event (#151)']
+  photosSkippedUnsupported int [note: 'skipped: not JPEG/PNG/WebP or unreadable, e.g. HEIC (#151)']
+  photosSkippedTooLarge int [note: 'skipped: larger than 10 MB (#151)']
   error varchar
   startedBy varchar [not null, note: 'organizer/admin id']
   startedAt timestamptz [not null]

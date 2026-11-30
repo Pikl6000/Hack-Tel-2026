@@ -131,6 +131,10 @@ ALTER TABLE announcements ADD COLUMN IF NOT EXISTS "pinned" boolean NOT NULL DEF
 -- NO PHOTO sticker check (#89), columns added after the first schema version.
 ALTER TABLE events ADD COLUMN IF NOT EXISTS "photoCheckEnabled" boolean NOT NULL DEFAULT false;
 ALTER TABLE photo_imports ADD COLUMN IF NOT EXISTS "photosChecked" int CHECK ("photosChecked" >= 0);
+-- Skipped files per reason (#151).
+ALTER TABLE photo_imports ADD COLUMN IF NOT EXISTS "photosSkippedExisting" int CHECK ("photosSkippedExisting" >= 0);
+ALTER TABLE photo_imports ADD COLUMN IF NOT EXISTS "photosSkippedUnsupported" int CHECK ("photosSkippedUnsupported" >= 0);
+ALTER TABLE photo_imports ADD COLUMN IF NOT EXISTS "photosSkippedTooLarge" int CHECK ("photosSkippedTooLarge" >= 0);
 -- Dedicated rotatable calendar feed token (#30).
 ALTER TABLE attendees ADD COLUMN IF NOT EXISTS "calendarToken" varchar UNIQUE;
 `;
@@ -351,6 +355,9 @@ function mapPhotoImport(r: Record<string, any>): PhotoImport {
     startedAt: iso(r.startedAt),
     ...(optIso(r.finishedAt) !== undefined ? { finishedAt: optIso(r.finishedAt) } : {}),
     ...(opt(r.photosChecked) !== undefined ? { photosChecked: Number(r.photosChecked) } : {}),
+    ...(opt(r.photosSkippedExisting) !== undefined ? { photosSkippedExisting: Number(r.photosSkippedExisting) } : {}),
+    ...(opt(r.photosSkippedUnsupported) !== undefined ? { photosSkippedUnsupported: Number(r.photosSkippedUnsupported) } : {}),
+    ...(opt(r.photosSkippedTooLarge) !== undefined ? { photosSkippedTooLarge: Number(r.photosSkippedTooLarge) } : {}),
   };
 }
 
@@ -381,6 +388,9 @@ const IMPORT_PATCH_COLUMNS: Record<string, { cast?: string; required?: boolean }
   startedAt: { cast: "::timestamptz", required: true },
   finishedAt: { cast: "::timestamptz" },
   photosChecked: {},
+  photosSkippedExisting: {},
+  photosSkippedUnsupported: {},
+  photosSkippedTooLarge: {},
 };
 
 function mapFeedback(r: Record<string, any>): Feedback {
@@ -1833,9 +1843,10 @@ export class PostgresStore implements DataAdapter {
     const { rows } = await this.query(
       `INSERT INTO photo_imports (
          "id", "eventId", "provider", "sourceUrl", "status", "photosFound", "photosImported",
-         "photosFlagged", "error", "startedBy", "startedAt", "finishedAt", "photosChecked"
+         "photosFlagged", "error", "startedBy", "startedAt", "finishedAt", "photosChecked",
+         "photosSkippedExisting", "photosSkippedUnsupported", "photosSkippedTooLarge"
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13, $14, $15, $16)
        RETURNING *`,
       [
         id("imp"),
@@ -1851,6 +1862,9 @@ export class PostgresStore implements DataAdapter {
         input.startedAt,
         input.finishedAt ?? null,
         input.photosChecked ?? null,
+        input.photosSkippedExisting ?? null,
+        input.photosSkippedUnsupported ?? null,
+        input.photosSkippedTooLarge ?? null,
       ],
     );
     return mapPhotoImport(rows[0]);

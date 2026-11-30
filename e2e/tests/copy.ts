@@ -58,6 +58,9 @@ export const COPY = {
     folderLinkLabel: "Folder link",
     importButton: "Import photos",
     importingButton: "Importing…",
+    importDoneToast: /\d+ photos? imported|No new photos imported/,
+    noNewPhotosToast: "No new photos imported",
+    skippedExisting: /Skipped: .*\d+ already imported/,
   },
   adminSetup: {
     useFormLink: "Use the form",

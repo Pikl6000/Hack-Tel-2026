@@ -144,3 +144,73 @@ test.describe("photo import in-flight lock", () => {
     });
   });
 });
+
+test.describe("photo import feedback (#151)", () => {
+  // Production builds register /sw.js, whose fetch handler bypasses page.route().
+  test.use({ serviceWorkers: "block" });
+
+  test("organizer: import result toast always shows, with the reasons files were skipped", async ({ page }) => {
+    await signIn(page, "organizer", eventPath("/admin/photos"));
+    const folderInput = page.getByLabel(COPY.photos.folderLinkLabel);
+    const importButton = page.getByRole("button", { name: COPY.photos.importButton });
+    const status = page.getByRole("status").filter({ hasText: /found ·/ });
+
+    // Import of the demo folder: the seeded gallery photos come from it, so they are skipped as
+    // already imported and the poller sees the end. (The SSE refresh path has its own test below.)
+    await folderInput.fill("local:ev-techforward-2027");
+    await importButton.click();
+    await expect(toasts(page).filter({ hasText: COPY.photos.importDoneToast })).toBeVisible();
+    await expect(status.getByText(COPY.photos.skippedExisting)).toBeVisible();
+    await expect(toasts(page)).toHaveCount(0);
+
+    // Second import: nothing new, every file is already imported.
+    await expect(importButton).toBeEnabled();
+    await importButton.click();
+    const toast = toasts(page).filter({ hasText: COPY.photos.noNewPhotosToast });
+    await expect(toast).toBeVisible();
+    await expect(toast).toContainText(COPY.photos.skippedExisting);
+  });
+
+  test("organizer: result toast shows when the SSE refresh sees the finished import before the poller", async ({ page }) => {
+    // The live stream stays silent until the import has started, then says "photos" (as the
+    // backend does after importing new photos), so LiveUpdates runs router.refresh().
+    let releaseStream!: () => void;
+    const streamHeld = new Promise<void>((resolve) => {
+      releaseStream = resolve;
+    });
+    let released = false;
+    let photoEvents = 0;
+    await page.route(`**/api/events/${SLUG}/stream`, async (route) => {
+      // Streams opened before the import (also by pages signIn passed through) wait for it.
+      const held = !released;
+      if (held) await streamHeld;
+      await route
+        .fulfill({ status: 200, contentType: "text/event-stream", body: held ? "event: photos\ndata: {}\n\n" : "retry: 600000\n\n" })
+        .then(() => {
+          if (held) photoEvents++;
+        })
+        .catch(() => {}); // the page that opened it is gone
+    });
+    // The poller never gets an answer, so only the refresh can show the finished import.
+    let polls = 0;
+    await page.route(`**/api/events/${SLUG}/photo-imports/*`, async (route) => {
+      polls++;
+      await route.abort();
+    });
+
+    await signIn(page, "organizer", eventPath("/admin/photos"));
+    await page.getByLabel(COPY.photos.folderLinkLabel).fill("local:ev-techforward-2027");
+    const started = page.waitForResponse((r) => r.url().endsWith(`/api/events/${SLUG}/photo-imports`) && r.request().method() === "POST");
+    await page.getByRole("button", { name: COPY.photos.importButton }).click();
+    expect((await started).status()).toBe(202);
+    released = true;
+    releaseStream();
+
+    const toast = toasts(page).filter({ hasText: COPY.photos.importDoneToast });
+    await expect(toast).toBeVisible();
+    await expect(toast).toContainText(COPY.photos.skippedExisting);
+    await expect(page.getByRole("button", { name: COPY.photos.importButton })).toBeEnabled();
+    expect(photoEvents).toBeGreaterThan(0);
+    test.info().annotations.push({ type: "polls aborted", description: String(polls) });
+  });
+});

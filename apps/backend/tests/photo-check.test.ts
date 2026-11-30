@@ -57,6 +57,36 @@ async function until<T>(fn: () => Promise<T>, ok: (v: T) => boolean) {
   throw new Error("timed out waiting");
 }
 
+/** A Google API error body, shaped like the real ones (error.errors[].reason, error.details[].reason). */
+const googleError = (code: number, reason: string, message: string, detailReason?: string, status?: string) => ({
+  error: {
+    code,
+    message,
+    errors: [{ message, domain: "global", reason }],
+    ...(status && { status }),
+    ...(detailReason && { details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: detailReason, domain: "googleapis.com" }] }),
+  },
+});
+
+/** Folder id → what Google answers when the server's key or its project is the problem (#151). */
+const DRIVE_KEY_ERRORS: Record<string, [number, unknown]> = {
+  BADKEY_FOLDER_1: [400, googleError(400, "badRequest", "API key not valid. Please pass a valid API key.", "API_KEY_INVALID", "INVALID_ARGUMENT")],
+  DISABLED_FOLDER_1: [
+    403,
+    googleError(403, "accessNotConfigured", "Google Drive API has not been used in project 123 before or it is disabled.", "SERVICE_DISABLED", "PERMISSION_DENIED"),
+  ],
+  BLOCKED_FOLDER_1: [403, googleError(403, "forbidden", "Requests to this API drive method are blocked.", "API_KEY_SERVICE_BLOCKED", "PERMISSION_DENIED")],
+  QUOTA_FOLDER_01: [403, googleError(403, "userRateLimitExceeded", "User Rate Limit Exceeded.")],
+};
+
+/** A Drive folder with one importable photo and one file for each skip reason (#151). */
+const MIXED_FILES = [
+  { id: "m-ok", name: "ok.jpg", mimeType: "image/jpeg", size: "20" },
+  { id: "m-heic", name: "iphone.heic", mimeType: "image/heic", size: "20" },
+  { id: "m-big", name: "huge.jpg", mimeType: "image/jpeg", size: String(20 * 1024 * 1024) },
+  { id: "m-broken", name: "broken.jpg", mimeType: "image/jpeg", size: "20" },
+];
+
 describe("NO PHOTO sticker check", () => {
   let organizer = "";
   let attendee = "";
@@ -69,14 +99,26 @@ describe("NO PHOTO sticker check", () => {
         res.setHeader("content-type", "application/json");
         const url = new URL(rq.url!, "http://x");
         if (url.pathname.startsWith("/drive/files/") && !url.searchParams.has("alt")) {
-          // Folder metadata: only the shared test folder exists.
-          if (!url.pathname.endsWith("/FOLDER_123456789")) return void res.writeHead(404).end("{}");
+          // Google API errors for the server's key (#151), answered for any folder.
+          // A proxy error page that echoes the whole URL, key included.
+          if (url.pathname.endsWith("/ECHO_FOLDER_1")) return void res.writeHead(502).end(`<html><body>Bad gateway for ${rq.url}</body></html>`);
+          const keyError = DRIVE_KEY_ERRORS[url.pathname.split("/").pop()!];
+          if (keyError) return void res.writeHead(keyError[0]).end(JSON.stringify(keyError[1]));
+          // Folder metadata: only the shared test folders exist.
+          if (!/\/(FOLDER_123456789|MIXED_FOLDER_1|NODOWNLOAD_FOLDER)$/.test(url.pathname)) return void res.writeHead(404).end("{}");
           return void res.end(JSON.stringify({ mimeType: "application/vnd.google-apps.folder" }));
         }
         if (url.pathname === "/drive/files") {
-          if (!url.searchParams.get("q")?.includes("'FOLDER_123456789'")) return void res.writeHead(404).end("{}");
+          const q = url.searchParams.get("q") ?? "";
+          if (q.includes("'MIXED_FOLDER_1'")) return void res.end(JSON.stringify({ files: MIXED_FILES }));
+          if (q.includes("'NODOWNLOAD_FOLDER'")) return void res.end(JSON.stringify({ files: [{ id: "locked1", name: "locked.jpg", mimeType: "image/jpeg", size: "20" }] }));
+          if (!q.includes("'FOLDER_123456789'")) return void res.writeHead(404).end("{}");
           return void res.end(JSON.stringify({ files: [{ id: "d1", name: "d1.jpg", mimeType: "image/jpeg", size: "20" }, { id: "d2", name: "d2.jpg", mimeType: "image/jpeg", size: "20" }] }));
         }
+        if (url.pathname.endsWith("/locked1")) {
+          return void res.writeHead(403).end(JSON.stringify(googleError(403, "cannotDownloadFile", "The user does not have sufficient permissions for this file.")));
+        }
+        if (url.pathname.endsWith("/m-broken")) return void res.end("this is not a JPEG");
         if (url.pathname.startsWith("/drive/files/")) {
           res.setHeader("content-type", "image/jpeg");
           return void res.end(await jpeg(url.pathname.endsWith("d2") ? "drive STICKER" : "drive clean"));
@@ -103,6 +145,7 @@ describe("NO PHOTO sticker check", () => {
     fs.writeFileSync(path.join(importDir, "demo", "ph-2.jpg"), await jpeg("person with STICKER"));
     fs.writeFileSync(path.join(importDir, "demo", "ph-10.png"), await sharp(await jpeg("empty hall")).png().toBuffer());
     fs.writeFileSync(path.join(importDir, "demo", "notes.txt"), "not an image");
+    fs.writeFileSync(path.join(importDir, "demo", "iphone.heic"), "a HEIC photo");
     Object.assign(process.env, {
       DATA_DIR: tempDir,
       PHOTO_IMPORT_DIR: importDir,
@@ -180,13 +223,14 @@ describe("NO PHOTO sticker check", () => {
     const start = await req("POST", "/events/tech-forward/photo-imports", organizer, { sourceUrl: "local:demo" });
     assert.equal(start.status, 202);
     const { import: imp } = (await start.json()) as { import: PhotoImport };
-    assert.equal(imp.photosFound, 3);
+    assert.equal(imp.photosFound, 4); // 3 photos + the HEIC; notes.txt is not listed
     const done = await until(
       async () => ((await (await req("GET", `/events/tech-forward/photo-imports/${imp.id}`, organizer)).json()) as { import: PhotoImport }).import,
       (i) => i.status !== "running",
     );
     assert.equal(done.status, "done");
     assert.deepEqual([done.photosImported, done.photosChecked, done.photosFlagged], [3, 3, 1]);
+    assert.deepEqual([done.photosSkippedExisting, done.photosSkippedUnsupported, done.photosSkippedTooLarge], [0, 1, 0]);
     assert.equal((await review()).filter((p) => p.importId === imp.id).length, 1);
 
     const again = (await (await req("POST", "/events/tech-forward/photo-imports", organizer, {})).json()) as { import: PhotoImport };
@@ -196,6 +240,7 @@ describe("NO PHOTO sticker check", () => {
       (i) => i.status !== "running",
     );
     assert.equal(second.photosImported, 0);
+    assert.deepEqual([second.photosSkippedExisting, second.photosSkippedUnsupported, second.photosSkippedTooLarge], [3, 1, 0]);
   });
 
   it("imports a shared Google Drive folder and rejects bad links", async () => {
@@ -351,5 +396,93 @@ describe("NO PHOTO sticker check", () => {
     const importedPhoto = gallery.photos.find((p) => p.importId === imp.id);
     assert.ok(importedPhoto);
     assert.equal(importedPhoto.sessionId, "s-3");
+  });
+  const waitImport = (id: string) =>
+    until(
+      async () => ((await (await req("GET", `/events/tech-forward/photo-imports/${id}`, organizer)).json()) as { import: PhotoImport }).import,
+      (i) => i.status !== "running",
+    );
+
+  it("tells a bad, restricted or over-quota GOOGLE_API_KEY apart from a private folder and logs Google's answer (#151)", async (t) => {
+    const logged = t.mock.method(console, "error", () => {});
+    process.env.GOOGLE_API_KEY = "drive-key";
+    try {
+      const start = async (folder: string) => {
+        const res = await req("POST", "/events/tech-forward/photo-imports", organizer, { sourceUrl: `https://drive.google.com/drive/folders/${folder}` });
+        return [res.status, ((await res.json()) as { error: string }).error] as const;
+      };
+      const [badKey, badKeyError] = await start("BADKEY_FOLDER_1");
+      assert.equal(badKey, 503);
+      assert.match(badKeyError, /rejected the server's GOOGLE_API_KEY/);
+      const [disabled, disabledError] = await start("DISABLED_FOLDER_1");
+      assert.equal(disabled, 503);
+      assert.match(disabledError, /Google Drive API is not enabled/);
+      const [blocked, blockedError] = await start("BLOCKED_FOLDER_1");
+      assert.equal(blocked, 503);
+      assert.match(blockedError, /GOOGLE_API_KEY is restricted/);
+      const [quota, quotaError] = await start("QUOTA_FOLDER_01");
+      assert.equal(quota, 503);
+      assert.match(quotaError, /quota or rate limit/);
+      const [privateFolder, privateError] = await start("PRIVATE_FOLDER_1");
+      assert.equal(privateFolder, 422);
+      assert.match(privateError, /share the folder as "Anyone with the link"/);
+
+      const lines = logged.mock.calls.map((c) => String(c.arguments[0]));
+      assert.ok(lines.some((l) => l.includes("Google Drive answered 403") && l.includes("SERVICE_DISABLED")), "Google's answer is logged");
+      assert.ok(lines.some((l) => l.includes("Google Drive answered 400") && l.includes("API_KEY_INVALID")));
+      assert.equal((await start("ECHO_FOLDER_1"))[0], 503);
+      const all = logged.mock.calls.map((c) => String(c.arguments[0]));
+      assert.ok(all.some((l) => l.includes("Google Drive answered 502") && l.includes("[GOOGLE_API_KEY]")), "an echoed key is redacted");
+      assert.ok(all.every((l) => !l.includes("drive-key")), "the key itself is never logged");
+    } finally {
+      delete process.env.GOOGLE_API_KEY;
+    }
+  });
+
+  it("maps Google's per-file download limit and odd error bodies without hiding the status (#151)", async () => {
+    const { driveError } = await import("../src/lib/photo-sources");
+    const limit = driveError(403, googleError(403, "downloadQuotaExceeded", "The download quota for this file has been exceeded."), "file");
+    assert.equal(limit.status, 503);
+    assert.match(limit.message, /download limit/);
+    // A proxy / WAF answer that is JSON but not Google's shape.
+    const odd = driveError(403, { error: { errors: "nope", details: { reason: "x" } } } as never, "folder");
+    assert.equal(odd.status, 422);
+    assert.equal(driveError(500, { error: "upstream" } as never, "folder").status, 503);
+    assert.equal(driveError(404, null, "file").status, 422);
+  });
+
+  it("fails the import with a clear error when a Drive photo may not be downloaded (#151)", async (t) => {
+    t.mock.method(console, "error", () => {});
+    process.env.GOOGLE_API_KEY = "drive-key";
+    try {
+      const res = await req("POST", "/events/tech-forward/photo-imports", organizer, { sourceUrl: "https://drive.google.com/drive/folders/NODOWNLOAD_FOLDER" });
+      assert.equal(res.status, 202);
+      const done = await waitImport(((await res.json()) as { import: PhotoImport }).import.id);
+      assert.equal(done.status, "failed");
+      assert.match(done.error ?? "", /could not be downloaded/);
+    } finally {
+      delete process.env.GOOGLE_API_KEY;
+    }
+  });
+
+  it("counts skipped files per reason: already imported, unsupported format, larger than 10 MB (#151)", async () => {
+    process.env.GOOGLE_API_KEY = "drive-key";
+    try {
+      const sourceUrl = "https://drive.google.com/drive/folders/MIXED_FOLDER_1";
+      const first = (await (await req("POST", "/events/tech-forward/photo-imports", organizer, { sourceUrl })).json()) as { import: PhotoImport };
+      assert.equal(first.import.photosFound, 4);
+      const done = await waitImport(first.import.id);
+      assert.equal(done.status, "done");
+      assert.equal(done.photosImported, 1);
+      // HEIC and a file that is not a readable image are unsupported; the 20 MB file is too large.
+      assert.deepEqual([done.photosSkippedExisting, done.photosSkippedUnsupported, done.photosSkippedTooLarge], [0, 2, 1]);
+
+      const again = (await (await req("POST", "/events/tech-forward/photo-imports", organizer, { sourceUrl })).json()) as { import: PhotoImport };
+      const second = await waitImport(again.import.id);
+      assert.equal(second.photosImported, 0);
+      assert.deepEqual([second.photosSkippedExisting, second.photosSkippedUnsupported, second.photosSkippedTooLarge], [1, 2, 1]);
+    } finally {
+      delete process.env.GOOGLE_API_KEY;
+    }
   });
 });
