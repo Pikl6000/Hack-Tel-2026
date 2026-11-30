@@ -144,3 +144,28 @@ test.describe("photo import in-flight lock", () => {
     });
   });
 });
+
+test.describe("photo import feedback (#151)", () => {
+  test("organizer: import result toast always shows, with the reasons files were skipped", async ({ page }) => {
+    await signIn(page, "organizer", eventPath("/admin/photos"));
+    const folderInput = page.getByLabel(COPY.photos.folderLinkLabel);
+    const importButton = page.getByRole("button", { name: COPY.photos.importButton });
+    const status = page.getByRole("status").filter({ hasText: /found ·/ });
+
+    // Import of the demo folder: the seeded gallery photos come from it, so they are skipped as
+    // already imported. (When an import adds photos, the SSE "photos" refresh can see the finished
+    // import before the poller; the toast is announced from either path, see photo-control.tsx.)
+    await folderInput.fill("local:ev-techforward-2027");
+    await importButton.click();
+    await expect(toasts(page).filter({ hasText: COPY.photos.importDoneToast })).toBeVisible();
+    await expect(status.getByText(COPY.photos.skippedExisting)).toBeVisible();
+    await expect(toasts(page)).toHaveCount(0);
+
+    // Second import: nothing new, every file is already imported.
+    await expect(importButton).toBeEnabled();
+    await importButton.click();
+    const toast = toasts(page).filter({ hasText: COPY.photos.noNewPhotosToast });
+    await expect(toast).toBeVisible();
+    await expect(toast).toContainText(COPY.photos.skippedExisting);
+  });
+});

@@ -155,7 +155,8 @@ function driveSource(folderId: string): PhotoSource {
         // not JSON
       }
       // Google's answer (never the key: the URL is logged without its query).
-      console.error(`[photos] Google Drive answered ${res.status} for ${pathAndQuery.split("?")[0]}: ${text.slice(0, 2000)}`);
+      const logged = body ? JSON.stringify(body) : text.replace(/\s+/g, " ");
+      console.error(`[photos] Google Drive answered ${res.status} for ${pathAndQuery.split("?")[0]}: ${logged.slice(0, 2000)}`);
       throw driveError(res.status, body, target);
     }
     return res;
